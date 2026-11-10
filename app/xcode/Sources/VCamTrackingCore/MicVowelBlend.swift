@@ -1,4 +1,13 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
 import Foundation
+#endif
+#if canImport(Android)
+import Android
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import VCamEntity
 
 /// Cross-fades the mouth between vowel shapes. An estimated vowel changes in a single step, which would look like a flicker.
