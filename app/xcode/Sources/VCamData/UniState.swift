@@ -102,6 +102,9 @@ public final class UniState {
     public var motions: [Avatar.Motion] = []
     /// Playback states keyed by motion ID
     public var isMotionPlaying: [String: Bool] = [:]
+    public var playingMotionIds: [String] {
+        isMotionPlaying.filter(\.value).keys.sorted()
+    }
     public var expressions: [Avatar.Expression] = []
     /// What is applied now. Owned here rather than echoed back by the engine
     public var currentExpressions: [AppliedExpression] = []

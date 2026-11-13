@@ -65,6 +65,16 @@ struct MotionControlTests {
     }
 
     @Test
+    func stopAllStopsOnlyPlayingMotions() {
+        let state = UniState()
+        state.isMotionPlaying = ["b": true, "a": true, "c": false]
+        let calls = recordedCalls {
+            MotionControl.stopAll(state: state)
+        }
+        #expect(calls == [.stop(id: "a"), .stop(id: "b")])
+    }
+
+    @Test
     func toggleIgnoresUnknownMotions() {
         let calls = recordedCalls {
             MotionControl.toggle(id: MotionID.imported(id: UUID()).rawValue, trigger: .shortcut, library: Self.library, state: UniState())

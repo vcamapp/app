@@ -75,7 +75,7 @@ package struct VCamAPIService: VCamHandler {
         StateGetResult(
             avatarId: modelManager.lastLoadedModelId,
             expressions: uniState.currentExpressions.map { ExpressionWeight(name: $0.name, weight: $0.weight) },
-            playingMotionIds: uniState.isMotionPlaying.filter(\.value).keys.sorted(),
+            playingMotionIds: uniState.playingMotionIds,
             subtitle: uniState.subtitle
         )
     }
@@ -232,7 +232,11 @@ package struct VCamAPIService: VCamHandler {
     }
 
     @MainActor
-    package func motionStop(motionId: String) async throws -> Bool {
+    package func motionStop(motionId: String?) async throws -> Bool {
+        guard let motionId else {
+            MotionControl.stopAll(state: uniState)
+            return true
+        }
         guard motionLibrary.allMotions.contains(where: { $0.id == motionId }) else {
             throw VCamError.motionNotFound(data: .errorCode("motion_not_found"))
         }

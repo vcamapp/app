@@ -19,6 +19,12 @@ public enum MotionControl {
         UniBridge.stopMotion(id: id)
     }
 
+    public static func stopAll(state: UniState = .shared) {
+        for id in state.playingMotionIds {
+            stop(id: id)
+        }
+    }
+
     /// Plays the motion, or stops it if it is already playing
     public static func toggle(id: String, trigger: MotionPlaybackTrigger, library: MotionLibrary = .shared, state: UniState = .shared) {
         guard library.motionExists(id) else {

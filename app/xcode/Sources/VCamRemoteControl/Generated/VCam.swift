@@ -43,7 +43,7 @@ package protocol VCamProtocol: Sendable {
     /// Plays a motion
     @concurrent func motionPlay(motionId: String, loop: Bool?, wait: Bool?) async throws -> Bool
     /// Stops a playing motion
-    @concurrent func motionStop(motionId: String) async throws -> Bool
+    @concurrent func motionStop(motionId: String?) async throws -> Bool
     /// Starts uploading a motion to add to the library
     /// 
     /// Send the file as binary WebSocket frames, each one the 36-byte importId followed by a chunk of at most 1 MiB. Available only when app.getInfo lists the vrma capability.
@@ -393,9 +393,10 @@ package struct VCam: VCamProtocol {
     }
 
     /// Stops a playing motion
-    @concurrent package func motionStop(motionId: String) async throws -> Bool {
+    /// - Parameter motionId: The motion to stop. Omit to stop every playing motion.
+    @concurrent package func motionStop(motionId: String? = nil) async throws -> Bool {
         struct Params: Encodable, Sendable {
-            var motionId: String
+            var motionId: String?
         }
         do {
             return try await rpc.call(method: "motion.stop", params: Params(motionId: motionId))

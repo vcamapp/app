@@ -164,6 +164,21 @@ struct VCamAPIServiceTests {
     }
 
     @Test
+    func motionStopWithoutIDStopsEveryPlayingMotion() async throws {
+        let uniState = UniState()
+        uniState.isMotionPlaying = ["builtin:hi": true, "builtin:bye": false]
+        var response: [String: JSONValue] = [:]
+        let stopped = try await recordedMethodCalls({ method, payload in
+            method == .stopMotion ? String(cString: payload!.assumingMemoryBound(to: CChar.self)) : nil
+        }) {
+            response = try await call(makeService(uniState: uniState), method: "motion.stop", params: "{}")
+        }
+
+        #expect(response["result"] == .bool(true))
+        #expect(stopped == ["builtin:hi"])
+    }
+
+    @Test
     func avatarLoadReportsUnknownAvatar() async throws {
         let response = try await call(
             makeService(), method: "avatar.load", params: #"{"avatarId": "\#(UUID().uuidString)"}"#)

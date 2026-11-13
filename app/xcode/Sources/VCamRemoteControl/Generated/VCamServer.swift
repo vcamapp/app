@@ -41,7 +41,7 @@ package protocol VCamHandler: Sendable {
     /// Plays a motion
     @concurrent func motionPlay(motionId: String, loop: Bool?, wait: Bool?) async throws -> Bool
     /// Stops a playing motion
-    @concurrent func motionStop(motionId: String) async throws -> Bool
+    @concurrent func motionStop(motionId: String?) async throws -> Bool
     /// Starts uploading a motion to add to the library
     /// 
     /// Send the file as binary WebSocket frames, each one the 36-byte importId followed by a chunk of at most 1 MiB. Available only when app.getInfo lists the vrma capability.
@@ -308,7 +308,7 @@ package struct VCamServer: Sendable {
             return try JSONRPCServer.resultResponse(id: request.id, result: result)
         case "motion.stop":
             let params = JSONRPCParameters(request.params)
-            let result = try await handler.motionStop(motionId: try params.required("motionId", at: 0))
+            let result = try await handler.motionStop(motionId: try params.optional("motionId", at: 0))
             return try JSONRPCServer.resultResponse(id: request.id, result: result)
         case "motion.import.begin":
             let params = JSONRPCParameters(request.params)
