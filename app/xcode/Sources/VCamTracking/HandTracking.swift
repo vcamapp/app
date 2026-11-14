@@ -11,11 +11,7 @@ public final class HandTracking {
     private struct Configuration: Sendable, Equatable {
         var open: Float = 0
         var close: Float = 0
-#if FEATURE_3
-        var fingerTrackingEnabled = true
-#else
-        var fingerTrackingEnabled = false
-#endif
+        var fingerTrackingEnabled = AppVariant.current.tracksBody
     }
 
     private struct State: Sendable {

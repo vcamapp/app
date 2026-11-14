@@ -20,6 +20,8 @@ package final class UploadStaging {
         let connectionID: UUID
         let directoryURL: URL
         let fileURL: URL
+        /// Stays open across frames; they only ever append
+        let fileHandle: FileHandle
         var receivedBytes = 0
         /// Reported at commit time; binary frames cannot receive an error response
         var isFailed = false
@@ -39,6 +41,9 @@ package final class UploadStaging {
 
     /// Removes all staged data, including leftovers from a previous launch
     package func removeAll() {
+        for session in sessions.values {
+            try? session.fileHandle.close()
+        }
         sessions.removeAll()
         try? FileManager.default.removeItem(at: stagingDirectory)
     }
@@ -52,11 +57,12 @@ package final class UploadStaging {
         let directoryURL = stagingDirectory.appending(path: id.uuidString)
         let fileURL = directoryURL.appending(path: filename)
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        guard FileManager.default.createFile(atPath: fileURL.path(percentEncoded: false), contents: nil) else {
+        guard FileManager.default.createFile(atPath: fileURL.path(percentEncoded: false), contents: nil),
+              let fileHandle = try? FileHandle(forWritingTo: fileURL) else {
             try? FileManager.default.removeItem(at: directoryURL)
             throw UploadError.invalidUpload
         }
-        sessions[id] = Session(connectionID: connectionID, directoryURL: directoryURL, fileURL: fileURL)
+        sessions[id] = Session(connectionID: connectionID, directoryURL: directoryURL, fileURL: fileURL, fileHandle: fileHandle)
         return id
     }
 
@@ -77,12 +83,7 @@ package final class UploadStaging {
             return
         }
         do {
-            let handle = try FileHandle(forWritingTo: session.fileURL)
-            defer {
-                try? handle.close()
-            }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: chunk)
+            try session.fileHandle.write(contentsOf: chunk)
         } catch {
             session.isFailed = true
         }
@@ -100,6 +101,7 @@ package final class UploadStaging {
         }
         // `body` can suspend; the staged file must no longer accept writes or cancellation.
         sessions.removeValue(forKey: importId)
+        try? session.fileHandle.close()
         defer {
             try? FileManager.default.removeItem(at: session.directoryURL)
         }
@@ -107,10 +109,6 @@ package final class UploadStaging {
             throw UploadError.invalidUpload
         }
         return try await body(session.fileURL)
-    }
-
-    package func stagedFileURL(importId: UUID) -> URL? {
-        sessions[importId]?.fileURL
     }
 
     package func cancel(importId: UUID, connectionID: UUID) throws {
@@ -129,6 +127,7 @@ package final class UploadStaging {
 
     private func removeStaging(importId: UUID) {
         guard let session = sessions.removeValue(forKey: importId) else { return }
+        try? session.fileHandle.close()
         try? FileManager.default.removeItem(at: session.directoryURL)
     }
 }

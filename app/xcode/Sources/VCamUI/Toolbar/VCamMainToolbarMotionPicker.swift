@@ -94,9 +94,9 @@ private struct BuiltInMotionItem: View {
         HStack(spacing: 2) {
             MotionPlayButton(motion: motion)
 
-#if !FEATURE_3
-            MotionLoopToggle(motionID: motion.id)
-#endif
+            if AppVariant.current.offersLoopForBuiltInMotions {
+                MotionLoopToggle(motionID: motion.id)
+            }
         }
     }
 }

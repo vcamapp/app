@@ -1,3 +1,4 @@
+#if canImport(Accelerate)
 import Accelerate
 import VCamEntity
 
@@ -389,3 +390,4 @@ private func polynomialRoots(_ coefficients: [Double]) -> [ComplexValue] {
     }
     return roots
 }
+#endif

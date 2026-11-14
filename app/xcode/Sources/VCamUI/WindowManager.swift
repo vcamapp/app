@@ -37,34 +37,45 @@ public final class WindowManager {
     public func setUpWindow() {
         Logger.log("")
 
-        if UniBridge.isEngineApp {
+        switch AppHost.current {
+        case .engineEditor:
             uniDebugLog("WindowManager.setUpWindow()")
-            let windowRef = NSWindow()
-            windowRef.title = "VCam"
-            windowRef.styleMask = [.titled, .closable, .resizable]
-            windowRef.backingType = .buffered
-            windowRef.level = .floating
-            windowRef.isReleasedWhenClosed = false
-            // Persisted autosave key; renaming it would reset users' saved window frames
-            windowRef.setFrameAutosaveName("UnityPlayerVCamUI")
-            windowRef.makeKeyAndOrderFront(nil)
-            self.window = windowRef
-        } else if let window = Self.usesEngineView ? NSApp.mainOrFirstWindow : makeAppWindow() {
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.title = Bundle.main.displayName
-            window.titlebarAppearsTransparent = true
-            window.backgroundColor = .clear
-            window.styleMask = Self.appWindowStyle
-            window.collectionBehavior = [.fullScreenNone]
-            window.titleVisibility = .visible
-            window.minSize = .init(width: 800, height: 450)
-            window.contentAspectRatio = NSSize(width: 1280, height: 720)
-            self.window = window
+            window = makeFloatingWindow()
+        case .enginePlayer:
+            window = NSApp.mainOrFirstWindow.map(styledAsAppWindow)
+        case .standalone:
+            window = styledAsAppWindow(makeAppWindow())
         }
 
         if let window {
             observeResize(of: window)
         }
+    }
+
+    private func makeFloatingWindow() -> NSWindow {
+        let window = NSWindow()
+        window.title = "VCam"
+        window.styleMask = [.titled, .closable, .resizable]
+        window.backingType = .buffered
+        window.level = .floating
+        window.isReleasedWhenClosed = false
+        // Persisted autosave key; renaming it would reset users' saved window frames
+        window.setFrameAutosaveName("UnityPlayerVCamUI")
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    private func styledAsAppWindow(_ window: NSWindow) -> NSWindow {
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.title = Bundle.main.displayName
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = .clear
+        window.styleMask = Self.appWindowStyle
+        window.collectionBehavior = [.fullScreenNone]
+        window.titleVisibility = .visible
+        window.minSize = .init(width: 800, height: 450)
+        window.contentAspectRatio = NSSize(width: 1280, height: 720)
+        return window
     }
 
     private static let appWindowStyle: NSWindow.StyleMask = [
@@ -100,11 +111,8 @@ public final class WindowManager {
         }
     }
 
-    /// Builds the preview area from the engine's drawing view, or from nothing when `usesEngineView` is false
+    /// Builds the preview area from the engine's drawing view, or from nothing for a standalone host
     public static var makeEngineDisplayView: (NSView?) -> NSView = { $0 ?? NSView() }
-
-    /// Set to false before `setUpView()` by builds that draw without an engine
-    public static var usesEngineView = true
 
     public func setUpView() {
         Logger.log("")
@@ -114,32 +122,37 @@ public final class WindowManager {
         }
 
         containerView.addFilledView(RootView(engineView: Self.makeEngineDisplayView({
-            if !Self.usesEngineView {
-                return nil
-            } else if UniBridge.isEngineApp {
+            switch AppHost.current {
+            case .engineEditor:
                 return NSView()
-            } else {
+            case .enginePlayer:
                 NSLayoutConstraint.deactivate(contentView.constraints)
                 contentView.removeFromSuperview()
                 contentView.translatesAutoresizingMaskIntoConstraints = false
                 return contentView
+            case .standalone:
+                return nil
             }
         }())))
         window.contentView = containerView
 
-        if UniBridge.isEngineApp {
+        switch AppHost.current {
+        case .engineEditor:
             uniDebugLog("WindowManager.setUpView()")
             window.setContentSize(containerView.fittingSize)
-        } else {
-            setupMenuBar()
-            setAlwaysOnTopEnabled(UserDefaults.standard.value(for: .alwaysOnTopEnabled))
-        }
-
-        if !Self.usesEngineView {
+        case .enginePlayer:
+            setUpAppWindowControls()
+        case .standalone:
+            setUpAppWindowControls()
             installCloseInterceptor(on: window)
         }
 
         isConfigured = true
+    }
+
+    private func setUpAppWindowControls() {
+        setupMenuBar()
+        setAlwaysOnTopEnabled(UserDefaults.standard.value(for: .alwaysOnTopEnabled))
     }
 
     public func setupMenuBar() {
@@ -187,7 +200,7 @@ public final class WindowManager {
         VCamSystem.shared.dispose()
         isConfigured = false
 
-        if UniBridge.isEngineApp {
+        if AppHost.current == .engineEditor {
             uniDebugLog("WindowManager.dispose()")
             SceneObjectManager.shared.dispose()
             window?.orderOut(nil)
@@ -212,7 +225,7 @@ public final class WindowManager {
         UniBridge.shared.quitApp()
     }
 
-    /// Only for builds without an engine; an engine build handles the close button on the engine side
+    /// Only for a standalone host; an engine handles the close button on its side
     private func installCloseInterceptor(on window: NSWindow) {
         closeInterceptor = WindowCloseInterceptor { [weak self] in
             guard let self else { return }

@@ -415,7 +415,6 @@ extension SceneObjectManager {
                         availableContent: availableContent
                     )
                     guard generation == loadGeneration else { return }
-                    recorder.filter = state.texture.filter.map(ImageFilter.init(configuration:))
                     RenderTextureManager.shared.set(recorder, id: object.id)
                     configure(sceneObject)
                 } catch {
@@ -423,9 +422,10 @@ extension SceneObjectManager {
                     Logger.log("Failed to create ScreenRecorder: \(error.localizedDescription)")
                 }
             case let .captureDevice(uniqueID, state):
-                if let device = AVCaptureDevice(uniqueID: uniqueID),
+                if case let .videoCapture(videoCapture) = sceneObject.type,
+                   let device = AVCaptureDevice(uniqueID: uniqueID),
                    let drawer = try? CaptureDeviceRenderer(device: device, cropRect: state.crop.rect) {
-                    drawer.filter = state.filter.map(ImageFilter.init(configuration:))
+                    drawer.filter = videoCapture.filter
                     RenderTextureManager.shared.set(drawer, id: object.id)
                 }
                 configure(sceneObject)

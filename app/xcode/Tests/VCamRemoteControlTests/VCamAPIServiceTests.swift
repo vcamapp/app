@@ -1071,7 +1071,8 @@ struct VCamAPIServiceTests {
 
             #expect(commit["result"] == .object(["objectId": .int(6)]))
             #expect(provider.addedImageWasReadable == true)
-            #expect(importManager.staging.stagedFileURL(importId: try #require(UUID(uuidString: importId))) == nil)
+            let cancel = try await call(service, method: "image.import.cancel", params: #"{"importId": "\#(importId)"}"#)
+            #expect(errorObject(of: cancel)?.dataCode == "import_not_found")
         }
     }
 
@@ -1111,7 +1112,8 @@ struct VCamAPIServiceTests {
             #expect(provider.addedVideos.first?.isLooping == true)
             #expect(provider.addedVideos.first?.isMuted == true)
             #expect(provider.addedVideos.first?.fileExtension == "mp4")
-            #expect(importManager.staging.stagedFileURL(importId: try #require(UUID(uuidString: importId))) == nil)
+            let cancel = try await call(service, method: "video.import.cancel", params: #"{"importId": "\#(importId)"}"#)
+            #expect(errorObject(of: cancel)?.dataCode == "import_not_found")
         }
     }
 

@@ -19,15 +19,15 @@ public final class AppMenu: NSObject {
 
     private override init() {
         let mainMenu: NSMenu
-        if UniBridge.isEngineApp {
-            menu = Self.makeSubMenu(menu: NSApp.mainMenu!, title: "VCamMenu", items: [])
-            mainMenu = NSApp.mainMenu!.items[0].submenu!
-        } else {
+        if AppHost.current.ownsMainMenu {
             menu = NSMenu()
             mainMenu = Self.makeSubMenu(menu: menu, title: Bundle.main.displayName, items: [])
             NSApp.mainMenu = menu
             // AppKit would otherwise add the tab items to the Window menu, for windows that never show tabs
             NSWindow.allowsAutomaticWindowTabbing = false
+        } else {
+            menu = Self.makeSubMenu(menu: NSApp.mainMenu!, title: "VCamMenu", items: [])
+            mainMenu = NSApp.mainMenu!.items[0].submenu!
         }
 
         super.init()
@@ -69,7 +69,7 @@ public final class AppMenu: NSObject {
             NSMenuItem(title: String(localized: .paste), action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
             NSMenuItem(title: String(localized: .selectAll), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"),
         ]
-        if !UniBridge.isEngineApp {
+        if AppHost.current.ownsMainMenu {
             let redo = NSMenuItem(title: String(localized: .redo), action: Selector(("redo:")), keyEquivalent: "z")
             redo.keyEquivalentModifierMask = [.command, .shift]
             items.insert(contentsOf: [
@@ -92,8 +92,8 @@ private extension AppMenu {
             makeMenuItem(title: String(localized: .checkForUpdates), action: #selector(checkUpdates)),
             .separator(),
         ]
-        // The engine's own application menu already has the services and hide items
-        if !UniBridge.isEngineApp {
+        // The host's own application menu already has the services and hide items
+        if AppHost.current.ownsMainMenu {
             items += makeSystemItems()
         }
         items.append(makeMenuItem(title: String(localized: .quitVCam(Bundle.main.displayName)), action: #selector(quit), keyEquivalent: "q"))
@@ -235,7 +235,7 @@ private extension AppMenu {
             .separator(),
             makeMenuItem(title: String(localized: .resetWindowSize), action: #selector(resetWindowSize)),
         ]
-        if !UniBridge.isEngineApp {
+        if AppHost.current.ownsMainMenu {
             items.insert(contentsOf: [
                 NSMenuItem(title: String(localized: .minimize), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
                 NSMenuItem(title: String(localized: .zoom), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""),
@@ -247,7 +247,7 @@ private extension AppMenu {
             ]
         }
         let windowMenu = Self.makeSubMenu(menu: subMenu, title: String(localized: .window), items: items)
-        if !UniBridge.isEngineApp {
+        if AppHost.current.ownsMainMenu {
             NSApp.windowsMenu = windowMenu
         }
     }
@@ -269,7 +269,7 @@ private extension AppMenu {
         let helpMenu = Self.makeSubMenu(menu: subMenu, title: String(localized: .help), items: [
             makeMenuItem(title: String(localized: .viewDocumentation), action: #selector(help)),
         ])
-        if !UniBridge.isEngineApp {
+        if AppHost.current.ownsMainMenu {
             NSApp.helpMenu = helpMenu
         }
     }

@@ -131,64 +131,59 @@ private struct LicenseStatusLabel: View {
             }
 
         case .notLoggedIn:
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(.commercialLicenseNotActive)
-                        .font(.headline)
-                    Text(.commercialLicenseRequired)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } icon: {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .foregroundStyle(.orange)
-            }
+            statusLabel(
+                title: .commercialLicenseNotActive,
+                detail: Text(.commercialLicenseRequired),
+                systemImage: "exclamationmark.circle.fill",
+                tint: .orange
+            )
 
         case .active:
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(.commercialLicenseActive)
-                        .font(.headline)
-                    if let expiryDate {
-                        Text(verbatim: "\(String(localized: .expiryDate))\(expiryDate.formatted(date: .long, time: .omitted))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } icon: {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            }
+            statusLabel(
+                title: .commercialLicenseActive,
+                detail: expiryText,
+                systemImage: "checkmark.circle.fill",
+                tint: .green
+            )
 
         case .inactive:
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(.commercialLicenseNotActive)
-                        .font(.headline)
-                    Text(.pleaseReauthenticate)
+            statusLabel(
+                title: .commercialLicenseNotActive,
+                detail: Text(.pleaseReauthenticate),
+                systemImage: "exclamationmark.circle.fill",
+                tint: .orange
+            )
+
+        case .expired:
+            statusLabel(
+                title: .licenseExpired,
+                detail: expiryText,
+                systemImage: "xmark.circle.fill",
+                tint: .red
+            )
+        }
+    }
+
+    private var expiryText: Text? {
+        expiryDate.map {
+            Text(verbatim: "\(String(localized: .expiryDate))\($0.formatted(date: .long, time: .omitted))")
+        }
+    }
+
+    private func statusLabel(title: LocalizedStringResource, detail: Text?, systemImage: String, tint: Color) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                if let detail {
+                    detail
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            } icon: {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .foregroundStyle(.orange)
             }
-
-        case .expired:
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(.licenseExpired)
-                        .font(.headline)
-                    if let expiryDate {
-                        Text(verbatim: "\(String(localized: .expiryDate))\(expiryDate.formatted(date: .long, time: .omitted))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } icon: {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.red)
-            }
+        } icon: {
+            Image(systemName: systemImage)
+                .foregroundStyle(tint)
         }
     }
 }

@@ -120,9 +120,8 @@ extension RecordingWhileSuspendedTests {
                 UniBridge.methodCallback = originalCallback
             }
             UniBridge.methodCallback = { method, payload, _ in
-                if method == .applyExpressionTransition, let payload {
-                    let call = payload.load(as: ExpressionTransitionPayload.self)
-                    transitions.append((call.expressions, call.duration, call.easing))
+                if case .applyExpressionTransition(let weights, let duration, let easing)? = UniBridgeCall(method: method, payload: payload) {
+                    transitions.append((weights, duration, easing.rawValue))
                 }
             }
             await body()

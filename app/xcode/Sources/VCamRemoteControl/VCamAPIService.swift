@@ -22,6 +22,7 @@ package struct VCamAPIService: VCamHandler {
     private let importManager: AvatarImportManager
     private let sceneObjects: SceneObjectAPIHandler
     private let motions: MotionAPIHandler
+    private let poses = PoseAPIHandler()
 
     package init(
         connectionID: UUID,
@@ -43,30 +44,21 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func appGetInfo() async throws -> AppGetInfoResult {
-        var capabilities = ["avatar", "motion", "expression", "scene", "camera", "subtitle", "tracking", "events"]
-#if FEATURE_3
-        capabilities.append("vrma")
-        capabilities.append("avatarImport")
-#endif
-        if PoseControl.provider != nil {
-            capabilities.append("poseEditor")
-        }
-        if EmojiControl.presentStamp != nil {
-            capabilities.append("emoji")
-        }
-        if SceneObjectControl.provider != nil {
-            capabilities.append("sceneObjects")
-        }
-        if RenderingFeature.supported.contains(.sceneLighting) {
-            capabilities.append("sceneLighting")
-        }
-        if UserDefaults.standard.value(for: .integrationExternalControlFrameCapture) {
-            capabilities.append("frameCapture")
-        }
+        let variant = AppVariant.current
+        let optionalCapabilities: KeyValuePairs<String, Bool> = [
+            "vrma": variant.playsImportedMotions,
+            "avatarImport": !variant.isModelDirectory,
+            "poseEditor": PoseControl.provider != nil,
+            "emoji": EmojiControl.presentStamp != nil,
+            "sceneObjects": SceneObjectControl.provider != nil,
+            "sceneLighting": RenderingFeature.supported.contains(.sceneLighting),
+            "frameCapture": UserDefaults.standard.value(for: .integrationExternalControlFrameCapture),
+        ]
         return AppGetInfoResult(
             apiVersion: APISpecification.apiVersion,
             appVersion: Bundle.main.version,
-            capabilities: capabilities
+            capabilities: ["avatar", "motion", "expression", "scene", "camera", "subtitle", "tracking", "events"]
+                + optionalCapabilities.filter(\.value).map(\.key)
         )
     }
 
@@ -100,16 +92,13 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func avatarImportBegin(filename: String) async throws -> AvatarImportBeginResult {
-#if FEATURE_3
-        do {
-            let importId = try importManager.begin(filename: filename, connectionID: connectionID)
-            return AvatarImportBeginResult(importId: importId)
-        } catch {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
+        // An upload carries a single file, which a model that is a directory doesn't fit in
+        guard !AppVariant.current.isModelDirectory else {
+            throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
         }
-#else
-        throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
-#endif
+        return AvatarImportBeginResult(importId: try UploadErrorMapping.begin {
+            try importManager.begin(filename: filename, connectionID: connectionID)
+        })
     }
 
     @MainActor
@@ -133,12 +122,10 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func avatarImportCancel(importId: UUID) async throws -> Bool {
-        do {
+        try UploadErrorMapping.cancel {
             try importManager.cancel(importId: importId, connectionID: connectionID)
-            return true
-        } catch {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
         }
+        return true
     }
 
     @MainActor
@@ -679,162 +666,68 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func poseOpen() async throws -> PoseOpenResult {
-        try await withPoseEditor { editor in
-            let rig = try await editor.open()
-            return PoseOpenResult(bones: rig.bones, expressions: rig.expressions, movableBones: rig.movableBones)
-        }
+        try await poses.open()
     }
 
     @MainActor
     package func poseGet() async throws -> [JointPose] {
-        try await withPoseEditor { editor in
-            try editor.currentPose().map(Self.jointPose)
-        }
+        try await poses.currentPose()
     }
 
     @MainActor
     package func poseMove(joints: [JointTarget], plantFeet: Bool?) async throws -> [JointPose] {
-        let targets = try joints.map { joint in
-            PoseControl.JointTarget(bone: joint.name, position: try Self.vector(joint.position, of: "position"))
-        }
-        return try await withPoseEditor { editor in
-            try editor.movePose(targets, plantsFeet: plantFeet ?? true).map(Self.jointPose)
-        }
-    }
-
-    private static func jointPose(_ joint: PoseControl.JointPose) -> JointPose {
-        JointPose(effector: joint.effector.map(components),
-                  name: joint.bone,
-                  position: joint.position.map(components),
-                  rotation: components(joint.rotation))
+        try await poses.move(joints: joints, plantFeet: plantFeet)
     }
 
     @MainActor
     package func poseSet(joints: [JointPose]) async throws -> Bool {
-        let pose = try joints.map { joint in
-            PoseControl.JointPose(bone: joint.name,
-                                  rotation: try Self.vector(joint.rotation, of: "rotation"),
-                                  position: try joint.position.map { try Self.vector($0, of: "position") })
-        }
-        try await withPoseEditor { try $0.setPose(pose) }
+        try await poses.setPose(joints: joints)
         return true
     }
 
     @MainActor
     package func poseReset(bones: [String]?) async throws -> Bool {
-        try await withPoseEditor { try $0.resetPose(bones: bones) }
+        try await poses.resetPose(bones: bones)
         return true
     }
 
     @MainActor
     package func poseExpressionsGet() async throws -> [ExpressionWeight] {
-        try await withPoseEditor { editor in
-            try editor.currentExpressions().map { ExpressionWeight(name: $0.name, weight: Double($0.weight)) }
-        }
+        try await poses.currentExpressions()
     }
 
     @MainActor
     package func poseExpressionsSet(expressions: [ExpressionWeight]) async throws -> Bool {
-        let weights = try expressions.map { expression in
-            PoseControl.ExpressionWeight(name: expression.name,
-                                         weight: try Self.unitWeight(expression.weight, of: "weight"))
-        }
-        try await withPoseEditor { try $0.setExpressions(weights) }
+        try await poses.setExpressions(expressions)
         return true
     }
 
     @MainActor
     package func poseExpressionsReset(names: [String]?) async throws -> Bool {
-        try await withPoseEditor { try $0.resetExpressions(names: names) }
+        try await poses.resetExpressions(names: names)
         return true
     }
 
     @MainActor
     package func poseApply() async throws -> Bool {
-        try await withPoseEditor { try await $0.applyToAvatar() }
+        try await poses.applyToAvatar()
         return true
     }
 
     @MainActor
     package func poseExport(name: String?, duration: Double?) async throws -> PoseExportResult {
-        try await withPoseEditor { editor in
-            let data = try editor.exportAnimation(name: name ?? Self.defaultPoseName,
-                                                  duration: Float(duration ?? Self.defaultPoseDuration))
-            return PoseExportResult(vrma: data.base64EncodedString())
-        }
+        try await poses.export(name: name, duration: duration)
     }
 
     @MainActor
     package func poseSaveAsMotion(name: String, duration: Double?, loop: Bool?) async throws -> PoseSaveAsMotionResult {
-        try await withPoseEditor { editor in
-            do {
-                return PoseSaveAsMotionResult(motionId: try await editor.addToMotions(
-                    name: name,
-                    duration: Float(duration ?? Self.defaultPoseDuration),
-                    isLoop: loop ?? false
-                ))
-            } catch let error as PoseControlError {
-                throw error
-            } catch {
-                throw VCamError.importFailed(data: .errorCode("import_failed"))
-            }
-        }
+        try await poses.saveAsMotion(name: name, duration: duration, loop: loop)
     }
 
     @MainActor
     package func poseClose() async throws -> Bool {
-        PoseControl.provider?.close()
+        poses.close()
         return true
-    }
-
-    private static let defaultPoseName = "Pose"
-    private static let defaultPoseDuration: Double = 2
-
-    /// Whether the editor is open enough to serve a request is the editor's own call,
-    /// so every method goes through here.
-    private func withPoseEditor<T>(_ body: (any PoseEditing) async throws -> T) async throws -> T {
-        guard let editor = PoseControl.provider else {
-            throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
-        }
-        do {
-            return try await body(editor)
-        } catch let error as PoseControlError {
-            throw Self.poseError(error)
-        }
-    }
-
-    private static func poseError(_ error: PoseControlError) -> any Error {
-        switch error {
-        case .editorNotOpen:
-            VCamError.poseEditorNotOpen(data: .errorCode("pose_editor_not_open"))
-        case .boneNotFound:
-            VCamError.boneNotFound(data: .errorCode("bone_not_found"))
-        case .boneNotMovable:
-            VCamError.boneNotMovable(data: .errorCode("bone_not_movable"))
-        case .expressionNotFound:
-            VCamError.expressionNotFound(data: .errorCode("expression_not_found"))
-        case .avatarUnavailable:
-            VCamError.notReady(data: .errorCode("not_ready"))
-        }
-    }
-
-    private static func components(_ vector: SIMD3<Float>) -> [Double] {
-        [Double(vector.x), Double(vector.y), Double(vector.z)]
-    }
-
-    /// JSON-RPC reports a wrong shape as invalid params rather than as an application error.
-    private static func vector(_ values: [Double], of name: String) throws -> SIMD3<Float> {
-        guard values.count == 3, values.allSatisfy(\.isFinite) else {
-            throw JSONRPCErrorObject(code: -32602, message: "Invalid parameter \"\(name)\": expected 3 numbers")
-        }
-        return SIMD3(Float(values[0]), Float(values[1]), Float(values[2]))
-    }
-
-    private static func unitWeight(_ value: Double, of name: String) throws -> Float {
-        guard value.isFinite, (0...1).contains(value) else {
-            throw JSONRPCErrorObject(code: -32602, message: "Invalid parameter \"\(name)\": expected a number from 0 to 1")
-        }
-        return Float(value)
     }
 
     @MainActor
@@ -845,7 +738,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func rpcDiscover() async throws -> [String: JSONValue] {
-        try JSONDecoder().decode([String: JSONValue].self, from: APISpecification.data)
+        APISpecification.document
     }
 }
 

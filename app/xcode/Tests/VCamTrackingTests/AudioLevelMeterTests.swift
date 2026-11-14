@@ -1,5 +1,5 @@
 import Testing
-import VCamMedia
+import VCamTrackingCore
 
 @Suite
 struct AudioLevelMeterTests {

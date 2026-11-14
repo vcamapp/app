@@ -6,6 +6,7 @@ import VCamBridge
 import VCamEntity
 import VCamMedia
 import VCamTracking
+import VCamTrackingCore
 import VCamLogger
 
 public enum RecordingState: Equatable {

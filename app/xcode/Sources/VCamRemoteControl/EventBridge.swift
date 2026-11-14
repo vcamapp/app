@@ -14,7 +14,7 @@ import VCamTrackingCore
 final class EventBridge {
     private let uniState: UniState
     private let eventPublisher: EventPublisher
-    private var isActive = false
+    private var observations: [ValueObservation] = []
 
     init(uniState: UniState = .shared, eventPublisher: EventPublisher = .shared) {
         self.uniState = uniState
@@ -22,24 +22,28 @@ final class EventBridge {
     }
 
     func start() {
-        guard !isActive else { return }
-        isActive = true
+        guard observations.isEmpty else { return }
         AvatarControl.onLoad = { [weak self] avatarId in
             self?.publish(.avatarLoaded(avatarId: avatarId))
         }
-        observeMotionPlaying(previous: uniState.isMotionPlaying)
-        observeExpression(previous: uniState.currentExpressions)
-        observeScene(previous: SceneControl.provider?.activeScene?.id)
-        observeSubtitle(previous: uniState.subtitle)
-        observeTracking(previous: trackingStatuses)
-        observeObjects(previous: objects)
-        observeShortcuts(previous: shortcuts)
-        observeRunningShortcuts(previous: ShortcutControl.provider?.runningShortcutIDs ?? [])
-        observeRecording(previous: RecordingControl.provider?.state)
+        observations = [
+            observeMotionPlaying(),
+            observeExpression(),
+            observeScene(),
+            observeSubtitle(),
+            observeTracking(),
+            observeObjects(),
+            observeShortcuts(),
+            observeRunningShortcuts(),
+            observeRecording(),
+        ]
     }
 
     func stop() {
-        isActive = false
+        for observation in observations {
+            observation.cancel()
+        }
+        observations.removeAll()
         AvatarControl.onLoad = nil
     }
 
@@ -49,181 +53,98 @@ final class EventBridge {
         }
     }
 
-    /// Re-arms observation after each change; the loop ends when `isActive` turns false
-    private func observeMotionPlaying(previous: [String: Bool]) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = uniState.isMotionPlaying
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = self.uniState.isMotionPlaying
-                for (motionId, isPlaying) in current where isPlaying && previous[motionId] != true {
-                    self.publish(.motionStarted(motionId: motionId))
-                }
-                for (motionId, isPlaying) in previous where isPlaying && current[motionId] != true {
-                    self.publish(.motionStopped(motionId: motionId))
-                }
-                self.observeMotionPlaying(previous: current)
+    private func observeMotionPlaying() -> ValueObservation {
+        ValueObservation(of: { [uniState] in uniState.isMotionPlaying }) { [weak self] previous, current in
+            for (motionId, isPlaying) in current where isPlaying && previous[motionId] != true {
+                self?.publish(.motionStarted(motionId: motionId))
+            }
+            for (motionId, isPlaying) in previous where isPlaying && current[motionId] != true {
+                self?.publish(.motionStopped(motionId: motionId))
             }
         }
     }
 
-    private func observeExpression(previous: [AppliedExpression]) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = uniState.currentExpressions
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = self.uniState.currentExpressions
-                if current != previous {
-                    self.publish(.expressionChanged(expressions: current.map { ExpressionWeight(name: $0.name, weight: $0.weight) }))
-                }
-                self.observeExpression(previous: current)
+    private func observeExpression() -> ValueObservation {
+        ValueObservation(of: { [uniState] in uniState.currentExpressions }) { [weak self] previous, current in
+            if current != previous {
+                self?.publish(.expressionChanged(expressions: current.map { ExpressionWeight(name: $0.name, weight: $0.weight) }))
             }
         }
     }
 
-    private func observeSubtitle(previous: String) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = uniState.subtitle
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = self.uniState.subtitle
-                if current != previous {
-                    self.publish(.subtitleChanged(text: current))
-                }
-                self.observeSubtitle(previous: current)
+    private func observeSubtitle() -> ValueObservation {
+        ValueObservation(of: { [uniState] in uniState.subtitle }) { [weak self] previous, current in
+            if current != previous {
+                self?.publish(.subtitleChanged(text: current))
             }
         }
     }
 
-    private func observeScene(previous: Int32?) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = SceneControl.provider?.activeScene?.id
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = SceneControl.provider?.activeScene?.id
-                if let current, current != previous {
-                    self.publish(.sceneLoaded(sceneId: Int(current)))
-                }
-                self.observeScene(previous: current)
+    private func observeScene() -> ValueObservation {
+        ValueObservation(of: { SceneControl.provider?.activeScene?.id }) { [weak self] previous, current in
+            if let current, current != previous {
+                self?.publish(.sceneLoaded(sceneId: Int(current)))
             }
         }
     }
 
-    private var objects: [SceneObjectControl.Object] {
-        SceneObjectControl.provider?.objects ?? []
-    }
-
-    private func observeObjects(previous: [SceneObjectControl.Object]) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = objects
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = self.objects
-                let previousById = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
-                let currentIds = Set(current.map(\.id))
-                let added = current.filter { previousById[$0.id] == nil }.map { Int($0.id) }
-                let changed = current.filter { object in previousById[object.id].map { $0 != object } ?? false }.map { Int($0.id) }
-                let removed = previous.filter { !currentIds.contains($0.id) }.map { Int($0.id) }
-                if !added.isEmpty || !changed.isEmpty || !removed.isEmpty {
-                    self.publish(.objectsChanged(added: added, changed: changed, removed: removed))
-                }
-                self.observeObjects(previous: current)
+    private func observeObjects() -> ValueObservation {
+        ValueObservation(of: { SceneObjectControl.provider?.objects ?? [] }) { [weak self] previous, current in
+            let previousById = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+            let currentIds = Set(current.map(\.id))
+            let added = current.filter { previousById[$0.id] == nil }.map { Int($0.id) }
+            let changed = current.filter { object in previousById[object.id].map { $0 != object } ?? false }.map { Int($0.id) }
+            let removed = previous.filter { !currentIds.contains($0.id) }.map { Int($0.id) }
+            if !added.isEmpty || !changed.isEmpty || !removed.isEmpty {
+                self?.publish(.objectsChanged(added: added, changed: changed, removed: removed))
             }
         }
     }
 
-    private var trackingStatuses: [String: ConnectionStatus] {
-        Dictionary(uniqueKeysWithValues: TrackingControl.provider?.sources.map { ($0.id, $0.status) } ?? [])
-    }
-
-    private func observeTracking(previous: [String: ConnectionStatus]) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = trackingStatuses
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = self.trackingStatuses
-                for (sourceId, status) in current where status == .connected && previous[sourceId] != .connected {
-                    self.publish(.trackingConnected(sourceId: sourceId))
-                }
-                for (sourceId, status) in previous where status == .connected && current[sourceId] != .connected {
-                    self.publish(.trackingDisconnected(sourceId: sourceId))
-                }
-                self.observeTracking(previous: current)
+    private func observeTracking() -> ValueObservation {
+        ValueObservation(of: {
+            Dictionary(uniqueKeysWithValues: TrackingControl.provider?.sources.map { ($0.id, $0.status) } ?? [])
+        }) { [weak self] previous, current in
+            for (sourceId, status) in current where status == .connected && previous[sourceId] != .connected {
+                self?.publish(.trackingConnected(sourceId: sourceId))
+            }
+            for (sourceId, status) in previous where status == .connected && current[sourceId] != .connected {
+                self?.publish(.trackingDisconnected(sourceId: sourceId))
             }
         }
     }
 
     /// Only what the API shows, so that editing the actions of a shortcut sends nothing
-    private var shortcuts: [Shortcut] {
-        ShortcutControl.provider?.shortcuts.map(Shortcut.init) ?? []
-    }
-
-    private func observeShortcuts(previous: [Shortcut]) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = shortcuts
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = self.shortcuts
-                if current != previous {
-                    self.publish(.shortcutsChanged(shortcuts: current))
-                }
-                self.observeShortcuts(previous: current)
+    private func observeShortcuts() -> ValueObservation {
+        ValueObservation(of: { ShortcutControl.provider?.shortcuts.map(Shortcut.init) ?? [] }) { [weak self] previous, current in
+            if current != previous {
+                self?.publish(.shortcutsChanged(shortcuts: current))
             }
         }
     }
 
-    private func observeRunningShortcuts(previous: Set<UUID>) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = ShortcutControl.provider?.runningShortcutIDs
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = ShortcutControl.provider?.runningShortcutIDs ?? []
-                for shortcutId in current.subtracting(previous) {
-                    self.publish(.shortcutStarted(shortcutId: shortcutId))
-                }
-                for shortcutId in previous.subtracting(current) {
-                    self.publish(.shortcutFinished(shortcutId: shortcutId))
-                }
-                self.observeRunningShortcuts(previous: current)
+    private func observeRunningShortcuts() -> ValueObservation {
+        ValueObservation(of: { ShortcutControl.provider?.runningShortcutIDs ?? [] }) { [weak self] previous, current in
+            for shortcutId in current.subtracting(previous) {
+                self?.publish(.shortcutStarted(shortcutId: shortcutId))
+            }
+            for shortcutId in previous.subtracting(current) {
+                self?.publish(.shortcutFinished(shortcutId: shortcutId))
             }
         }
     }
 
-    private func observeRecording(previous: RecordingControl.State?) {
-        guard isActive else { return }
-        withObservationTracking {
-            _ = RecordingControl.provider?.state
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.isActive else { return }
-                let current = RecordingControl.provider?.state
-                switch (previous, current) {
-                case (.recording?, .recording?):
-                    break
-                case (_, .recording?):
-                    self.publish(.recordingStarted)
-                case (.recording?, .idle?), (.finishing?, .idle?):
-                    self.publish(.recordingStopped)
-                default:
-                    break
-                }
-                self.observeRecording(previous: current)
+    private func observeRecording() -> ValueObservation {
+        ValueObservation(of: { RecordingControl.provider?.state }) { [weak self] previous, current in
+            switch (previous, current) {
+            case (.recording?, .recording?):
+                break
+            case (_, .recording?):
+                self?.publish(.recordingStarted)
+            case (.recording?, .idle?), (.finishing?, .idle?):
+                self?.publish(.recordingStopped)
+            default:
+                break
             }
         }
     }

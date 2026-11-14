@@ -1,5 +1,4 @@
 import ScreenCaptureKit
-import Synchronization
 import VCamBridge
 import VCamEntity
 
@@ -78,9 +77,8 @@ public final class ScreenRecorder: NSObject {
     /// property, so that the preview doesn't re-render its SwiftUI hierarchy at capture rate
     @ObservationIgnored var didOutputPreviewFrame: (@MainActor (CapturedFrame) -> Void)?
 
-    // Stale frames have no value for rendering, so only the newest one is kept
-    // while a MainActor hop is pending; this also caps the number of in-flight callbacks at one
-    private let pendingVideoFrame = Mutex<CapturedFrame?>(nil)
+    // Stale frames have no value for rendering, so only the newest one reaches the main actor
+    private let videoFrameRelay = LatestValueMainActorRelay<CapturedFrame>()
 
     @MainActor
     @ObservationIgnored public var size: CGSize {
@@ -235,18 +233,7 @@ extension ScreenRecorder: SCStreamOutput {
             guard let frame = createCapturedFrame(for: sampleBuffer) else {
                 return
             }
-            let isFirstPendingFrame = pendingVideoFrame.withLock { pending in
-                let isFirst = pending == nil
-                pending = frame
-                return isFirst
-            }
-            // A callback is already scheduled; it will pick up the replaced frame
-            guard isFirstPendingFrame else { return }
-            DispatchQueue.runOnMain {
-                guard let frame = self.pendingVideoFrame.withLock({ pending -> CapturedFrame? in
-                    defer { pending = nil }
-                    return pending
-                }) else { return }
+            videoFrameRelay.send(frame) { frame in
                 self.latestFrame = frame
                 self.didVideoOutput?(frame)
                 self.didOutputPreviewFrame?(frame)

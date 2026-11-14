@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreImage
-import Synchronization
 import VCamBridge
 import VCamCamera
 import VCamEntity
@@ -23,9 +22,8 @@ public final class CaptureDeviceRenderer {
         let image: CIImage
     }
 
-    // Frames arrive on the capture queue; only the newest one is kept while a
-    // MainActor hop is pending so that all mutable state stays on the main actor
-    private let pendingFrame = Mutex<PendingFrame?>(nil)
+    // Frames arrive on the capture queue; the relay keeps all mutable state on the main actor
+    private let frameRelay = LatestValueMainActorRelay<PendingFrame>()
 
     public init(device: AVCaptureDevice, cropRect: CGRect) throws {
         previewer = try CaptureDevicePreviewer(device: device)
@@ -47,18 +45,7 @@ extension CaptureDeviceRenderer: RenderTextureRenderer {
         didFrameOutput = updator
         previewer.didOutput = { [weak self] frame in
             guard let self else { return }
-            let isFirstPendingFrame = pendingFrame.withLock { pending in
-                let isFirst = pending == nil
-                pending = PendingFrame(image: frame.ciImage)
-                return isFirst
-            }
-            // A callback is already scheduled; it will pick up the replaced frame
-            guard isFirstPendingFrame else { return }
-            DispatchQueue.runOnMain {
-                guard let frame = self.pendingFrame.withLock({ pending -> PendingFrame? in
-                    defer { pending = nil }
-                    return pending
-                }) else { return }
+            frameRelay.send(PendingFrame(image: frame.ciImage)) { frame in
                 self.lastFrame = frame.image
                 let filteredImage = self.filter?.apply(to: frame.image) ?? frame.image
                 self.didFrameOutput?(filteredImage)

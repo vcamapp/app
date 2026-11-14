@@ -102,15 +102,20 @@ struct BlendShapeTests {
     /// are the deliberate exception, so they have to stay out of the pairs.
     @Test
     func everySidedShapeIsPairedExceptTheGaze() {
+        let gazeDirectionKeyPaths: Set<WritableKeyPath<BlendShape, Float> & Sendable> = [
+            \.eyeLookDownLeft, \.eyeLookDownRight,
+            \.eyeLookInLeft, \.eyeLookInRight,
+            \.eyeLookOutLeft, \.eyeLookOutRight,
+            \.eyeLookUpLeft, \.eyeLookUpRight,
+        ]
         let paired = Set(BlendShape.sidedPairs.flatMap { [$0.0, $0.1] })
         for keyPath in BlendShape.wireOrder {
             var probe = BlendShape()
             probe[keyPath: keyPath] = 1
             let movedByMirroring = probe.mirrored()[keyPath: keyPath] == 0
             #expect(movedByMirroring == paired.contains(keyPath))
-            #expect(!paired.contains(keyPath) || !BlendShape.gazeDirectionKeyPaths.contains(keyPath))
+            #expect(!paired.contains(keyPath) || !gazeDirectionKeyPaths.contains(keyPath))
         }
         #expect(BlendShape.sidedPairs.count == 16)
-        #expect(BlendShape.gazeDirectionKeyPaths.count == 8)
     }
 }

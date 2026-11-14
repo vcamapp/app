@@ -47,7 +47,7 @@ public final class ModelManager {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
         let id = UUID()
-        var modelInfo = Models.Model(id: id, name: id.uuidString, type: Models.modelType)
+        var modelInfo = Models.Model(id: id, name: id.uuidString, type: AppVariant.current.modelType)
         let modelDirectory = modelInfo.rootURL
         do {
             // The copy is what the user waits for, so keep it and the metadata parse off
@@ -56,11 +56,9 @@ public final class ModelManager {
             let metadata = Task { await Self.loadMeta(from: source) }
             try await Self.copyModel(from: source, to: modelInfo.modelURL, in: modelDirectory)
             let meta = await metadata.value
-#if FEATURE_3
-            modelInfo.displayName = name ?? source.deletingPathExtension().lastPathComponent
-#else
-            modelInfo.displayName = name ?? meta?.name ?? source.lastPathComponent
-#endif
+            let variant = AppVariant.current
+            let sourceName = variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
+            modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? sourceName
             if let image = meta?.image {
                 try? saveThumbnail(image, for: modelInfo)
             }
@@ -237,11 +235,11 @@ public final class ModelManager {
                 let name = directory.lastPathComponent
                 guard name != Models.metaFileName, !existingNames.contains(name) else { continue }
 
-                let modelFile = directory.appending(path: Models.modelFileName)
+                let modelFile = directory.appending(path: AppVariant.current.modelFileName)
                 guard FileManager.default.fileExists(atPath: modelFile.path(percentEncoded: false)) else { continue }
 
                 let createdAt = (try? modelFile.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .now
-                let modelInfo = Models.Model(name: name, type: Models.modelType, createdAt: createdAt)
+                let modelInfo = Models.Model(name: name, type: AppVariant.current.modelType, createdAt: createdAt)
                 modelItems.append(ModelItem(model: modelInfo, status: .valid, thumbnail: nil))
             }
         } catch {

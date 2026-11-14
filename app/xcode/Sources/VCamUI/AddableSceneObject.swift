@@ -11,13 +11,8 @@ enum AddableSceneObject: Int, CaseIterable {
     case text
     case wind
 
-    /// The 2D variant has no wind simulation
     static var available: [AddableSceneObject] {
-#if FEATURE_3
-        allCases
-#else
-        allCases.filter { $0 != .wind }
-#endif
+        AppVariant.current.simulatesWind ? allCases : allCases.filter { $0 != .wind }
     }
 
     /// Wind stands apart from the texture-backed objects in both menus

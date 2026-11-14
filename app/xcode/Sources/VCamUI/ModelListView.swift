@@ -1,6 +1,7 @@
 import SwiftUI
 import VCamData
 import VCamControl
+import VCamEntity
 import VCamLogger
 
 public struct ModelListView: View {
@@ -63,11 +64,10 @@ public struct ModelListView: View {
     }
 
     private func addNewModel() {
-#if FEATURE_3
-        guard let url = FileUtility.openFile(type: .vrm) else { return }
-#else
-        guard let url = FileUtility.pickDirectory(canCreateDirectories: false) else { return }
-#endif
+        let pickedURL = AppVariant.current.isModelDirectory
+            ? FileUtility.pickDirectory(canCreateDirectories: false)
+            : FileUtility.openFile(type: .vrm)
+        guard let url = pickedURL else { return }
 
         Task {
             do {

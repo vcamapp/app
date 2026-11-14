@@ -52,7 +52,7 @@ public final class VCamSystem {
         windowManager.setUpView()
         AppMenu.shared.configure()
 
-        if Self.isDistributedApp, !UniBridge.isEngineApp {
+        if Self.isDistributedApp, AppHost.current != .engineEditor {
             AppUpdater.vcam.presentUpdateAlertIfAvailable()
         }
 
@@ -69,7 +69,7 @@ public final class VCamSystem {
     }
 
     public func configure() {
-        guard UniBridge.isEngineApp else { return }
+        guard AppHost.current == .engineEditor else { return }
         windowManager.window?.orderFront(nil)
     }
 

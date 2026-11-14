@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import VCamEntity
 import VCamMotionV1
 import VCamTrackingCore
 
@@ -38,11 +39,7 @@ public final class VCamMotionReceiver {
     func start(with tracking: VCamMotionTracking, settings: @escaping @MainActor () -> VCamMotionTrackingSettings) throws {
         guard !session.isRunning else { return }
 
-#if FEATURE_3
-        let port = NWEndpoint.Port(integerLiteral: 34962)
-#else
-        let port = NWEndpoint.Port(integerLiteral: 34963)
-#endif
+        let port = NWEndpoint.Port(integerLiteral: AppVariant.current.motionReceiverPort)
 
         let service: NWListener.Service
         if #available(macOS 26.0, *) {

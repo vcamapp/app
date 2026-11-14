@@ -24,12 +24,16 @@ struct FaceTrackingMethodPicker: View {
     }
 }
 
+/// Full body tracking poses the body and drives the wrists itself, so the settings it
+/// overrides are locked or hidden while it is on
+struct FullBodyTrackingSetting: DynamicProperty {
+    @AppStorage(key: .integrationMocopi) private(set) var isEnabled
+}
+
 #if FEATURE_3
 struct HandTrackingMethodPickers: View {
     private let tracking = Tracking.shared
-#if ENABLE_MOCOPI
-    @AppStorage(key: .integrationMocopi) private var integrationMocopi
-#endif
+    private var fullBodyTracking = FullBodyTrackingSetting()
 
     var body: some View {
         Picker(selection: handMethod) {
@@ -42,7 +46,7 @@ struct HandTrackingMethodPickers: View {
                 Text(.fingersTrackedByVCamMocap)
             }
         }
-        .disabled(isHandLocked)
+        .disabled(fullBodyTracking.isEnabled)
 
         if showsFingerMethod {
             Picker(selection: fingerMethod) {
@@ -63,25 +67,13 @@ struct HandTrackingMethodPickers: View {
     // Full body tracking drives the wrists itself, so it leaves the picker when the engine
     // cannot run it. The current value stays included so the picker can display it.
     private var handOptions: [TrackingMethod.Hand] {
-#if ENABLE_MOCOPI
         RenderingFeature.supported.contains(.fullBodyTracking)
             ? TrackingMethod.Hand.allCases
             : TrackingMethod.Hand.allCases.filter { $0 != .mocopi || $0 == tracking.handTrackingMethod }
-#else
-        TrackingMethod.Hand.allCases
-#endif
     }
 
     private var fingerOptions: [TrackingMethod.Finger] {
         TrackingMethod.Finger.allCases.filter { $0 != .vcamMocap }
-    }
-
-    private var isHandLocked: Bool {
-#if ENABLE_MOCOPI
-        integrationMocopi
-#else
-        false
-#endif
     }
 
     private var handMethod: Binding<TrackingMethod.Hand> {
@@ -119,9 +111,7 @@ extension TrackingMethod.Hand {
         case .disabled: return String(localized: .none)
         case .default: return String(localized: .default)
         case .vcamMocap: return "VCam Mocap"
-#if ENABLE_MOCOPI
         case .mocopi: return "mocopi"
-#endif
         }
     }
 }

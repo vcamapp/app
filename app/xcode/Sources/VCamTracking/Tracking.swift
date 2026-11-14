@@ -13,13 +13,8 @@ public final class Tracking {
 
     public private(set) var faceTrackingMethod = TrackingMethod.Face.default
     public private(set) var blinkSource = BlinkSource.both
-#if FEATURE_3
-    public private(set) var handTrackingMethod = TrackingMethod.Hand.default
-    public private(set) var fingerTrackingMethod = TrackingMethod.Finger.default
-#else
-    public private(set) var handTrackingMethod = TrackingMethod.Hand.disabled
-    public private(set) var fingerTrackingMethod = TrackingMethod.Finger.disabled
-#endif
+    public private(set) var handTrackingMethod: TrackingMethod.Hand = AppVariant.current.tracksBody ? .default : .disabled
+    public private(set) var fingerTrackingMethod: TrackingMethod.Finger = AppVariant.current.tracksBody ? .default : .disabled
 
     @ObservationIgnored public private(set) var useEyeTracking = false
     @ObservationIgnored public private(set) var useVowelEstimation = false

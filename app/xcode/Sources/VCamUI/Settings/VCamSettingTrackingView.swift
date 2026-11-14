@@ -15,9 +15,7 @@ public struct VCamSettingTrackingView: View {
     @AppStorage(key: .mirrorTracking) private var mirrorTracking
     @AppStorage(key: .fingerTrackingOpenIntensity) private var fingerTrackingOpenIntensity
     @AppStorage(key: .fingerTrackingCloseIntensity) private var fingerTrackingCloseIntensity
-#if ENABLE_MOCOPI
-    @AppStorage(key: .integrationMocopi) private var integrationMocopi
-#endif
+    private var fullBodyTracking = FullBodyTrackingSetting()
 
     @Environment(UniState.self) private var uniState
     private var tracking = Tracking.shared
@@ -71,9 +69,7 @@ public struct VCamSettingTrackingView: View {
         .animation(.default, value: tracking.webCamera.isInUse)
         .animation(.default, value: TrackingDiagnostics.shared.isRecording)
         .animation(.default, value: TrackingDiagnostics.shared.isArchiving)
-#if ENABLE_MOCOPI
-        .animation(.default, value: integrationMocopi)
-#endif
+        .animation(.default, value: fullBodyTracking.isEnabled)
     }
 
     private var faceSection: some View {
@@ -135,7 +131,7 @@ public struct VCamSettingTrackingView: View {
             if tracking.handTrackingMethod == .default {
                 VCamSettingTrackingFeatureView.makeHand()
             }
-            if !usesFullBodyTracking {
+            if !fullBodyTracking.isEnabled {
                 ValueEditField(.bodyFollowWeight, value: $state.bodyFollowWeight, type: .slider(0.0...1)) {
                     Text($0, format: .percent.precision(.fractionLength(0)))
                 }
@@ -149,15 +145,6 @@ public struct VCamSettingTrackingView: View {
         } header: {
             Text(.bodyAndHand)
         }
-    }
-
-    /// Full body tracking poses the body itself, so the body adjustments have no effect
-    private var usesFullBodyTracking: Bool {
-#if ENABLE_MOCOPI
-        integrationMocopi
-#else
-        false
-#endif
     }
 #endif
 

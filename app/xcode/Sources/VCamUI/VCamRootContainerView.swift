@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import VCamControl
 import VCamData
+import VCamEntity
 import VCamLogger
 
 public final class VCamRootContainerView: NSView {
@@ -88,14 +89,13 @@ public extension VCamRootContainerView {
         case html
 
         public init?(url: URL) {
-#if !FEATURE_3
-            // A model is a directory here, so it is matched before the file extensions
+            // A model that is a directory has no extension to tell it by, so it is matched first
             var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory), isDirectory.boolValue {
+            if AppVariant.current.isModelDirectory,
+               FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory), isDirectory.boolValue {
                 self = .model
                 return
             }
-#endif
             switch url.pathExtension.lowercased() {
             case "vrm":
                 self = .model

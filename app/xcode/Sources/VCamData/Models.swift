@@ -9,13 +9,6 @@ public struct Models: Codable, Sendable {
         .applicationSupportDirectoryWithBundleID.appending(path: "models")
     }
 
-#if FEATURE_3
-    public static let modelFileName = "model.vrm"
-    public static let modelType: ModelType = .vrm
-#else
-    public static let modelFileName = "live2d"
-    public static let modelType: ModelType = .live2d
-#endif
     public static let metaFileName = "meta.json"
 
     public static var metaURL: URL {
@@ -74,7 +67,7 @@ extension Models.Model {
     }
 
     public var modelURL: URL {
-        rootURL.appending(path: Models.modelFileName)
+        rootURL.appending(path: AppVariant.current.modelFileName)
     }
 
     public var thumbnailURL: URL {

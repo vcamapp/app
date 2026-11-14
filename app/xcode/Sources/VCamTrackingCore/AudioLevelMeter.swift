@@ -1,3 +1,4 @@
+#if canImport(Accelerate)
 import Accelerate
 import AVFAudio
 import CoreMedia
@@ -65,3 +66,4 @@ public final class AudioLevelMeter: Sendable {
         }
     }
 }
+#endif

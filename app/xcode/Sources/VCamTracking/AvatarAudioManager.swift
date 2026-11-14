@@ -4,6 +4,7 @@ import VCamMedia
 import VCamEntity
 import VCamBridge
 import VCamLogger
+import VCamTrackingCore
 import AVFAudio
 
 @MainActor

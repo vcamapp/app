@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 public enum NativeApp {
     public static func run(delegate: some NSApplicationDelegate) {
+        AppHost.current = .standalone
         NSApplication.shared.delegate = delegate
         // NSApplication holds its delegate weakly
         withExtendedLifetime(delegate) {

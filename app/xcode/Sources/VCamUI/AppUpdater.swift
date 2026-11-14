@@ -81,13 +81,7 @@ public struct AppUpdater: Sendable {
 }
 
 extension AppUpdater {
-#if FEATURE_3
     public static var vcam: AppUpdater {
-        AppUpdater(repository: .init(owner: "vcamapp", repo: "app"))
+        AppUpdater(repository: .init(owner: "vcamapp", repo: AppVariant.current.releaseRepositoryName))
     }
-#else
-    public static var vcam: AppUpdater {
-        AppUpdater(repository: .init(owner: "vcamapp", repo: "app2d"))
-    }
-#endif
 }

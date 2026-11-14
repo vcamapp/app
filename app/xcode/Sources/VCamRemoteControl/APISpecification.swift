@@ -23,4 +23,11 @@ package enum APISpecification {
         }
         return document.info.version
     }()
+
+    package static let document: [String: JSONValue] = {
+        guard let document = try? JSONDecoder().decode([String: JSONValue].self, from: data) else {
+            fatalError("openrpc.json in the bundle is corrupted")
+        }
+        return document
+    }()
 }

@@ -83,33 +83,26 @@ public final class UniRequestHub {
 }
 
 extension UniBridge {
-    /// Decodes the request identifier carried by an asynchronous bridge method.
+    /// Completes the request an asynchronous bridge method carries; other methods wait for nothing.
     @MainActor
     package static func completeRequest(
         method: UniBridgeMethodId,
         payload: UnsafeMutableRawPointer?,
         errorCode: Int32
     ) {
-        guard let payload else { return }
-
-        let request: (hub: UniRequestHub, idPointer: UnsafePointer<CChar>?)
-        switch method {
-        case .registerImportedMotion:
-            let call = payload.assumingMemoryBound(to: RegisterImportedMotionPayload.self).pointee
-            request = (.motionRegistration, call.requestIDPtr)
-        case .loadVRM:
-            let call = payload.assumingMemoryBound(to: LoadVRMPayload.self).pointee
-            request = (.modelLoad, call.requestIDPtr)
-        case .applyAccessoryPlacements:
-            let call = payload.assumingMemoryBound(to: ApplyAccessoryPlacementsPayload.self).pointee
-            request = (.accessoryApply, call.requestIDPtr)
-        default:
+        switch UniBridgeCall(method: method, payload: payload) {
+        case .registerImportedMotion(_, _, _, _, _, let requestID):
+            UniRequestHub.motionRegistration.complete(requestID: requestID, errorCode: errorCode)
+        case .loadVRM(_, _, let requestID):
+            guard let requestID else { return }
+            UniRequestHub.modelLoad.complete(requestID: requestID, errorCode: errorCode)
+        case .applyAccessoryPlacements(_, let requestID):
+            UniRequestHub.accessoryApply.complete(requestID: requestID, errorCode: errorCode)
+        case .playMotion, .stopMotion, .applyExpression, .sendHandPacketV1, .applyExpressionTransition, .setGaze,
+             .addTrackingMapping, .clearTrackingMapping, .setScreenResolution, .updateImportedMotionAxes,
+             .removeImportedMotion, .setTrackingChannelEnabled, .setTrackingMirror, .cameraControl, nil:
             return
         }
-
-        guard let idPointer = request.idPointer,
-              let requestID = UUID(uuidString: String(cString: idPointer)) else { return }
-        request.hub.complete(requestID: requestID, errorCode: errorCode)
     }
 }
 

@@ -121,18 +121,10 @@ public extension BlendShape {
         (\.noseSneerLeft, \.noseSneerRight),
     ]
 
-    /// Gaze shapes, kept out of `sidedPairs` on purpose: they mirror as a direction
-    /// through `gazeMirrored()` rather than by swapping the eyes.
-    static let gazeDirectionKeyPaths: Set<WritableKeyPath<BlendShape, Float> & Sendable> = [
-        \.eyeLookDownLeft, \.eyeLookDownRight,
-        \.eyeLookInLeft, \.eyeLookInRight,
-        \.eyeLookOutLeft, \.eyeLookOutRight,
-        \.eyeLookUpLeft, \.eyeLookUpRight,
-    ]
-
     /// Swaps every sided shape, turning values named after the subject's own left and
-    /// right into the screen's left and right. The gaze channel is left untouched;
-    /// see `gazeDirectionKeyPaths`.
+    /// right into the screen's left and right. The gaze shapes are kept out of
+    /// `sidedPairs` on purpose: they mirror as a direction through `gazeMirrored()`
+    /// rather than by swapping the eyes.
     func mirrored() -> BlendShape {
         var mirrored = self
         for (left, right) in Self.sidedPairs {

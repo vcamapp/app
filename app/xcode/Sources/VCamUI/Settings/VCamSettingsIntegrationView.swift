@@ -93,13 +93,9 @@ public struct VCamSettingsIntegrationView: View {
                 Text(verbatim: "VCam Mocap / iFacialMocap")
             }
 
-#if FEATURE_3
-#if ENABLE_MOCOPI
-            if RenderingFeature.supported.contains(.fullBodyTracking) {
+            if AppVariant.current.tracksBody, RenderingFeature.supported.contains(.fullBodyTracking) {
                 MocopiSettingView()
             }
-#endif
-#endif
             if RenderingFeature.supported.contains(.vmcProtocol) {
                 VMCProtocolSettingView(integrationVMCProtocol: $integrationVMCProtocol)
             }
@@ -433,7 +429,6 @@ private struct FacialMocapReceiverStatusView: View {
     }
 }
 
-#if ENABLE_MOCOPI
 private struct MocopiSettingView: View {
     @AppStorage(key: .integrationMocopi) private var integrationMocopi
 
@@ -450,7 +445,6 @@ private struct MocopiSettingView: View {
         }
     }
 }
-#endif
 
 private extension VCamSettingsIntegrationView {
     struct FeatureView<Content: View>: View {

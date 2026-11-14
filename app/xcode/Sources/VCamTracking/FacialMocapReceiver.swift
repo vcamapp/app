@@ -1,6 +1,7 @@
 import Network
 import Combine
 import VCamBridge
+import VCamEntity
 import Accelerate
 import VCamLogger
 import Synchronization
@@ -23,11 +24,7 @@ public final class FacialMocapReceiver {
     @ObservationIgnored private var lastConnectedIP: String?
     @ObservationIgnored private let timeoutWatchdog = DataTimeoutWatchdog(timeout: .seconds(2))
 
-#if FEATURE_3
-    nonisolated private static let port = NWEndpoint.Port(integerLiteral: 49983)
-#else
-    nonisolated private static let port = NWEndpoint.Port(integerLiteral: 49984)
-#endif
+    nonisolated private static let port = NWEndpoint.Port(integerLiteral: AppVariant.current.facialMocapPort)
 
     public init(smoothing: TrackingSmoothing) {
         let smoothingStorage = TrackingSmoothingStorage(smoothing)

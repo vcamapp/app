@@ -6,7 +6,6 @@ public enum MotionPacketV1Constants {
     public static let headerSize = 32
     public static let facePacketSize = 276
     public static let handsPacketSize = 600
-    public static let handSize = 284
     public static let normalizedJointCount = 21
 
     /// Bonjour TXT record key advertising the receiver's supported protocol

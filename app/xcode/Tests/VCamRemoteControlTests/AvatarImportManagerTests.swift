@@ -6,19 +6,24 @@ import VCamData
 @MainActor
 @Suite
 struct AvatarImportManagerTests {
-    private static func makeManager(
+    private let stagingDirectory = FileManager.default.temporaryDirectory
+        .appending(path: "AvatarImportManagerTests")
+        .appending(path: UUID().uuidString)
+
+    private func makeManager(
         maximumFileSize: Int = 1024 * 1024,
         validate: @escaping @MainActor (URL) throws -> Void = { _ in }
     ) -> AvatarImportManager {
         AvatarImportManager(
-            staging: UploadStaging(
-                stagingDirectory: FileManager.default.temporaryDirectory
-                    .appending(path: "AvatarImportManagerTests")
-                    .appending(path: UUID().uuidString),
-                maximumFileSize: maximumFileSize
-            ),
+            staging: UploadStaging(stagingDirectory: stagingDirectory, maximumFileSize: maximumFileSize),
             validate: validate
         )
+    }
+
+    /// Every file the staging directory holds, one per upload in progress
+    private func stagedFiles() -> [URL] {
+        let uploads = (try? FileManager.default.contentsOfDirectory(at: stagingDirectory, includingPropertiesForKeys: nil)) ?? []
+        return uploads.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
     }
 
     private func frame(importId: UUID, chunk: [UInt8]) -> Data {
@@ -27,7 +32,7 @@ struct AvatarImportManagerTests {
 
     @Test
     func beginRejectsNonVrmFilenames() throws {
-        let manager = Self.makeManager()
+        let manager = makeManager()
         #expect(throws: UploadError.self) {
             try manager.begin(filename: "avatar.zip", connectionID: UUID())
         }
@@ -35,7 +40,7 @@ struct AvatarImportManagerTests {
 
     @Test
     func framesAssembleTheStagedFile() throws {
-        let manager = Self.makeManager()
+        let manager = makeManager()
         let connectionID = UUID()
         let importId = try manager.begin(filename: "avatar.vrm", connectionID: connectionID)
 
@@ -45,14 +50,14 @@ struct AvatarImportManagerTests {
         manager.staging.receiveFrame(frame(importId: importId, chunk: [9]), connectionID: UUID())
         manager.staging.receiveFrame(frame(importId: UUID(), chunk: [9]), connectionID: connectionID)
 
-        let fileURL = try #require(manager.staging.stagedFileURL(importId: importId))
+        let fileURL = try #require(stagedFiles().first)
         #expect(try Data(contentsOf: fileURL) == Data([1, 2, 3]))
         #expect(fileURL.lastPathComponent == "avatar.vrm")
     }
 
     @Test
     func commitReportsUploadsOverTheSizeLimit() async throws {
-        let manager = Self.makeManager(maximumFileSize: 4)
+        let manager = makeManager(maximumFileSize: 4)
         let connectionID = UUID()
         let importId = try manager.begin(filename: "avatar.vrm", connectionID: connectionID)
         manager.staging.receiveFrame(frame(importId: importId, chunk: [1, 2, 3, 4, 5]), connectionID: connectionID)
@@ -62,12 +67,12 @@ struct AvatarImportManagerTests {
                 importId: importId, connectionID: connectionID, load: false, modelManager: ModelManager(models: []))
         }
         // The staging area is removed after commit, successful or not
-        #expect(manager.staging.stagedFileURL(importId: importId) == nil)
+        #expect(stagedFiles().isEmpty)
     }
 
     @Test
     func commitReportsInvalidModels() async throws {
-        let manager = Self.makeManager(validate: { _ in throw UploadError.invalidContent })
+        let manager = makeManager(validate: { _ in throw UploadError.invalidContent })
         let connectionID = UUID()
         let importId = try manager.begin(filename: "avatar.vrm", connectionID: connectionID)
         manager.staging.receiveFrame(frame(importId: importId, chunk: [1]), connectionID: connectionID)
@@ -82,10 +87,9 @@ struct AvatarImportManagerTests {
     func commitClosesTheUploadBeforeSaving() async throws {
         let connectionID = UUID()
         weak var validatingManager: AvatarImportManager?
-        let manager = Self.makeManager(validate: { fileURL in
+        let manager = makeManager(validate: { fileURL in
             let manager = try #require(validatingManager)
             let importId = try #require(UUID(uuidString: fileURL.deletingLastPathComponent().lastPathComponent))
-            #expect(manager.staging.stagedFileURL(importId: importId) == nil)
             manager.staging.receiveFrame(frame(importId: importId, chunk: [9]), connectionID: connectionID)
             #expect(throws: UploadError.importNotFound) {
                 try manager.cancel(importId: importId, connectionID: connectionID)
@@ -97,19 +101,18 @@ struct AvatarImportManagerTests {
         validatingManager = manager
         defer { manager.staging.removeAll() }
         let importId = try manager.begin(filename: "avatar.vrm", connectionID: connectionID)
-        let fileURL = try #require(manager.staging.stagedFileURL(importId: importId))
         manager.staging.receiveFrame(frame(importId: importId, chunk: [1, 2]), connectionID: connectionID)
 
         await #expect(throws: UploadError.invalidContent) {
             try await manager.commit(
                 importId: importId, connectionID: connectionID, load: false, modelManager: ModelManager(models: []))
         }
-        #expect(!FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)))
+        #expect(stagedFiles().isEmpty)
     }
 
     @Test
     func commitAndCancelRequireTheOwningConnection() async throws {
-        let manager = Self.makeManager()
+        let manager = makeManager()
         let connectionID = UUID()
         let importId = try manager.begin(filename: "avatar.vrm", connectionID: connectionID)
 
@@ -122,18 +125,20 @@ struct AvatarImportManagerTests {
         }
 
         try manager.cancel(importId: importId, connectionID: connectionID)
-        #expect(manager.staging.stagedFileURL(importId: importId) == nil)
+        #expect(stagedFiles().isEmpty)
     }
 
     @Test
     func disconnectRemovesTheConnectionsSessions() throws {
-        let manager = Self.makeManager()
+        let manager = makeManager()
         let connectionID = UUID()
         let importId = try manager.begin(filename: "avatar.vrm", connectionID: connectionID)
-        let fileURL = try #require(manager.staging.stagedFileURL(importId: importId))
+        #expect(stagedFiles().count == 1)
 
         manager.staging.cancelAll(connectionID: connectionID)
-        #expect(manager.staging.stagedFileURL(importId: importId) == nil)
-        #expect(!FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)))
+        #expect(stagedFiles().isEmpty)
+        #expect(throws: UploadError.importNotFound) {
+            try manager.cancel(importId: importId, connectionID: connectionID)
+        }
     }
 }

@@ -33,15 +33,15 @@ func recordedTriggers(during body: () -> Void) -> [UniBridge.TriggerType] {
 
 /// Records loadVRM calls and completes each one with `errorCode`, standing in for the engine
 @MainActor
-func completingModelLoads(errorCode: Int32, during body: () async throws -> Void) async rethrows -> [LoadVRMCall] {
-    nonisolated(unsafe) var calls: [LoadVRMCall] = []
+func completingModelLoads(errorCode: Int32, during body: () async throws -> Void) async rethrows -> [(path: String, source: VRMLoadSource)] {
+    nonisolated(unsafe) var calls: [(path: String, source: VRMLoadSource)] = []
     let originalCallback = UniBridge.methodCallback
     defer {
         UniBridge.methodCallback = originalCallback
     }
     UniBridge.methodCallback = { method, payload, _ in
-        guard let call = LoadVRMCall(method: method, payload: payload) else { return }
-        calls.append(call)
+        guard case .loadVRM(let path, let source, _)? = UniBridgeCall(method: method, payload: payload) else { return }
+        calls.append((path, source))
         MainActor.assumeIsolated {
             UniBridge.completeRequest(method: method, payload: payload, errorCode: errorCode)
         }

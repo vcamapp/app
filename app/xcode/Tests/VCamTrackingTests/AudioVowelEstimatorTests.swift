@@ -2,7 +2,7 @@ import AVFAudio
 import Foundation
 import Testing
 import VCamEntity
-@testable import VCamMedia
+@testable import VCamTrackingCore
 
 @Suite
 struct AudioVowelEstimatorTests {

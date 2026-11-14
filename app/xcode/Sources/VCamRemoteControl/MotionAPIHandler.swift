@@ -26,16 +26,12 @@ struct MotionAPIHandler {
     }
 
     func beginImport(filename: String) throws -> UUID {
-#if FEATURE_3
-        do {
-            return try staging.begin(filename: filename, allowedExtensions: Set(library.importableFileExtensions), connectionID: connectionID)
-        } catch {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
+        guard AppVariant.current.playsImportedMotions else {
+            throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
         }
-#else
-        // Imported motions are VRMA, which the 2D variant does not play
-        throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
-#endif
+        return try UploadErrorMapping.begin {
+            try staging.begin(filename: filename, allowedExtensions: Set(library.importableFileExtensions), connectionID: connectionID)
+        }
     }
 
     func commitImport(importId: UUID, name: String?, loop: Bool?, isPose: Bool?) async throws -> MotionImportCommitResult {
@@ -73,10 +69,8 @@ struct MotionAPIHandler {
     }
 
     func cancelImport(importId: UUID) throws {
-        do {
+        try UploadErrorMapping.cancel {
             try staging.cancel(importId: importId, connectionID: connectionID)
-        } catch {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
         }
     }
 

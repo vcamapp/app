@@ -242,10 +242,8 @@ struct SceneObjectAPIHandler {
     // MARK: - Images
 
     func beginImageImport(filename: String) throws -> UUID {
-        do {
-            return try staging.begin(filename: filename, allowedExtensions: Self.imageExtensions, connectionID: connectionID)
-        } catch {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
+        try UploadErrorMapping.begin {
+            try staging.begin(filename: filename, allowedExtensions: Self.imageExtensions, connectionID: connectionID)
         }
     }
 
@@ -264,20 +262,16 @@ struct SceneObjectAPIHandler {
     }
 
     func cancelImageImport(importId: UUID) throws {
-        do {
+        try UploadErrorMapping.cancel {
             try staging.cancel(importId: importId, connectionID: connectionID)
-        } catch {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
         }
     }
 
     // MARK: - Videos
 
     func beginVideoImport(filename: String) throws -> UUID {
-        do {
-            return try staging.begin(filename: filename, allowedExtensions: Self.videoExtensions, connectionID: connectionID)
-        } catch {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
+        try UploadErrorMapping.begin {
+            try staging.begin(filename: filename, allowedExtensions: Self.videoExtensions, connectionID: connectionID)
         }
     }
 
@@ -298,10 +292,8 @@ struct SceneObjectAPIHandler {
     }
 
     func cancelVideoImport(importId: UUID) throws {
-        do {
+        try UploadErrorMapping.cancel {
             try staging.cancel(importId: importId, connectionID: connectionID)
-        } catch {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
         }
     }
 
