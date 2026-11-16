@@ -27,9 +27,10 @@ public struct VCamShortcutBuilderView: View {
                     VCamShortcutKeyWarning(shortcut: shortcut)
                 }
 
-                ForEach($shortcut.configurations) { $configuration in
+                // Bound by ID, not by position: a picker in a deleted row can still write while the removal animates
+                ForEach(shortcut.configurations) { configuration in
                     VStack(spacing: 0) {
-                        VCamShortcutBuilderActionItemView(shortcutID: shortcut.id, configuration: $configuration) {
+                        VCamShortcutBuilderActionItemView(shortcutID: shortcut.id, configuration: configurationBinding(configuration)) {
                             configuration.action().deleteResources(shortcut: shortcut)
                             shortcut.configurations.remove(byId: configuration.id)
                         }
@@ -87,6 +88,15 @@ public struct VCamShortcutBuilderView: View {
             var configuration = action.configuration
             configuration.id = UUID()
             shortcut.configurations.append(configuration.erased())
+        }
+    }
+
+    private func configurationBinding(_ configuration: AnyVCamActionConfiguration) -> Binding<AnyVCamActionConfiguration> {
+        let id = configuration.id
+        return Binding {
+            shortcut.configurations[id: id] ?? configuration
+        } set: {
+            shortcut.configurations[id: id] = $0
         }
     }
 }

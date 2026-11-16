@@ -74,11 +74,21 @@ public struct ModelListView: View {
                 let model = try await modelManager.saveModel(from: url)
                 selectedModelId = model.id
             } catch {
-                Logger.error(error)
-                VCamAlert.showError(title: String(localized: .failedToAddModel), message: error.localizedDescription)
+                showModelSaveFailure(error)
             }
         }
     }
+}
+
+@MainActor
+func showModelSaveFailure(_ error: any Error) {
+    // A file that isn't a VRM is the user's file, not a bug
+    if case ModelManagerError.invalidModelFile? = error as? ModelManagerError {
+        Logger.log("Model not added: \(error.localizedDescription)")
+    } else {
+        Logger.error(error)
+    }
+    VCamAlert.showError(title: String(localized: .failedToAddModel), message: error.localizedDescription)
 }
 
 private struct ModelListContent: View {

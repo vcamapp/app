@@ -109,6 +109,13 @@ public struct VCamSceneDataStore {
 extension VCamSceneDataStore {
     public static func saveSceneOrder(_ loadedSceneIds: [Int32]) throws {
         var metadata = try VCamSceneMetadata.loadOrCreate()
+        // Tells a scene the app registered without saving it apart from one whose data was removed later
+        let unsavedSceneIds = loadedSceneIds.filter {
+            !FileManager.default.fileExists(atPath: URL.scene(sceneId: $0).path(percentEncoded: false))
+        }
+        if !unsavedSceneIds.isEmpty {
+            Logger.log("Scene order lists scenes without data: \(unsavedSceneIds)")
+        }
         let loadedSceneIdSet = Set(loadedSceneIds)
         let unavailableSceneIds = metadata.sceneIds.filter {
             !loadedSceneIdSet.contains($0)
@@ -195,6 +202,8 @@ extension VCamSceneDataStore {
             } catch {
                 // A scene that fails to load is never deleted, since the failure can be transient.
                 // It stays registered so the next launch retries it.
+                let directoryExists = FileManager.default.fileExists(atPath: URL.sceneRoot(sceneId: id).path(percentEncoded: false))
+                Logger.log("Scene \(id) not loaded, its directory exists: \(directoryExists)")
                 Logger.error(error)
                 if FileManager.default.fileExists(atPath: dataStore.sceneURL.path(percentEncoded: false)) {
                     validIds.append(id)

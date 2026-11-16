@@ -42,7 +42,7 @@ private struct CaptureDeviceSelectView: View {
             Task{ @MainActor in
                 // A wait is needed to make the start work during the stop or start of the previewer.
                 try? await Task.sleep(for: .milliseconds(300))
-                didSelect(captureDevice, cropRect.applying(.init(scaleX: 1 / cropPreviewSize.width, y: 1 / cropPreviewSize.height)))
+                didSelect(captureDevice, cropRect.normalizedCrop(previewSize: cropPreviewSize))
             }
         } content: {
             VStack {

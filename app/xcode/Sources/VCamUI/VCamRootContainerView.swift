@@ -64,8 +64,7 @@ public extension VCamRootContainerView {
             do {
                 item = try await ModelManager.shared.saveModel(from: url)
             } catch {
-                Logger.error(error)
-                VCamAlert.showError(title: String(localized: .failedToAddModel), message: error.localizedDescription)
+                showModelSaveFailure(error)
                 return
             }
             do {

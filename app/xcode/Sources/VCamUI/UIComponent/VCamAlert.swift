@@ -39,12 +39,18 @@ public struct VCamAlert: View {
         okTitle: String,
         onResult: @escaping (Result) -> Void
     ) {
+        // A button can be pressed again (an accessibility press) before the window closes, and the result resumes a continuation
+        var isDelivered = false
+        let deliver: (Result) -> Void = { result in
+            guard !isDelivered else { return }
+            isDelivered = true
+            NSApp.vcamWindow?.becomeMain()
+            onResult(result)
+        }
         let alert = VCamAlert(windowTitle: title, message: message, canCancel: canCancel, okTitle: okTitle) {
-            NSApp.vcamWindow?.becomeMain()
-            onResult(.ok)
+            deliver(.ok)
         } onCancel: {
-            NSApp.vcamWindow?.becomeMain()
-            onResult(.cancel)
+            deliver(.cancel)
         }
         MacWindowManager.shared.open(alert)
     }

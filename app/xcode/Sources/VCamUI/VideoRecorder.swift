@@ -21,6 +21,7 @@ private enum RecordingError: LocalizedError {
     case cannotAddInput(AVMediaType)
     case cannotStartWriting
     case cannotCreatePixelBuffer(CVReturn)
+    case cannotFinishWriting
 
     var errorDescription: String? {
         switch self {
@@ -28,6 +29,7 @@ private enum RecordingError: LocalizedError {
         case let .cannotAddInput(mediaType): "Failed to add the \(mediaType.rawValue) input."
         case .cannotStartWriting: "Failed to start writing."
         case let .cannotCreatePixelBuffer(status): "Failed to create a pixel buffer. (\(status))"
+        case .cannotFinishWriting: "Failed to finish writing."
         }
     }
 }
@@ -198,6 +200,12 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
 
             await assetwriter.finishWriting()
             self.assetwriter = nil
+            // Tells a writer that failed to finish apart from a finished file that could not be read back
+            guard assetwriter.status == .completed else {
+                Logger.log("Recording not finished: status \(assetwriter.status.rawValue), \(self.writtenSummary)")
+                self.failRecording(assetwriter.error ?? RecordingError.cannotFinishWriting)
+                return
+            }
 
             do {
                 if capturedSystemAudio {
@@ -218,9 +226,16 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
                 }
                 self.state = .idle
             } catch {
+                Logger.log("Recording not saved: \(self.writtenSummary)")
                 self.failRecording(error)
             }
         }
+    }
+
+    /// The frames written and the size of the first-pass file
+    private var writtenSummary: String {
+        let size = (try? temporaryOutputURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        return "\(frameCount) frames, temporary file \(size.map { "\($0) bytes" } ?? "missing")"
     }
 
     /// Waits until a stopped recording has been written to its file

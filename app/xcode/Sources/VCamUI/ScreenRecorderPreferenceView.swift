@@ -34,7 +34,7 @@ public struct ScreenRecorderPreferenceView: View {
             error = nil
             dismiss()
             if !cropRect.isNull { // The rect stays .null until the first preview frame arrives
-                screenRecorder.cropRect = cropRect.applying(.init(scaleX: 1 / cropPreviewSize.width, y: 1 / cropPreviewSize.height))
+                screenRecorder.cropRect = cropRect.normalizedCrop(previewSize: cropPreviewSize)
             }
             capture(screenRecorder)
         } content: {
