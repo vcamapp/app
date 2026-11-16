@@ -55,12 +55,10 @@ public struct ModelListView: View {
 
     private func loadSelectedModel() {
         guard let item = selectedModel else { return }
-        do {
-            try AvatarControl.load(item, modelManager: modelManager)
-        } catch {
-            Logger.error(error)
-        }
         MacWindowManager.shared.close(ModelListView.self)
+        Task {
+            await loadModel(item, modelManager: modelManager)
+        }
     }
 
     private func addNewModel() {
@@ -77,6 +75,24 @@ public struct ModelListView: View {
                 showModelSaveFailure(error)
             }
         }
+    }
+}
+
+/// Loads a model the user picked and tells them when it can't be shown
+@MainActor
+func loadModel(_ item: ModelItem, modelManager: ModelManager = .shared) async {
+    do {
+        try await AvatarControl.loadAndWait(item, modelManager: modelManager)
+    } catch {
+        // The engine records its own failures, and a file that can't be read is the user's file, not a bug
+        if let loadError = error as? ModelLoadError, loadError != .notReady, loadError != .timedOut {
+            Logger.log("Model not loaded: \(loadError)")
+        } else if case ModelManagerError.invalidModelFile? = error as? ModelManagerError {
+            Logger.log("Model not loaded: \(error.localizedDescription)")
+        } else {
+            Logger.error(error)
+        }
+        VCamAlert.showError(title: String(localized: .failure), message: error.localizedDescription)
     }
 }
 

@@ -67,11 +67,7 @@ public extension VCamRootContainerView {
                 showModelSaveFailure(error)
                 return
             }
-            do {
-                try AvatarControl.load(item)
-            } catch {
-                Logger.error(error)
-            }
+            await loadModel(item)
         }
     }
 

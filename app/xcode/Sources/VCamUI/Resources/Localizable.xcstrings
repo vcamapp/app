@@ -3336,6 +3336,29 @@
         }
       }
     },
+    "failedToLoadModel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to load the model."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルの読み込みに失敗しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델을 불러오지 못했습니다."
+          }
+        }
+      }
+    },
     "failedToLoadMotion": {
       "extractionState": "manual",
       "localizations": {

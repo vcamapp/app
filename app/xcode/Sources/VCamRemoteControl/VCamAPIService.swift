@@ -86,6 +86,8 @@ package struct VCamAPIService: VCamHandler {
             try await AvatarControl.loadAndWait(item, modelManager: modelManager)
         } catch is ModelLoadError {
             throw VCamError.avatarLoadFailed(data: .errorCode("avatar_load_failed"))
+        } catch ModelManagerError.invalidModelFile {
+            throw VCamError.avatarLoadFailed(data: .errorCode("avatar_load_failed"))
         }
         return true
     }

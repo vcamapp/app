@@ -34,7 +34,7 @@ public enum AvatarControl {
 
     /// ``LaunchAvatarRestore`` guarantees this runs at most once per launch
     public static func restoreLastModelOnLaunch() {
-        guard let item = ModelManager.shared.restorableLastLoadedModel else { return }
+        guard let item = ModelManager.shared.restorableLastLoadedModel, isLoadable(item) else { return }
         do {
             try load(item)
         } catch {
@@ -46,7 +46,7 @@ public enum AvatarControl {
     /// ``load(_:modelManager:)`` happens here.
     /// ``LaunchAvatarRestore`` guarantees this runs at most once per launch
     public static func takeLastModelFileForEngineLaunchLoad(modelManager: ModelManager = .shared) -> URL? {
-        guard let item = modelManager.restorableLastLoadedModel else { return nil }
+        guard let item = modelManager.restorableLastLoadedModel, isLoadable(item) else { return nil }
         do {
             try recordLoad(of: item, modelManager: modelManager)
         } catch {
@@ -58,6 +58,9 @@ public enum AvatarControl {
     /// Finishes when the avatar is in place, so that what is asked next reads the new one
     public static func loadAndWait(_ item: ModelItem, modelManager: ModelManager = .shared) async throws {
         guard item.status == .valid else { return }
+#if FEATURE_3
+        try ModelManager.validateModelFile(at: item.model.modelURL)
+#endif
         noteLoadStarted(item.id)
 #if FEATURE_3
         try await UniBridge.loadVRM(path: item.model.modelURL.path(percentEncoded: false), source: .file)
@@ -67,7 +70,7 @@ public enum AvatarControl {
         try recordLoad(of: item, modelManager: modelManager)
     }
 
-    public static func load(_ item: ModelItem, modelManager: ModelManager = .shared) throws {
+    private static func load(_ item: ModelItem, modelManager: ModelManager = .shared) throws {
         guard item.status == .valid else { return }
         noteLoadStarted(item.id)
 #if FEATURE_3
@@ -76,6 +79,20 @@ public enum AvatarControl {
         UniBridge.shared.loadModel(item.model.modelURL.path(percentEncoded: false))
 #endif
         try recordLoad(of: item, modelManager: modelManager)
+    }
+
+    /// A model added before files were checked can be one the engine fails to read at every launch;
+    /// it is left out of the restore so the launch starts with the default avatar
+    private static func isLoadable(_ item: ModelItem) -> Bool {
+#if FEATURE_3
+        do {
+            try ModelManager.validateModelFile(at: item.model.modelURL)
+        } catch {
+            Logger.log("The last model is not restored: \(error)")
+            return false
+        }
+#endif
+        return true
     }
 
     /// The avatar is no longer the VRoid Hub one, so that reference is cleared

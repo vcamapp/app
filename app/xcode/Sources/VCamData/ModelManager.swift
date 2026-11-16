@@ -80,7 +80,7 @@ public final class ModelManager {
         NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { url in
             do {
 #if FEATURE_3
-                try validateGLBHeader(at: url)
+                try validateModelFile(at: url)
 #endif
                 try FileManager.default.copyItem(at: url, to: destinationURL)
             } catch {
@@ -94,9 +94,9 @@ public final class ModelManager {
 
 #if FEATURE_3
     /// The engine reads the whole model on every restore, so a file that isn't a GLB or was cut off
-    /// mid-download is refused here instead of being registered and failing at each launch.
+    /// mid-download is refused when it is added, and one added before this check is refused before it is loaded.
     /// Only the header is checked: the engine accepts models that a full parse here would reject
-    private nonisolated static func validateGLBHeader(at url: URL) throws {
+    public nonisolated static func validateModelFile(at url: URL) throws {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         guard let header = try handle.read(upToCount: 12), header.count == 12,
