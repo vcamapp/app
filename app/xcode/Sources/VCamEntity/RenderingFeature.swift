@@ -27,6 +27,8 @@ public struct RenderingFeature: OptionSet, Sendable {
     public static let sceneLighting = RenderingFeature(rawValue: 1 << 11)
     /// Receiving every bone and the expressions over the VMC Protocol, rather than only the head and torso
     public static let vmcProtocolFullPose = RenderingFeature(rawValue: 1 << 12)
+    /// Softening the tracked motion and bouncing the pupils
+    public static let springyMotion = RenderingFeature(rawValue: 1 << 13)
 
     /// The features of the engine
     public static let engine: RenderingFeature = [
