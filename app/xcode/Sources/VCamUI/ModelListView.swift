@@ -87,7 +87,7 @@ func loadModel(_ item: ModelItem, modelManager: ModelManager = .shared) async {
         // The engine records its own failures, and a file that can't be read is the user's file, not a bug
         if let loadError = error as? ModelLoadError, loadError != .notReady, loadError != .timedOut {
             Logger.log("Model not loaded: \(loadError)")
-        } else if case ModelManagerError.invalidModelFile? = error as? ModelManagerError {
+        } else if case ModelManagerError.invalidModelFile = error {
             Logger.log("Model not loaded: \(error.localizedDescription)")
         } else {
             Logger.error(error)
@@ -99,7 +99,7 @@ func loadModel(_ item: ModelItem, modelManager: ModelManager = .shared) async {
 @MainActor
 func showModelSaveFailure(_ error: any Error) {
     // A file that isn't a VRM is the user's file, not a bug
-    if case ModelManagerError.invalidModelFile? = error as? ModelManagerError {
+    if case ModelManagerError.invalidModelFile = error {
         Logger.log("Model not added: \(error.localizedDescription)")
     } else {
         Logger.error(error)

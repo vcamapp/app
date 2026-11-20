@@ -32,6 +32,16 @@ public final class ModelManager {
     /// The last loaded model, or nil when it can no longer be loaded
     public var restorableLastLoadedModel: ModelItem? {
         guard let item = lastLoadedModel, item.status == .valid else { return nil }
+#if FEATURE_3
+        // A model added before files were checked can be one the engine fails to read at every launch;
+        // it is left out of the restore so the launch starts with the default avatar
+        do {
+            try Self.validateModelFile(at: item.model.modelURL)
+        } catch {
+            Logger.log("The last model is not restored: \(error)")
+            return nil
+        }
+#endif
         return item
     }
 
