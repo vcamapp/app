@@ -117,7 +117,7 @@ public extension CaptureDeviceRenderer {
             } catch {
                 // The device can be unusable for reasons outside the app (e.g. a Continuity
                 // Camera that another app holds), so tell the user instead of adding nothing
-                Logger.error(error)
+                Logger.log("Capture device not added: \(error)")
                 Task {
                     await VCamAlert.showModal(title: String(localized: .failure), message: error.localizedDescription, canCancel: false)
                 }
