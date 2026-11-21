@@ -67,7 +67,7 @@ final class VRoidPreviewModel {
         let vrm = try await Self.parse(data)
         // The pane is a few hundred points, so textures are shrunk before they
         // reach the GPU; the app's own renderer may load the same model right after
-        let vrmEntity = try await VRMEntityLoader(vrm: vrm, maxTextureDimension: 1024).loadEntity()
+        let vrmEntity = try await VRMEntityLoader(vrm: vrm, maxTextureDimension: 1024, preparesFirstPerson: false).loadEntity()
 
         // Turn the model so it faces the camera, whichever way its version faces
         let forward = vrmEntity.vrm.forwardDirection
