@@ -118,12 +118,12 @@ final class VRoidPreviewModel {
     }
 
     private func applyAPose(to vrmEntity: VRMEntity) {
-        if let upperArm = vrmEntity.humanoid.node(for: .leftUpperArm),
-           let lowerArm = vrmEntity.humanoid.node(for: .leftLowerArm) {
+        if let upperArm = vrmEntity.entity(for: .leftUpperArm),
+           let lowerArm = vrmEntity.entity(for: .leftLowerArm) {
             lowerArmFromTPose(upperArm: upperArm, lowerArm: lowerArm)
         }
-        if let upperArm = vrmEntity.humanoid.node(for: .rightUpperArm),
-           let lowerArm = vrmEntity.humanoid.node(for: .rightLowerArm) {
+        if let upperArm = vrmEntity.entity(for: .rightUpperArm),
+           let lowerArm = vrmEntity.entity(for: .rightLowerArm) {
             lowerArmFromTPose(upperArm: upperArm, lowerArm: lowerArm)
         }
         // Skinning re-solves only joints the runtime moved itself, so bones posed
