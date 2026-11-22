@@ -25,14 +25,17 @@ public struct VCamSettingTrackingView: View {
             && tracking.usesVowelEstimationSetting(hasPerfectSyncBlendShape: uniState.hasPerfectSyncBlendShape)
     }
 
+    private var replacesTrackingSmoothing: Bool {
+        VCamSettingTrackingFeatureView.replacesTrackingSmoothing()
+    }
+
     private var showsMicLipSyncSettings: Bool {
         uniState.currentLipSync == .mic && !Tracking.shared.micLipSyncDisabled
     }
 
     public var body: some View {
-        @Bindable var state = uniState
-
         Form {
+            allTrackingSection
             faceSection
 #if FEATURE_3
             bodyAndHandSection
@@ -41,17 +44,6 @@ public struct VCamSettingTrackingView: View {
                 TrackingDeviceView()
             } header: {
                 Text(.devices)
-            }
-            Section {
-                Toggle(isOn: $mirrorTracking) {
-                    Text(.mirrorTracking)
-                }
-                ValueEditField(.trackingSmoothing, value: $state.trackingSmoothing, type: .slider(0...0.9)) {
-                    Text($0, format: .percent.precision(.fractionLength(0)))
-                }
-                VCamSettingTrackingFeatureView.makeAll()
-            } header: {
-                Text(.allTracking)
             }
             Section {
                 VCamSettingTrackingDiagnosticsView()
@@ -71,6 +63,25 @@ public struct VCamSettingTrackingView: View {
         .animation(.default, value: TrackingDiagnostics.shared.isRecording)
         .animation(.default, value: TrackingDiagnostics.shared.isArchiving)
         .animation(.default, value: fullBodyTracking.isEnabled)
+        .animation(.default, value: replacesTrackingSmoothing)
+    }
+
+    private var allTrackingSection: some View {
+        @Bindable var state = uniState
+
+        return Section {
+            Toggle(isOn: $mirrorTracking) {
+                Text(.mirrorTracking)
+            }
+            VCamSettingTrackingFeatureView.makeAll()
+            if !replacesTrackingSmoothing {
+                ValueEditField(.trackingSmoothing, value: $state.trackingSmoothing, type: .slider(0...0.9)) {
+                    Text($0, format: .percent.precision(.fractionLength(0)))
+                }
+            }
+        } header: {
+            Text(.allTracking)
+        }
     }
 
     private var faceSection: some View {
