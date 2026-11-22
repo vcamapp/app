@@ -49,6 +49,7 @@ public struct VCamSettingTrackingView: View {
                 ValueEditField(.trackingSmoothing, value: $state.trackingSmoothing, type: .slider(0...0.9)) {
                     Text($0, format: .percent.precision(.fractionLength(0)))
                 }
+                VCamSettingTrackingFeatureView.makeAll()
             } header: {
                 Text(.allTracking)
             }
@@ -117,6 +118,7 @@ public struct VCamSettingTrackingView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            VCamSettingTrackingFeatureView.makeEyes()
         } header: {
             Text(.faceEyeMouth)
         }
