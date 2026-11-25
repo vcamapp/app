@@ -30,6 +30,9 @@ public struct RenderingFeature: OptionSet, Sendable {
     /// Softening the tracked motion and bouncing the pupils
     public static let springyMotion = RenderingFeature(rawValue: 1 << 13)
 
+    /// Moving parts of the avatar, such as ears, with the face
+    public static let drivenParts = RenderingFeature(rawValue: 1 << 14)
+
     /// The features of the engine
     public static let engine: RenderingFeature = [
         .postEffect, .shadow, .qualityLevel, .vSync, .meshOptimization, .fullBodyTracking, .urp

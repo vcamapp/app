@@ -23,7 +23,7 @@ public struct TrackingMappingEntry: Codable, Sendable, Hashable, Identifiable {
     public mutating func resetToDefault(for mode: TrackingMode) {
         input.resetToDefault(for: mode)
         outputKey.resetToDefault(for: mode)
-        filter = .none
+        filter = Self.defaultMappingDefinition(for: input.key, mode: mode)?.filter ?? .none
     }
 
     public func bounds(for side: Side) -> ClosedRange<Float> {

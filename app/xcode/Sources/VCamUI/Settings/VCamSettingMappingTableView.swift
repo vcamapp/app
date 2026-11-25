@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import simd
 import VCamBridge
+import VCamTracking
 import VCamTrackingCore
 
 private enum MappingTableSection {
@@ -121,6 +122,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             self.store = store
             self.hasBlendShapeNames = hasBlendShapeNames
             applySnapshot()
+            revealIfNeeded()
         }
 
         private func applySnapshot() {
@@ -169,6 +171,17 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             lastOutputKeyIDs = outputKeyIDs
             lastHasBlendShapeNames = hasBlendShapeNames
             lastMappingsRevision = store.mappingsRevision
+        }
+
+        private func revealIfNeeded() {
+            guard let id = store.revealedID else { return }
+            if let row = itemIndexByID[id] {
+                tableView?.revealWhenDrawn(row: row)
+            }
+            // Defer the update so that the store is not modified while SwiftUI is updating this view
+            Task { @MainActor [store] in
+                store.didReveal()
+            }
         }
 
         private func reloadVisibleRows() {
@@ -225,6 +238,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                     isEnabled: entry.isEnabled,
                     outputKeys: store.outputKeys,
                     outputKeyTitles: outputKeyTitles,
+                    onEditAvatarOutput: store.isKeptWithAvatar(at: row) ? AvatarTrackingMappings.shared.editOutput : nil,
                     onOutputKeyChanged: { [weak self] row, newKey in
                         self?.outputKeyChanged(row: row, key: newKey)
                     },
@@ -302,10 +316,15 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         }
 
         private func updateMapping(at row: Int, reload: Bool = false, _ body: (inout TrackingMappingEntry) -> Void) {
-            guard row >= 0, row < store.mappings.count else { return }
-            body(&store.mappings[row])
-            store.applyMappings()
-            if reload {
+            let mappings = store.mappings
+            guard mappings.indices.contains(row) else { return }
+            let id = mappings[row].id
+            let wasKeptWithAvatar = store.isKeptWithAvatar(at: row)
+            store.updateMapping(id: id, body)
+            guard let newRow = store.mappings.firstIndex(where: { $0.id == id }) else { return }
+            if store.isKeptWithAvatar(at: newRow) != wasKeptWithAvatar {
+                store.reveal(id)
+            } else if reload {
                 reloadRow(row)
             }
         }
@@ -470,6 +489,28 @@ private final class MappingTableView: NSTableView {
     /// The side of the column the context menu was opened on, or nil when it is not the input or output column
     private(set) var contextMenuSide: TrackingMappingEntry.Side?
 
+    private var rowToReveal: Int?
+
+    /// Selects the row and scrolls to it once the table is drawn. In a window that is being opened the table
+    /// has not got its size before that, and the scroll ends up off by rows
+    func revealWhenDrawn(row: Int) {
+        rowToReveal = row
+        needsDisplay = true
+    }
+
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        guard rowToReveal != nil else { return }
+        // Scrolling changes what is being drawn
+        Task { @MainActor [weak self] in
+            guard let self, let row = rowToReveal else { return }
+            rowToReveal = nil
+            guard row < numberOfRows else { return }
+            selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            scrollRowToVisible(row)
+        }
+    }
+
     /// Selects the row under the pointer and remembers the column the menu is opened on.
     ///
     /// The menu is shown by the view under the pointer, which may be a cell view instead of the table
@@ -569,6 +610,9 @@ private final class ArrowCell: NSView {
 
 private final class MappingRangeControl: NSView {
     private let iconView: NSImageView
+    /// Takes the place of the icon when there is something to open from it
+    private let iconButton = NSButton()
+    private var onIconPressed: (() -> Void)?
     private let slider: AppKitMinMaxSlider
 
     init(symbolName: String, keyControl: NSView) {
@@ -579,10 +623,15 @@ private final class MappingRangeControl: NSView {
         slider = AppKitMinMaxSlider(minValue: 0, maxValue: 1, min: -1, max: 1)
         super.init(frame: .zero)
 
-        for view in [iconView, keyControl, slider] {
+        for view in [iconView, iconButton, keyControl, slider] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+
+        iconButton.isBordered = false
+        iconButton.isHidden = true
+        iconButton.target = self
+        iconButton.action = #selector(iconButtonPressed)
 
         keyControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         keyControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -597,6 +646,11 @@ private final class MappingRangeControl: NSView {
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 16),
             iconView.heightAnchor.constraint(equalToConstant: 16),
+
+            iconButton.centerXAnchor.constraint(equalTo: iconView.centerXAnchor),
+            iconButton.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
+            iconButton.widthAnchor.constraint(equalToConstant: 20),
+            iconButton.heightAnchor.constraint(equalToConstant: 20),
 
             keyControl.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
             keyControl.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -613,6 +667,20 @@ private final class MappingRangeControl: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func setIconButton(image: NSImage, toolTip: String, action: (() -> Void)?) {
+        onIconPressed = action
+        iconButton.image = image
+        iconButton.setAccessibilityLabel(toolTip)
+        iconButton.contentTintColor = .controlAccentColor
+        iconButton.toolTip = toolTip
+        iconButton.isHidden = action == nil
+        iconView.isHidden = action != nil
+    }
+
+    @objc private func iconButtonPressed() {
+        onIconPressed?()
     }
 
     func setOnRangeChanged(_ handler: @escaping (Float, Float) -> Void) {
@@ -643,9 +711,7 @@ private func configurePopup(
         popupButton.removeAllItems()
         popupButton.addItems(withTitles: itemTitles)
     }
-    if let index = itemIDs.firstIndex(of: selectedID) {
-        popupButton.selectItem(at: index)
-    }
+    popupButton.selectItem(at: itemIDs.firstIndex(of: selectedID) ?? -1)
 }
 
 private final class InputCell: NSView {
@@ -789,6 +855,7 @@ private final class OutputCell: NSView {
         isEnabled: Bool,
         outputKeys: [TrackingMappingEntry.OutputKey],
         outputKeyTitles: [String],
+        onEditAvatarOutput: ((String) -> Void)?,
         onOutputKeyChanged: @escaping (Int, TrackingMappingEntry.OutputKey) -> Void,
         onOutputTextChanged: @escaping (Int, String) -> Void,
         onRangeChanged: @escaping (Int, Float, Float) -> Void
@@ -815,6 +882,11 @@ private final class OutputCell: NSView {
             textField.stringValue = entry.outputKey.key
         }
 
+        rangeControl.setIconButton(
+            image: NSImage(resource: .catEars),
+            toolTip: String(localized: .editDrivenPartOfMapping),
+            action: onEditAvatarOutput.map { edit in { edit(entry.outputKey.key) } }
+        )
         rangeControl.configure(
             min: entry.outputKey.rangeMin,
             max: entry.outputKey.rangeMax,
