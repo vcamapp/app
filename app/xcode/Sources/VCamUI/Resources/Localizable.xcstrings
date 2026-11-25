@@ -2508,6 +2508,29 @@
         }
       }
     },
+    "editDrivenPartOfMapping": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit the Moving Part"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動かすパーツを編集"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "움직이는 파츠 편집"
+          }
+        }
+      }
+    },
     "editInputBounds": {
       "extractionState": "manual",
       "localizations": {
@@ -2895,6 +2918,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "업데이트를 위해 가상 카메라를 다시 설치합니다"
+          }
+        }
+      }
+    },
+    "exportAvatar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Avatar…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アバターを書き出し…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아바타 내보내기…"
+          }
+        }
+      }
+    },
+    "exportAvatarContainsModel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The exported file contains the model itself. Before giving it to others, make sure the model's terms of use allow redistribution."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書き出したファイルにはモデル本体が含まれます。他の人に渡すときは、モデルの利用規約で再配布が認められているかを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내보낸 파일에는 모델 자체가 포함됩니다. 다른 사람에게 전달할 때는 모델의 이용 약관에서 재배포가 허용되는지 확인해 주세요."
           }
         }
       }
@@ -6901,6 +6970,29 @@
         }
       }
     },
+    "replaceModelFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Model File…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルのファイルを差し替え…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 파일 교체…"
+          }
+        }
+      }
+    },
     "resetAllToDefault": {
       "extractionState": "manual",
       "localizations": {
@@ -8875,6 +8967,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "얼굴 트래킹이 꺼져 있어 어떤 설정도 사용되지 않습니다"
+          }
+        }
+      }
+    },
+    "trackingMappingOnlyAvatarSaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the mappings to moving parts are saved, together with the avatar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動かすパーツへのマッピングだけが、アバターと一緒に保存されます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "움직이는 파츠에 대한 매핑만 아바타와 함께 저장됩니다"
           }
         }
       }

@@ -8,6 +8,9 @@ import VCamEntity
 public final class ModelManager {
     public static let shared = ModelManager()
 
+    /// The package files that can be added and exported, or nil when the renderer keeps no setup. Must be set before the UI is built.
+    public static var packageFormat: ModelPackageFormat?
+
     public private(set) var modelItems: [ModelItem] = []
     public private(set) var lastLoadedModelId: UUID?
 
@@ -54,6 +57,15 @@ public final class ModelManager {
     }
 
     public func saveModel(from source: URL, name: String? = nil) async throws -> ModelItem {
+        guard let format = Self.packageFormat, source.pathExtension.lowercased() == format.fileExtension else {
+            return try await saveModel(from: source, name: name, setupURL: nil)
+        }
+        let contents = try await format.contents(of: source)
+        defer { try? FileManager.default.removeItem(at: contents.directory) }
+        return try await saveModel(from: contents.modelURL, name: name ?? contents.name, setupURL: contents.setupURL)
+    }
+
+    private func saveModel(from source: URL, name: String?, setupURL: URL?) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
         let id = UUID()
@@ -65,6 +77,9 @@ public final class ModelManager {
             // The parse is unstructured so that a failed copy doesn't wait for it
             let metadata = Task { await Self.loadMeta(from: source) }
             try await Self.copyModel(from: source, to: modelInfo.modelURL, in: modelDirectory)
+            if let setupURL {
+                try FileManager.default.copyItem(at: setupURL, to: modelInfo.setupURL)
+            }
             let meta = await metadata.value
             let variant = AppVariant.current
             let sourceName = variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
@@ -154,7 +169,41 @@ public final class ModelManager {
         guard item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
-        return try await saveModel(from: item.model.modelURL, name: "\(item.model.localizedName)_copy")
+        let setupURL = item.model.setupURL
+        return try await saveModel(
+            from: item.model.modelURL,
+            name: "\(item.model.localizedName)_copy",
+            setupURL: FileManager.default.fileExists(atPath: setupURL.path(percentEncoded: false)) ? setupURL : nil)
+    }
+
+    public func exportModel(_ item: ModelItem, to destination: URL) async throws {
+        guard let format = Self.packageFormat, item.status == .valid else {
+            throw ModelManagerError.modelURLNotFound
+        }
+        try await format.package(modelDirectory: item.model.rootURL, name: item.model.localizedName, to: destination)
+    }
+
+    /// Swaps the model file, such as for one edited in another app, keeping its name and setup
+    public func replaceModel(_ item: ModelItem, with source: URL) async throws {
+        let model = item.model
+        let staged = model.rootURL.appending(path: "replacement-\(UUID().uuidString)")
+        do {
+            let metadata = Task { await Self.loadMeta(from: source) }
+            try await Self.copyModel(from: source, to: staged, in: model.rootURL)
+            if FileManager.default.fileExists(atPath: model.modelURL.path(percentEncoded: false)) {
+                _ = try FileManager.default.replaceItemAt(model.modelURL, withItemAt: staged)
+            } else {
+                try FileManager.default.moveItem(at: staged, to: model.modelURL)
+            }
+            if let image = await metadata.value?.image {
+                try? saveThumbnail(image, for: model)
+                updateThumbnail(for: item, image: image)
+            }
+            validateModels()
+        } catch {
+            try? FileManager.default.removeItem(at: staged)
+            throw error
+        }
     }
 
     public func moveModel(fromOffsets source: IndexSet, toOffset destination: Int) throws {

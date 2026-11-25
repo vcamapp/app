@@ -170,6 +170,20 @@ private struct ModelListContent: View {
                                 Image(systemName: "doc.on.doc")
                                 Text(.duplicate)
                             }
+                            if ModelManager.packageFormat != nil {
+                                Button {
+                                    replaceModel(item)
+                                } label: {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                    Text(.replaceModelFile)
+                                }
+                                Button {
+                                    exportModel(item)
+                                } label: {
+                                    Image(systemName: "square.and.arrow.up")
+                                    Text(.exportAvatar)
+                                }
+                            }
                         }
                         Divider()
                         Button(role: .destructive) {
@@ -230,6 +244,38 @@ private struct ModelListContent: View {
                 selectedModelId = newItem.id
             } catch {
                 Logger.error(error)
+            }
+        }
+    }
+
+    private func replaceModel(_ item: ModelItem) {
+        guard let url = FileUtility.openFile(withExtensions: ["vrm"]) else { return }
+        Task {
+            do {
+                try await modelManager.replaceModel(item, with: url)
+            } catch {
+                showModelSaveFailure(error)
+                return
+            }
+            // The model on screen is still the old file
+            if modelManager.lastLoadedModelId == item.id {
+                await VCamUI.loadModel(item, modelManager: modelManager)
+            }
+        }
+    }
+
+    private func exportModel(_ item: ModelItem) {
+        guard let format = ModelManager.packageFormat else { return }
+        Task {
+            // The package contains the model itself, which its license may not allow passing on
+            guard await VCamAlert.showModal(
+                title: String(localized: .exportAvatar), message: String(localized: .exportAvatarContainsModel), canCancel: true
+            ) == .ok, let url = FileUtility.saveFile(defaultName: item.model.localizedName, fileExtension: format.fileExtension) else { return }
+            do {
+                try await modelManager.exportModel(item, to: url)
+            } catch {
+                Logger.error(error)
+                VCamAlert.showError(title: String(localized: .failure), message: error.localizedDescription)
             }
         }
     }

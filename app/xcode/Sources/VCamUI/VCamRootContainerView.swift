@@ -92,7 +92,7 @@ public extension VCamRootContainerView {
                 return
             }
             switch url.pathExtension.lowercased() {
-            case "vrm":
+            case "vrm", ModelManager.packageFormat?.fileExtension:
                 self = .model
             case "png", "jpeg", "jpg", "tiff", "tif", "tga", "bmp":
                 self = .imageOrVideo

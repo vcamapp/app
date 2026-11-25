@@ -61,6 +61,7 @@ public struct ModelItem: Identifiable, Hashable, Sendable {
 
 extension Models.Model {
     static var thumbnailFileName: String { "thumbnail.png" }
+    static var setupDirectoryName: String { "setup" }
 
     public var rootURL: URL {
         Models.modelDirectory(ofName: name)
@@ -68,6 +69,11 @@ extension Models.Model {
 
     public var modelURL: URL {
         rootURL.appending(path: AppVariant.current.modelFileName)
+    }
+
+    /// What was set up for this model and travels with it
+    var setupURL: URL {
+        rootURL.appending(path: Self.setupDirectoryName)
     }
 
     public var thumbnailURL: URL {
