@@ -9,8 +9,14 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
 
     static let textFieldWidth: CGFloat = 60
     static let minimumWidth: CGFloat = textFieldWidth * 2 + 4
+    private static let padding: CGFloat = 4
+    private static let trackHeight: CGFloat = 4
+    private static let knobSize = CGSize(width: 4, height: 8)
+    private static let tapAreaSize = CGSize(width: 16, height: 16)
     private let minKnob: NSView
     private let maxKnob: NSView
+    private let minTapArea = NSView()
+    private let maxTapArea = NSView()
     private let trackView: NSView
     private let activeTrackView: NSView
     private let minTextField: NSTextField
@@ -23,17 +29,9 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
     private let step: Float
     private var onEditingEnded: ((Float, Float) -> Void)?
 
-    private var minKnobCenterXConstraint: NSLayoutConstraint!
-    private var maxKnobCenterXConstraint: NSLayoutConstraint!
-    private var activeTrackLeadingConstraint: NSLayoutConstraint!
-    private var activeTrackWidthConstraint: NSLayoutConstraint!
-
     private var valueBeforeTextEditing: Float?
-    private var lastLayoutWidth: CGFloat = 0
-    private var lastLayoutMinValue: Float = .nan
-    private var lastLayoutMaxValue: Float = .nan
-    private var lastLayoutMinBound: Float = .nan
-    private var lastLayoutMaxBound: Float = .nan
+    private var shownMinValue: Float
+    private var shownMaxValue: Float
 
     init(
         minValue: Float,
@@ -44,6 +42,8 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
     ) {
         self.minValue = minValue
         self.maxValue = maxValue
+        shownMinValue = minValue
+        shownMaxValue = maxValue
         self.min = min
         self.max = max
         self.step = step
@@ -77,7 +77,7 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         maxKnob.layer?.shadowRadius = 2
 
         minTextField = NSTextField()
-        minTextField.stringValue = String(format: "%.2f", minValue)
+        minTextField.stringValue = Self.formatValue(minValue)
         minTextField.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         minTextField.textColor = .secondaryLabelColor
         minTextField.isEditable = true
@@ -85,7 +85,7 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         minTextField.bezelStyle = .roundedBezel
 
         maxTextField = NSTextField()
-        maxTextField.stringValue = String(format: "%.2f", maxValue)
+        maxTextField.stringValue = Self.formatValue(maxValue)
         maxTextField.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         maxTextField.textColor = .secondaryLabelColor
         maxTextField.alignment = .right
@@ -93,15 +93,12 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         maxTextField.isSelectable = true
         maxTextField.bezelStyle = .roundedBezel
 
-        minKnobCenterXConstraint = minKnob.centerXAnchor.constraint(equalTo: trackView.leadingAnchor, constant: 0)
-        maxKnobCenterXConstraint = maxKnob.centerXAnchor.constraint(equalTo: trackView.leadingAnchor, constant: 0)
-        activeTrackLeadingConstraint = activeTrackView.leadingAnchor.constraint(equalTo: trackView.leadingAnchor, constant: 0)
-        activeTrackWidthConstraint = activeTrackView.widthAnchor.constraint(equalToConstant: 0)
-
         super.init(frame: .zero)
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
-        setupLayout()
+        for view in [trackView, activeTrackView, minKnob, maxKnob, minTextField, maxTextField] {
+            addSubview(view)
+        }
         setupGestures()
 
         minTextField.delegate = self
@@ -112,64 +109,13 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setupLayout() {
-        for view in [trackView, activeTrackView, minKnob, maxKnob, minTextField, maxTextField] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
-        }
-
-        let textFieldsWidth = Self.textFieldWidth
-
-        NSLayoutConstraint.activate([
-            trackView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            trackView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            trackView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            trackView.heightAnchor.constraint(equalToConstant: 4),
-
-            activeTrackView.topAnchor.constraint(equalTo: trackView.topAnchor),
-            activeTrackView.bottomAnchor.constraint(equalTo: trackView.bottomAnchor),
-            activeTrackLeadingConstraint,
-            activeTrackWidthConstraint,
-
-            minKnob.centerYAnchor.constraint(equalTo: trackView.centerYAnchor),
-            minKnobCenterXConstraint,
-            minKnob.widthAnchor.constraint(equalToConstant: 4),
-            minKnob.heightAnchor.constraint(equalToConstant: 8),
-
-            maxKnob.centerYAnchor.constraint(equalTo: trackView.centerYAnchor),
-            maxKnobCenterXConstraint,
-            maxKnob.widthAnchor.constraint(equalToConstant: 4),
-            maxKnob.heightAnchor.constraint(equalToConstant: 8),
-
-            minTextField.topAnchor.constraint(equalTo: trackView.bottomAnchor, constant: 4),
-            minTextField.leadingAnchor.constraint(equalTo: leadingAnchor),
-            minTextField.widthAnchor.constraint(equalToConstant: textFieldsWidth),
-            minTextField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
-
-            maxTextField.topAnchor.constraint(equalTo: minTextField.topAnchor),
-            maxTextField.trailingAnchor.constraint(equalTo: trailingAnchor),
-            maxTextField.widthAnchor.constraint(equalToConstant: textFieldsWidth),
-            maxTextField.bottomAnchor.constraint(equalTo: minTextField.bottomAnchor)
-        ])
-
-        updateLayout()
-    }
-
     private func setupGestures() {
-        addDragGesture(to: minKnob, action: #selector(handleMinKnobDrag(_:)))
-        addDragGesture(to: maxKnob, action: #selector(handleMaxKnobDrag(_:)))
+        addDragGesture(to: minTapArea, action: #selector(handleMinKnobDrag(_:)))
+        addDragGesture(to: maxTapArea, action: #selector(handleMaxKnobDrag(_:)))
     }
 
-    private func addDragGesture(to knob: NSView, action: Selector) {
-        let tapArea = NSView(frame: .zero)
-        tapArea.translatesAutoresizingMaskIntoConstraints = false
+    private func addDragGesture(to tapArea: NSView, action: Selector) {
         addSubview(tapArea)
-        NSLayoutConstraint.activate([
-            tapArea.centerYAnchor.constraint(equalTo: knob.centerYAnchor),
-            tapArea.centerXAnchor.constraint(equalTo: knob.centerXAnchor),
-            tapArea.widthAnchor.constraint(equalToConstant: 16),
-            tapArea.heightAnchor.constraint(equalToConstant: 16)
-        ])
         tapArea.addGestureRecognizer(NSPanGestureRecognizer(target: self, action: action))
     }
 
@@ -238,46 +184,16 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
     }
 
     private func updateLayout() {
-        let width = bounds.width
-        guard width > 0 else { return }
-        let range = max - min
-        guard range > 0 else { return }
-
-        if width == lastLayoutWidth,
-           minValue == lastLayoutMinValue,
-           maxValue == lastLayoutMaxValue,
-           min == lastLayoutMinBound,
-           max == lastLayoutMaxBound {
-            return
+        // A value that did not change must not overwrite what is being typed
+        if minValue != shownMinValue {
+            shownMinValue = minValue
+            minTextField.stringValue = Self.formatValue(minValue)
         }
-
-        let widthValue = Float(width)
-        let minOffset = ((minValue - min) / range) * widthValue
-        let maxOffset = ((maxValue - min) / range) * widthValue
-        let activeStartOffset = Swift.min(minOffset, maxOffset)
-        let activeEndOffset = Swift.max(minOffset, maxOffset)
-        let activeWidth = activeEndOffset - activeStartOffset
-        let isInverted = minValue > maxValue
-
-        if minValue != lastLayoutMinValue {
-            minTextField.stringValue = String(format: "%.2f", minValue)
+        if maxValue != shownMaxValue {
+            shownMaxValue = maxValue
+            maxTextField.stringValue = Self.formatValue(maxValue)
         }
-        if maxValue != lastLayoutMaxValue {
-            maxTextField.stringValue = String(format: "%.2f", maxValue)
-        }
-
-        let knobHalfWidth: CGFloat = 2
-        minKnobCenterXConstraint.constant = CGFloat(minOffset) + knobHalfWidth
-        maxKnobCenterXConstraint.constant = CGFloat(maxOffset) - knobHalfWidth
-        activeTrackLeadingConstraint.constant = CGFloat(activeStartOffset)
-        activeTrackWidthConstraint.constant = CGFloat(activeWidth)
-        activeTrackView.layer?.backgroundColor = (isInverted ? NSColor.controlAccentColor.withAlphaComponent(0.45) : NSColor.controlAccentColor).cgColor
-
-        lastLayoutWidth = width
-        lastLayoutMinValue = minValue
-        lastLayoutMaxValue = maxValue
-        lastLayoutMinBound = min
-        lastLayoutMaxBound = max
+        needsLayout = true
     }
 
     func update(minValue: Float, maxValue: Float, min: Float? = nil, max: Float? = nil) {
@@ -297,9 +213,35 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         NSSize(width: Self.minimumWidth, height: NSView.noIntrinsicMetric)
     }
 
+    /// The subviews are placed without constraints, which are many for a view that is in every row of a table
     public override func layout() {
         super.layout()
-        updateLayout()
+        let range = max - min
+        guard bounds.width > 0, range > 0 else { return }
+
+        let track = NSRect(x: 0, y: bounds.height - Self.padding - Self.trackHeight, width: bounds.width, height: Self.trackHeight)
+        let minOffset = CGFloat((minValue - min) / range) * bounds.width
+        let maxOffset = CGFloat((maxValue - min) / range) * bounds.width
+        trackView.frame = track
+        activeTrackView.frame = NSRect(
+            x: Swift.min(minOffset, maxOffset), y: track.minY, width: abs(maxOffset - minOffset), height: track.height
+        )
+        let isInverted = minValue > maxValue
+        activeTrackView.layer?.backgroundColor = (isInverted ? NSColor.controlAccentColor.withAlphaComponent(0.45) : NSColor.controlAccentColor).cgColor
+
+        let halfKnob = Self.knobSize.width / 2
+        place(minKnob, tapArea: minTapArea, center: NSPoint(x: minOffset + halfKnob, y: track.midY))
+        place(maxKnob, tapArea: maxTapArea, center: NSPoint(x: maxOffset - halfKnob, y: track.midY))
+
+        let textFieldSize = CGSize(width: Self.textFieldWidth, height: track.minY - Self.padding * 2)
+        minTextField.frame = NSRect(origin: NSPoint(x: 0, y: Self.padding), size: textFieldSize)
+        maxTextField.frame = NSRect(origin: NSPoint(x: bounds.width - textFieldSize.width, y: Self.padding), size: textFieldSize)
+    }
+
+    private func place(_ knob: NSView, tapArea: NSView, center: NSPoint) {
+        for (view, size) in [(knob, Self.knobSize), (tapArea, Self.tapAreaSize)] {
+            view.frame = NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        }
     }
 
     func setOnEditingEnded(_ handler: @escaping (Float, Float) -> Void) {
@@ -321,7 +263,7 @@ extension AppKitMinMaxSlider {
         guard let newValue = Float(userInput: textField.stringValue) else {
             if let valueBeforeTextEditing {
                 setValue(valueBeforeTextEditing, for: endpoint)
-                textField.stringValue = formatValue(valueBeforeTextEditing)
+                textField.stringValue = Self.formatValue(valueBeforeTextEditing)
                 updateLayout()
             }
             valueBeforeTextEditing = nil
@@ -330,7 +272,7 @@ extension AppKitMinMaxSlider {
 
         let clampedValue = simd_clamp(newValue, min, max)
         setValue(clampedValue, for: endpoint)
-        textField.stringValue = formatValue(clampedValue)
+        textField.stringValue = Self.formatValue(clampedValue)
         updateLayout()
         onEditingEnded?(minValue, maxValue)
         valueBeforeTextEditing = nil
@@ -344,7 +286,7 @@ extension AppKitMinMaxSlider {
         }
     }
 
-    private func formatValue(_ value: Float) -> String {
+    private static func formatValue(_ value: Float) -> String {
         String(format: "%.2f", value)
     }
 }

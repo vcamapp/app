@@ -69,9 +69,9 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         menu.delegate = context.coordinator
         tableView.menu = menu
 
-        context.coordinator.configureTableView(tableView)
-
+        // A table outside a scroll view counts all its rows as visible and makes them when it gets its items
         scrollView.documentView = tableView
+        context.coordinator.configureTableView(tableView)
         return scrollView
     }
 
@@ -607,11 +607,13 @@ private final class ArrowCell: NSView {
 private final class MappingRangeControl: NSView {
     private let iconView: NSImageView
     /// Takes the place of the icon when there is something to open from it
-    private let iconButton = NSButton()
+    private var iconButton: NSButton?
+    private let makeIconButton: () -> NSButton
     private var onIconPressed: (() -> Void)?
     private let slider: AppKitMinMaxSlider
 
-    init(symbolName: String, buttonImage: NSImage? = nil, buttonTitle: String = "", keyControl: NSView) {
+    init(symbolName: String, keyControl: NSView, makeIconButton: @escaping () -> NSButton = { NSButton() }) {
+        self.makeIconButton = makeIconButton
         iconView = NSImageView()
         iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         iconView.contentTintColor = .secondaryLabelColor
@@ -619,27 +621,19 @@ private final class MappingRangeControl: NSView {
         slider = AppKitMinMaxSlider(minValue: 0, maxValue: 1, min: -1, max: 1)
         super.init(frame: .zero)
 
-        for view in [iconView, iconButton, keyControl, slider] {
+        for view in [iconView, keyControl, slider] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
 
-        iconButton.image = buttonImage
-        iconButton.toolTip = buttonTitle
-        iconButton.setAccessibilityLabel(buttonTitle)
-        iconButton.contentTintColor = .controlAccentColor
-        iconButton.isBordered = false
-        iconButton.isHidden = true
-        iconButton.target = self
-        iconButton.action = #selector(iconButtonPressed)
-
         keyControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         keyControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let keyControlMaxWidth = keyControl.widthAnchor.constraint(lessThanOrEqualToConstant: 150)
-        keyControlMaxWidth.priority = .defaultHigh
         let sliderTrailing = slider.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
         sliderTrailing.priority = .defaultHigh
+        // The width does not follow the content, so that the rows are aligned. It yields in a narrow column
+        let keyControlWidth = keyControl.widthAnchor.constraint(equalToConstant: 150)
+        keyControlWidth.priority = sliderTrailing.priority - 1
 
         NSLayoutConstraint.activate([
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
@@ -647,15 +641,10 @@ private final class MappingRangeControl: NSView {
             iconView.widthAnchor.constraint(equalToConstant: 16),
             iconView.heightAnchor.constraint(equalToConstant: 16),
 
-            iconButton.centerXAnchor.constraint(equalTo: iconView.centerXAnchor),
-            iconButton.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
-            iconButton.widthAnchor.constraint(equalToConstant: 20),
-            iconButton.heightAnchor.constraint(equalToConstant: 20),
-
             keyControl.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
             keyControl.centerYAnchor.constraint(equalTo: centerYAnchor),
             keyControl.widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
-            keyControlMaxWidth,
+            keyControlWidth,
 
             slider.leadingAnchor.constraint(equalTo: keyControl.trailingAnchor, constant: 8),
             sliderTrailing,
@@ -671,8 +660,29 @@ private final class MappingRangeControl: NSView {
 
     func setIconAction(_ action: (() -> Void)?) {
         onIconPressed = action
-        iconButton.isHidden = action == nil
+        if action != nil, iconButton == nil {
+            addIconButton()
+        }
+        iconButton?.isHidden = action == nil
         iconView.isHidden = action != nil
+    }
+
+    private func addIconButton() {
+        let button = makeIconButton()
+        button.contentTintColor = .controlAccentColor
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(iconButtonPressed)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.assignContextMenu(menu)
+        addSubview(button)
+        NSLayoutConstraint.activate([
+            button.centerXAnchor.constraint(equalTo: iconView.centerXAnchor),
+            button.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
+            button.widthAnchor.constraint(equalToConstant: 20),
+            button.heightAnchor.constraint(equalToConstant: 20),
+        ])
+        iconButton = button
     }
 
     @objc private func iconButtonPressed() {
@@ -694,40 +704,58 @@ private final class MappingRangeControl: NSView {
     }
 }
 
-@MainActor
-private func configurePopup(
-    _ popupButton: NSPopUpButton,
-    itemIDs: [String],
-    itemTitles: [String],
-    selectedID: String,
-    previousItemIDs: inout [String],
-    previousItemTitles: inout [String]
-) {
-    if itemIDs != previousItemIDs || itemTitles != previousItemTitles {
-        previousItemIDs = itemIDs
-        previousItemTitles = itemTitles
-        popupButton.removeAllItems()
-        // Adding by titles would drop the items that share one
-        for title in itemTitles {
-            popupButton.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
-        }
+/// Holds only the selected item until it is opened, as the layout of a popup measures every item it has
+private final class MappingPopUpButton: NSPopUpButton, NSMenuDelegate {
+    private var titles: [String] = []
+    private var selectedIndex: Int?
+    private var isFilled = false
+
+    init() {
+        super.init(frame: .zero, pullsDown: false)
+        menu?.delegate = self
     }
-    popupButton.selectItem(at: itemIDs.firstIndex(of: selectedID) ?? -1)
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(titles: [String], selectedIndex: Int?) {
+        let title = selectedIndex.map { titles[$0] }
+        let needsUpdate = isFilled || title != titleOfSelectedItem
+        self.titles = titles
+        self.selectedIndex = selectedIndex
+        guard needsUpdate else { return }
+        isFilled = false
+        setItems([title].compactMap(\.self), selectedIndex: 0)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard !isFilled else { return }
+        isFilled = true
+        setItems(titles, selectedIndex: selectedIndex)
+    }
+
+    private func setItems(_ titles: [String], selectedIndex: Int?) {
+        removeAllItems()
+        // Adding by titles would drop the items that share one
+        for title in titles {
+            menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
+        }
+        selectItem(at: selectedIndex ?? -1)
+    }
 }
 
 private final class InputCell: NSView {
-    private let popupButton: NSPopUpButton
+    private let popupButton: MappingPopUpButton
     private let rangeControl: MappingRangeControl
 
     private var onInputKeyChanged: ((Int, TrackingMappingEntry.InputKey) -> Void)?
     private var onRangeChanged: ((Int, Float, Float) -> Void)?
     private var inputKeys: [TrackingMappingEntry.InputKey] = []
-    private var inputKeyIDs: [String] = []
-    private var inputKeyTitles: [String] = []
     private var row: Int = 0
 
     init() {
-        popupButton = NSPopUpButton(frame: .zero, pullsDown: false)
+        popupButton = MappingPopUpButton()
         rangeControl = MappingRangeControl(symbolName: "camera", keyControl: popupButton)
 
         super.init(frame: .zero)
@@ -767,16 +795,8 @@ private final class InputCell: NSView {
         self.onInputKeyChanged = onInputKeyChanged
         self.onRangeChanged = onRangeChanged
 
-        let itemIDs = inputKeys.map(\.key)
         self.inputKeys = inputKeys
-        configurePopup(
-            popupButton,
-            itemIDs: itemIDs,
-            itemTitles: inputKeyTitles,
-            selectedID: entry.input.key,
-            previousItemIDs: &inputKeyIDs,
-            previousItemTitles: &self.inputKeyTitles
-        )
+        popupButton.configure(titles: inputKeyTitles, selectedIndex: inputKeys.firstIndex { $0.key == entry.input.key })
         rangeControl.configure(
             min: entry.input.rangeMin,
             max: entry.input.rangeMax,
@@ -787,7 +807,7 @@ private final class InputCell: NSView {
 }
 
 private final class OutputCell: NSView {
-    private let popupButton: NSPopUpButton?
+    private let popupButton: MappingPopUpButton?
     private let textField: NSTextField?
     private let rangeControl: MappingRangeControl
 
@@ -795,8 +815,6 @@ private final class OutputCell: NSView {
     private var onOutputTextChanged: ((Int, String) -> Void)?
     private var onRangeChanged: ((Int, Float, Float) -> Void)?
     private var outputKeys: [TrackingMappingEntry.OutputKey] = []
-    private var outputKeyIDs: [String] = []
-    private var outputKeyTitles: [String] = []
     private let hasBlendShapeNames: Bool
     private var row: Int = 0
 
@@ -807,7 +825,7 @@ private final class OutputCell: NSView {
 
         let keyControl: NSView
         if hasBlendShapeNames {
-            let popupButton = NSPopUpButton(frame: .zero, pullsDown: false)
+            let popupButton = MappingPopUpButton()
             self.popupButton = popupButton
             textField = nil
             keyControl = popupButton
@@ -818,12 +836,14 @@ private final class OutputCell: NSView {
             self.textField = textField
             keyControl = textField
         }
-        rangeControl = MappingRangeControl(
-            symbolName: "figure",
-            buttonImage: NSImage(resource: .catEars),
-            buttonTitle: String(localized: .editDrivenPartOfMapping),
-            keyControl: keyControl
-        )
+        rangeControl = MappingRangeControl(symbolName: "figure", keyControl: keyControl) {
+            let title = String(localized: .editDrivenPartOfMapping)
+            let button = NSButton()
+            button.image = NSImage(resource: .catEars)
+            button.toolTip = title
+            button.setAccessibilityLabel(title)
+            return button
+        }
 
         super.init(frame: .zero)
 
@@ -872,16 +892,8 @@ private final class OutputCell: NSView {
         self.onRangeChanged = onRangeChanged
 
         if hasBlendShapeNames, let popupButton {
-            let itemIDs = outputKeys.map(\.key)
             self.outputKeys = outputKeys
-            configurePopup(
-                popupButton,
-                itemIDs: itemIDs,
-                itemTitles: outputKeyTitles,
-                selectedID: entry.outputKey.key,
-                previousItemIDs: &outputKeyIDs,
-                previousItemTitles: &self.outputKeyTitles
-            )
+            popupButton.configure(titles: outputKeyTitles, selectedIndex: outputKeys.firstIndex { $0.key == entry.outputKey.key })
         } else if let textField, textField.currentEditor() == nil {
             textField.stringValue = entry.outputKey.key
         }
@@ -905,15 +917,8 @@ extension OutputCell: NSTextFieldDelegate {
 
 private final class FilterCell: NSView {
     private let filterToggle: NSButton
-    private let smoothLabel: NSTextField
-    private let smoothSlider: NSSlider
-    private let smoothValueLabel: NSTextField
-    private let responseLabel: NSTextField
-    private let responseSlider: NSSlider
-    private let responseValueLabel: NSTextField
-    private let smoothRow: NSStackView
-    private let responseRow: NSStackView
-    private let parameterStack: NSStackView
+    /// Made when a row with smoothing is first shown, as most of the rows have none
+    private var parametersView: FilterParametersView?
 
     private var onFilterChanged: ((Int, TrackingFilter) -> Void)?
     private var row: Int = 0
@@ -923,102 +928,46 @@ private final class FilterCell: NSView {
     init() {
         filterToggle = NSButton(checkboxWithTitle: "", target: nil, action: nil)
         filterToggle.toolTip = String(localized: .smoothing)
-        smoothLabel = NSTextField(labelWithString: "")
-        smoothSlider = NSSlider()
-        smoothValueLabel = NSTextField(labelWithString: "")
-        responseLabel = NSTextField(labelWithString: "")
-        responseSlider = NSSlider()
-        responseValueLabel = NSTextField(labelWithString: "")
-        smoothRow = NSStackView(views: [smoothLabel, smoothSlider, smoothValueLabel])
-        responseRow = NSStackView(views: [responseLabel, responseSlider, responseValueLabel])
-        parameterStack = NSStackView(views: [smoothRow, responseRow])
 
         super.init(frame: .zero)
 
         filterToggle.target = self
         filterToggle.action = #selector(filterToggleChanged)
-        filterToggle.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        smoothSlider.target = self
-        smoothSlider.action = #selector(smoothSliderChanged)
-        smoothSlider.isContinuous = true
-        smoothSlider.controlSize = .mini
-        smoothSlider.minValue = 0
-        smoothSlider.maxValue = 100
-
-        responseSlider.target = self
-        responseSlider.action = #selector(responseSliderChanged)
-        responseSlider.isContinuous = true
-        responseSlider.controlSize = .mini
-        responseSlider.minValue = 0
-        responseSlider.maxValue = 100
-
-        smoothLabel.font = .systemFont(ofSize: 10)
-        smoothLabel.textColor = .secondaryLabelColor
-        responseLabel.font = .systemFont(ofSize: 10)
-        responseLabel.textColor = .secondaryLabelColor
-        smoothLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        responseLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        smoothValueLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        smoothValueLabel.textColor = .secondaryLabelColor
-        smoothValueLabel.alignment = .right
-        smoothValueLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        responseValueLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        responseValueLabel.textColor = .secondaryLabelColor
-        responseValueLabel.alignment = .right
-        responseValueLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        smoothRow.orientation = .horizontal
-        smoothRow.spacing = 4
-        smoothRow.alignment = .centerY
-
-        responseRow.orientation = .horizontal
-        responseRow.spacing = 4
-        responseRow.alignment = .centerY
-
-        parameterStack.orientation = .vertical
-        parameterStack.spacing = 2
-        parameterStack.alignment = .leading
-
-        setupLayout()
+        filterToggle.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(filterToggle)
+        NSLayoutConstraint.activate([
+            filterToggle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            filterToggle.centerYAnchor.constraint(equalTo: centerYAnchor),
+            filterToggle.widthAnchor.constraint(equalToConstant: 18),
+            filterToggle.heightAnchor.constraint(equalToConstant: 18)
+        ])
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setupLayout() {
-        for view in [filterToggle, parameterStack] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(view)
+    private func makeParametersView() -> FilterParametersView {
+        if let parametersView {
+            return parametersView
         }
-
-        let smoothSliderWidth = smoothSlider.widthAnchor.constraint(equalToConstant: 66)
-        smoothSliderWidth.priority = .defaultHigh
-
-        let responseSliderWidth = responseSlider.widthAnchor.constraint(equalToConstant: 66)
-        responseSliderWidth.priority = .defaultHigh
-
+        let view = FilterParametersView { [weak self] filter in
+            guard let self else { return }
+            currentFilter = filter
+            lastOneEuro = filter
+            onFilterChanged?(row, filter)
+        }
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.assignContextMenu(menu)
+        addSubview(view)
         NSLayoutConstraint.activate([
-            filterToggle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            filterToggle.centerYAnchor.constraint(equalTo: centerYAnchor),
-            filterToggle.widthAnchor.constraint(equalToConstant: 18),
-            filterToggle.heightAnchor.constraint(equalToConstant: 18),
-
-            parameterStack.leadingAnchor.constraint(equalTo: filterToggle.trailingAnchor, constant: 6),
-            parameterStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            parameterStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
-            parameterStack.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 2),
-            parameterStack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -2),
-
-            smoothSliderWidth,
-            responseSliderWidth,
-            smoothLabel.widthAnchor.constraint(equalTo: responseLabel.widthAnchor),
-            smoothValueLabel.widthAnchor.constraint(equalTo: responseValueLabel.widthAnchor),
-            smoothValueLabel.widthAnchor.constraint(equalToConstant: 28)
+            view.leadingAnchor.constraint(equalTo: filterToggle.trailingAnchor, constant: 6),
+            view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            view.topAnchor.constraint(equalTo: topAnchor),
+            view.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+        parametersView = view
+        return view
     }
 
     @objc private func filterToggleChanged() {
@@ -1036,46 +985,15 @@ private final class FilterCell: NSView {
         onFilterChanged?(row, currentFilter)
     }
 
-    @objc private func smoothSliderChanged() {
-        updateFilterFromSliders()
-    }
-
-    @objc private func responseSliderChanged() {
-        updateFilterFromSliders()
-    }
-
-    private func updateFilterFromSliders() {
-        guard filterToggle.state == .on else { return }
-
-        let smoothPercent = Float(smoothSlider.doubleValue)
-        let responsePercent = Float(responseSlider.doubleValue)
-        let minCutoff = unitFromPercent(smoothPercent)
-        let beta = unitFromPercent(responsePercent)
-
-        currentFilter = .oneEuro(minCutoff: minCutoff, beta: beta)
-        lastOneEuro = currentFilter
-        smoothValueLabel.stringValue = formatPercent(smoothPercent)
-        responseValueLabel.stringValue = formatPercent(responsePercent)
-        onFilterChanged?(row, currentFilter)
-    }
-
     private func updateParameterUI() {
         switch currentFilter {
         case .none:
-            parameterStack.isHidden = true
+            parametersView?.isHidden = true
 
         case .oneEuro(let minCutoff, let beta):
-            parameterStack.isHidden = false
-            let smoothPercent = percentFromUnit(minCutoff)
-            let responsePercent = percentFromUnit(beta)
-
-            smoothLabel.stringValue = String(localized: .trackingFilterSmooth)
-            smoothSlider.doubleValue = Double(smoothPercent)
-            smoothValueLabel.stringValue = formatPercent(smoothPercent)
-
-            responseLabel.stringValue = String(localized: .trackingFilterResponse)
-            responseSlider.doubleValue = Double(responsePercent)
-            responseValueLabel.stringValue = formatPercent(responsePercent)
+            let view = makeParametersView()
+            view.isHidden = false
+            view.configure(minCutoff: minCutoff, beta: beta)
         }
     }
 
@@ -1090,9 +1008,6 @@ private final class FilterCell: NSView {
         self.currentFilter = filter
         if case .oneEuro = filter {
             lastOneEuro = filter
-        }
-
-        if case .oneEuro = filter {
             filterToggle.state = .on
         } else {
             filterToggle.state = .off
@@ -1100,20 +1015,100 @@ private final class FilterCell: NSView {
         updateParameterUI()
         alphaValue = isEnabled ? 1.0 : 0.5
     }
+}
 
-    private func unitFromPercent(_ percent: Float) -> Float {
-        clampPercent(percent) / 100
+private final class FilterParametersView: NSView {
+    @MainActor
+    private final class Row {
+        let label: NSTextField
+        let slider = NSSlider()
+        let valueLabel = NSTextField(labelWithString: "")
+
+        var views: [NSView] { [label, slider, valueLabel] }
+        var height: CGFloat { views.map(\.intrinsicContentSize.height).max() ?? 0 }
+
+        init(title: LocalizedStringResource) {
+            label = NSTextField(labelWithString: String(localized: title))
+            label.font = .systemFont(ofSize: 10)
+            label.textColor = .secondaryLabelColor
+
+            slider.isContinuous = true
+            slider.controlSize = .mini
+            slider.minValue = 0
+            slider.maxValue = 100
+
+            valueLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+            valueLabel.textColor = .secondaryLabelColor
+            valueLabel.alignment = .right
+        }
+
+        var unit: Float {
+            get { simd_clamp(Float(slider.doubleValue) / 100, 0, 1) }
+            set {
+                slider.doubleValue = Double(simd_clamp(newValue, 0, 1) * 100)
+                updateValueLabel()
+            }
+        }
+
+        func updateValueLabel() {
+            let text = String(format: "%.0f%%", slider.doubleValue)
+            if valueLabel.stringValue != text {
+                valueLabel.stringValue = text
+            }
+        }
     }
 
-    private func percentFromUnit(_ value: Float) -> Float {
-        simd_clamp(value, 0, 1) * 100
+    private static let sliderWidth: CGFloat = 66
+    private static let valueWidth: CGFloat = 28
+    private static let spacing: CGFloat = 4
+    private static let rowSpacing: CGFloat = 2
+
+    private let smoothRow = Row(title: .trackingFilterSmooth)
+    private let responseRow = Row(title: .trackingFilterResponse)
+    private let onChanged: (TrackingFilter) -> Void
+
+    private var rows: [Row] { [smoothRow, responseRow] }
+
+    init(onChanged: @escaping (TrackingFilter) -> Void) {
+        self.onChanged = onChanged
+        super.init(frame: .zero)
+        for row in rows {
+            row.views.forEach(addSubview)
+            row.slider.target = self
+            row.slider.action = #selector(sliderChanged)
+        }
     }
 
-    private func clampPercent(_ percent: Float) -> Float {
-        simd_clamp(percent, 0, 100)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
-    private func formatPercent(_ percent: Float) -> String {
-        String(format: "%.0f%%", percent)
+    override var isFlipped: Bool { true }
+
+    func configure(minCutoff: Float, beta: Float) {
+        smoothRow.unit = minCutoff
+        responseRow.unit = beta
+    }
+
+    @objc private func sliderChanged() {
+        rows.forEach { $0.updateValueLabel() }
+        onChanged(.oneEuro(minCutoff: smoothRow.unit, beta: responseRow.unit))
+    }
+
+    override func layout() {
+        super.layout()
+        let labelWidth = rows.map { ceil($0.label.intrinsicContentSize.width) }.max() ?? 0
+        let sliderWidth = max(0, min(Self.sliderWidth, bounds.width - labelWidth - Self.valueWidth - Self.spacing * 2))
+        let heights = rows.map(\.height)
+        var y = (bounds.height - heights.reduce(0, +) - Self.rowSpacing) / 2
+        for (row, height) in zip(rows, heights) {
+            var x: CGFloat = 0
+            for (view, width) in zip(row.views, [labelWidth, sliderWidth, Self.valueWidth]) {
+                let viewHeight = view.intrinsicContentSize.height
+                view.frame = view.frame(forAlignmentRect: NSRect(x: x, y: y + (height - viewHeight) / 2, width: width, height: viewHeight))
+                x += width + Self.spacing
+            }
+            y += height + Self.rowSpacing
+        }
     }
 }
