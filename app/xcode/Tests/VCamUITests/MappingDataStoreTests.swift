@@ -26,16 +26,16 @@ struct MappingDataStoreTests {
     @Test
     func theMappingsOfTheAvatarComeFirst() {
         #expect(store.mappings == [avatarEntry] + tracking.mappings.blendShape)
-        #expect(store.isKeptWithAvatar(at: 0))
-        #expect(!store.isKeptWithAvatar(at: 1))
+        #expect(store.isKeptWithAvatar(avatarEntry.id))
+        #expect(!store.isKeptWithAvatar(store.mappings[1].id))
     }
 
     @Test
     func aMappingPointedAtAnAvatarOutputMovesToTheAvatar() throws {
         var saved: [TrackingMappingEntry] = []
-        avatarMappings.save = { entry, _ in saved.append(entry) }
+        avatarMappings.save = { entries, _ in saved += entries }
         let own = try #require(tracking.mappings.blendShape.first)
-        store.updateMapping(id: own.id) { $0.outputKey = .init(key: "Ear", bounds: 0...1) }
+        store.updateMappings(ids: [own.id]) { $0.outputKey = .init(key: "Ear", bounds: 0...1) }
         #expect(saved.map(\.id) == [own.id])
         #expect(!tracking.mappings.blendShape.contains { $0.id == own.id })
     }
@@ -44,7 +44,7 @@ struct MappingDataStoreTests {
     func aMappingPointedAwayFromTheAvatarBecomesTheUsersOwn() {
         var removed: Set<UUID> = []
         avatarMappings.remove = { removed = $0 }
-        store.updateMapping(id: avatarEntry.id) { $0.outputKey = .init(key: "_mouth") }
+        store.updateMappings(ids: [avatarEntry.id]) { $0.outputKey = .init(key: "_mouth") }
         #expect(removed == [avatarEntry.id])
         #expect(tracking.mappings.blendShape.last?.outputKey.key == "_mouth")
     }
@@ -52,12 +52,12 @@ struct MappingDataStoreTests {
     @Test
     func editingEachKindLeavesTheOtherAlone() throws {
         var saved: [TrackingMappingEntry] = []
-        avatarMappings.save = { entry, _ in saved.append(entry) }
-        store.updateMapping(id: avatarEntry.id) { $0.isEnabled = false }
+        avatarMappings.save = { entries, _ in saved += entries }
+        store.updateMappings(ids: [avatarEntry.id]) { $0.isEnabled = false }
         #expect(saved.map(\.isEnabled) == [false])
 
         let own = try #require(tracking.mappings.blendShape.first)
-        store.updateMapping(id: own.id) { $0.isEnabled = false }
+        store.updateMappings(ids: [own.id]) { $0.isEnabled = false }
         #expect(tracking.mappings.blendShape.first?.isEnabled == false)
         #expect(saved.count == 1)
     }
@@ -75,7 +75,7 @@ struct MappingDataStoreTests {
     @Test
     func resettingRestoresTheSmoothingAndTheAvatarOutputRange() throws {
         var saved: TrackingMappingEntry?
-        avatarMappings.save = { entry, _ in saved = entry }
+        avatarMappings.save = { entries, _ in saved = entries.first }
         store.resetToDefault(at: [0])
         #expect(saved?.filter == TrackingMappingEntry.DefaultMappingDefinition.blinkL.filter)
         #expect(saved?.outputKey.bounds == 0...1)

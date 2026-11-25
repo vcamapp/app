@@ -93,8 +93,6 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         private var itemIndexByID: [UUID: Int] = [:]
         private var lastItemIDs: [UUID] = []
         private var lastInputKeyIDs: [String] = []
-        private var lastOutputKeyIDs: [String] = []
-        private var lastOutputKeyTitles: [String] = []
         private var outputKeys: [TrackingMappingEntry.OutputKey] = []
         private var lastHasBlendShapeNames = false
         private var lastMappingsRevision = 0
@@ -135,12 +133,9 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 
             let inputKeyIDs = store.inputKeys.map(\.key)
             let outputs = store.outputs
-            outputKeys = outputs.map(\.key)
-            outputKeyTitles = outputs.map(\.title)
-            let outputKeyIDs = outputKeys.map(\.key)
 
             let inputKeysChanged = inputKeyIDs != lastInputKeyIDs
-            let outputKeysChanged = outputKeyIDs != lastOutputKeyIDs || outputKeyTitles != lastOutputKeyTitles
+            let outputKeysChanged = outputs.map(\.key) != outputKeys || outputs.map(\.title) != outputKeyTitles
             let itemIDsChanged = itemIDs != lastItemIDs
             let hasBlendShapeChanged = hasBlendShapeNames != lastHasBlendShapeNames
             let revisionChanged = store.mappingsRevision != lastMappingsRevision
@@ -150,6 +145,10 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 inputKeyTitles = store.inputKeys.map { key in
                     key.localizedTitle
                 }
+            }
+            if outputKeysChanged {
+                outputKeys = outputs.map(\.key)
+                outputKeyTitles = outputs.map(\.title)
             }
 
             if itemIDsChanged || needsInitialSnapshot {
@@ -167,8 +166,6 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 
             lastItemIDs = itemIDs
             lastInputKeyIDs = inputKeyIDs
-            lastOutputKeyIDs = outputKeyIDs
-            lastOutputKeyTitles = outputKeyTitles
             lastHasBlendShapeNames = hasBlendShapeNames
             lastMappingsRevision = store.mappingsRevision
         }
@@ -238,7 +235,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                     isEnabled: entry.isEnabled,
                     outputKeys: outputKeys,
                     outputKeyTitles: outputKeyTitles,
-                    onEditAvatarOutput: store.isKeptWithAvatar(at: row) ? AvatarTrackingMappings.shared.editOutput : nil,
+                    onEditAvatarOutput: store.isKeptWithAvatar(entry.id) ? AvatarTrackingMappings.shared.editOutput : nil,
                     onOutputKeyChanged: { [weak self] row, newKey in
                         self?.outputKeyChanged(row: row, key: newKey)
                     },
@@ -319,10 +316,9 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             let mappings = store.mappings
             guard mappings.indices.contains(row) else { return }
             let id = mappings[row].id
-            let wasKeptWithAvatar = store.isKeptWithAvatar(at: row)
-            store.updateMapping(id: id, body)
-            guard let newRow = store.mappings.firstIndex(where: { $0.id == id }) else { return }
-            if store.isKeptWithAvatar(at: newRow) != wasKeptWithAvatar {
+            let wasKeptWithAvatar = store.isKeptWithAvatar(id)
+            store.updateMappings(ids: [id], body)
+            if store.isKeptWithAvatar(id) != wasKeptWithAvatar {
                 store.reveal(id)
             } else if reload {
                 reloadRow(row)
@@ -615,7 +611,7 @@ private final class MappingRangeControl: NSView {
     private var onIconPressed: (() -> Void)?
     private let slider: AppKitMinMaxSlider
 
-    init(symbolName: String, keyControl: NSView) {
+    init(symbolName: String, buttonImage: NSImage? = nil, buttonTitle: String = "", keyControl: NSView) {
         iconView = NSImageView()
         iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         iconView.contentTintColor = .secondaryLabelColor
@@ -628,6 +624,10 @@ private final class MappingRangeControl: NSView {
             addSubview(view)
         }
 
+        iconButton.image = buttonImage
+        iconButton.toolTip = buttonTitle
+        iconButton.setAccessibilityLabel(buttonTitle)
+        iconButton.contentTintColor = .controlAccentColor
         iconButton.isBordered = false
         iconButton.isHidden = true
         iconButton.target = self
@@ -669,12 +669,8 @@ private final class MappingRangeControl: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func setIconButton(image: NSImage, toolTip: String, action: (() -> Void)?) {
+    func setIconAction(_ action: (() -> Void)?) {
         onIconPressed = action
-        iconButton.image = image
-        iconButton.setAccessibilityLabel(toolTip)
-        iconButton.contentTintColor = .controlAccentColor
-        iconButton.toolTip = toolTip
         iconButton.isHidden = action == nil
         iconView.isHidden = action != nil
     }
@@ -704,10 +700,12 @@ private func configurePopup(
     itemIDs: [String],
     itemTitles: [String],
     selectedID: String,
-    previousItemIDs: inout [String]
+    previousItemIDs: inout [String],
+    previousItemTitles: inout [String]
 ) {
-    if itemIDs != previousItemIDs || itemTitles != popupButton.itemTitles {
+    if itemIDs != previousItemIDs || itemTitles != previousItemTitles {
         previousItemIDs = itemIDs
+        previousItemTitles = itemTitles
         popupButton.removeAllItems()
         // Adding by titles would drop the items that share one
         for title in itemTitles {
@@ -725,6 +723,7 @@ private final class InputCell: NSView {
     private var onRangeChanged: ((Int, Float, Float) -> Void)?
     private var inputKeys: [TrackingMappingEntry.InputKey] = []
     private var inputKeyIDs: [String] = []
+    private var inputKeyTitles: [String] = []
     private var row: Int = 0
 
     init() {
@@ -769,16 +768,14 @@ private final class InputCell: NSView {
         self.onRangeChanged = onRangeChanged
 
         let itemIDs = inputKeys.map(\.key)
-        let titles = inputKeyTitles.count == inputKeys.count ? inputKeyTitles : inputKeys.map { key in
-            key.localizedTitle
-        }
         self.inputKeys = inputKeys
         configurePopup(
             popupButton,
             itemIDs: itemIDs,
-            itemTitles: titles,
+            itemTitles: inputKeyTitles,
             selectedID: entry.input.key,
-            previousItemIDs: &inputKeyIDs
+            previousItemIDs: &inputKeyIDs,
+            previousItemTitles: &self.inputKeyTitles
         )
         rangeControl.configure(
             min: entry.input.rangeMin,
@@ -799,6 +796,7 @@ private final class OutputCell: NSView {
     private var onRangeChanged: ((Int, Float, Float) -> Void)?
     private var outputKeys: [TrackingMappingEntry.OutputKey] = []
     private var outputKeyIDs: [String] = []
+    private var outputKeyTitles: [String] = []
     private let hasBlendShapeNames: Bool
     private var row: Int = 0
 
@@ -820,7 +818,12 @@ private final class OutputCell: NSView {
             self.textField = textField
             keyControl = textField
         }
-        rangeControl = MappingRangeControl(symbolName: "figure", keyControl: keyControl)
+        rangeControl = MappingRangeControl(
+            symbolName: "figure",
+            buttonImage: NSImage(resource: .catEars),
+            buttonTitle: String(localized: .editDrivenPartOfMapping),
+            keyControl: keyControl
+        )
 
         super.init(frame: .zero)
 
@@ -870,26 +873,20 @@ private final class OutputCell: NSView {
 
         if hasBlendShapeNames, let popupButton {
             let itemIDs = outputKeys.map(\.key)
-            let titles = outputKeyTitles.count == outputKeys.count ? outputKeyTitles : outputKeys.map { key in
-                key.localizedTitle
-            }
             self.outputKeys = outputKeys
             configurePopup(
                 popupButton,
                 itemIDs: itemIDs,
-                itemTitles: titles,
+                itemTitles: outputKeyTitles,
                 selectedID: entry.outputKey.key,
-                previousItemIDs: &outputKeyIDs
+                previousItemIDs: &outputKeyIDs,
+                previousItemTitles: &self.outputKeyTitles
             )
         } else if let textField, textField.currentEditor() == nil {
             textField.stringValue = entry.outputKey.key
         }
 
-        rangeControl.setIconButton(
-            image: NSImage(resource: .catEars),
-            toolTip: String(localized: .editDrivenPartOfMapping),
-            action: onEditAvatarOutput.map { edit in { edit(entry.outputKey.key) } }
-        )
+        rangeControl.setIconAction(onEditAvatarOutput.map { edit in { edit(entry.outputKey.key) } })
         rangeControl.configure(
             min: entry.outputKey.rangeMin,
             max: entry.outputKey.rangeMax,

@@ -17,8 +17,8 @@ public final class AvatarTrackingMappings {
     /// The mapping the mapping editor should select and scroll to. The editor clears it
     public var requestedID: UUID?
 
-    /// Adds a mapping, or replaces the one with the same ID
-    @ObservationIgnored public var save: (_ entry: TrackingMappingEntry, _ mode: TrackingMode) -> Void = { _, _ in }
+    /// Adds the mappings, or replaces the ones with the same ID
+    @ObservationIgnored public var save: (_ entries: [TrackingMappingEntry], _ mode: TrackingMode) -> Void = { _, _ in }
     @ObservationIgnored public var remove: (_ ids: Set<UUID>) -> Void = { _ in }
     /// Opens the settings of what the output moves
     @ObservationIgnored public var editOutput: (_ outputKey: String) -> Void = { _ in }
@@ -37,8 +37,13 @@ public final class AvatarTrackingMappings {
     public init() {}
 
     public func update(outputs: [Output], mappings: TrackingMappings) {
-        self.outputs = outputs
-        self.mappings = mappings
+        // It is also called for edits that change neither, such as while a slider is dragged
+        if outputs != self.outputs {
+            self.outputs = outputs
+        }
+        if mappings != self.mappings {
+            self.mappings = mappings
+        }
     }
 
     public func keeps(_ outputKey: String) -> Bool {

@@ -11,6 +11,9 @@ public final class ModelManager {
     /// The package files that can be added and exported, or nil when the renderer keeps no setup. Must be set before the UI is built.
     public static var packageFormat: ModelPackageFormat?
 
+    /// The files that can be added as a model
+    public static var fileExtensions: [String] { ["vrm"] + [packageFormat?.fileExtension].compactMap(\.self) }
+
     public private(set) var modelItems: [ModelItem] = []
     public private(set) var lastLoadedModelId: UUID?
 
@@ -60,8 +63,9 @@ public final class ModelManager {
         guard let format = Self.packageFormat, source.pathExtension.lowercased() == format.fileExtension else {
             return try await saveModel(from: source, name: name, setupURL: nil)
         }
-        let contents = try await format.contents(of: source)
-        defer { try? FileManager.default.removeItem(at: contents.directory) }
+        let directory = FileManager.default.temporaryDirectory.appending(path: "model-package-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let contents = try await format.contents(of: source, extractedTo: directory)
         return try await saveModel(from: contents.modelURL, name: name ?? contents.name, setupURL: contents.setupURL)
     }
 
@@ -169,18 +173,26 @@ public final class ModelManager {
         guard item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
-        let setupURL = item.model.setupURL
         return try await saveModel(
             from: item.model.modelURL,
             name: "\(item.model.localizedName)_copy",
-            setupURL: FileManager.default.fileExists(atPath: setupURL.path(percentEncoded: false)) ? setupURL : nil)
+            setupURL: Self.existing(item.model.setupURL))
     }
 
     public func exportModel(_ item: ModelItem, to destination: URL) async throws {
         guard let format = Self.packageFormat, item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
-        try await format.package(modelDirectory: item.model.rootURL, name: item.model.localizedName, to: destination)
+        let contents = ModelPackageFormat.Contents(
+            modelURL: item.model.modelURL,
+            name: item.model.localizedName,
+            thumbnailURL: Self.existing(item.model.thumbnailURL),
+            setupURL: Self.existing(item.model.setupURL))
+        try await format.package(contents, to: destination)
+    }
+
+    private static func existing(_ url: URL) -> URL? {
+        FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
     }
 
     /// Swaps the model file, such as for one edited in another app, keeping its name and setup

@@ -2,29 +2,28 @@ import Foundation
 
 /// A single file holding a model together with the setup that travels with it
 public struct ModelPackageFormat: Sendable {
-    /// What a package was unpacked to. The caller removes `directory` when done
     public struct Contents: Sendable {
-        public let directory: URL
         public let modelURL: URL
         public let name: String?
+        public let thumbnailURL: URL?
         public let setupURL: URL?
 
-        public init(directory: URL, modelURL: URL, name: String?, setupURL: URL?) {
-            self.directory = directory
+        public init(modelURL: URL, name: String?, thumbnailURL: URL?, setupURL: URL?) {
             self.modelURL = modelURL
             self.name = name
+            self.thumbnailURL = thumbnailURL
             self.setupURL = setupURL
         }
     }
 
     public let fileExtension: String
-    let extract: @Sendable (URL) throws -> Contents
-    let write: @Sendable (_ modelDirectory: URL, _ name: String, _ destination: URL) throws -> Void
+    let extract: @Sendable (_ package: URL, _ directory: URL) throws -> Contents
+    let write: @Sendable (_ contents: Contents, _ package: URL) throws -> Void
 
     public init(
         fileExtension: String,
-        extract: @escaping @Sendable (URL) throws -> Contents,
-        write: @escaping @Sendable (_ modelDirectory: URL, _ name: String, _ destination: URL) throws -> Void
+        extract: @escaping @Sendable (_ package: URL, _ directory: URL) throws -> Contents,
+        write: @escaping @Sendable (_ contents: Contents, _ package: URL) throws -> Void
     ) {
         self.fileExtension = fileExtension
         self.extract = extract
@@ -33,12 +32,12 @@ public struct ModelPackageFormat: Sendable {
 
     /// Reading and writing a model takes long enough to freeze the UI
     @concurrent
-    nonisolated func contents(of url: URL) async throws -> Contents {
-        try extract(url)
+    nonisolated func contents(of url: URL, extractedTo directory: URL) async throws -> Contents {
+        try extract(url, directory)
     }
 
     @concurrent
-    nonisolated func package(modelDirectory: URL, name: String, to destination: URL) async throws {
-        try write(modelDirectory, name, destination)
+    nonisolated func package(_ contents: Contents, to destination: URL) async throws {
+        try write(contents, destination)
     }
 }

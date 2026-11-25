@@ -16,7 +16,7 @@ public enum FileUtility {
     public static func openFile(type: FileType) -> URL? {
         switch type {
         case .vrm:
-            return openFile(withExtensions: ["vrm"] + [ModelManager.packageFormat?.fileExtension].compactMap(\.self))
+            return openFile(withExtensions: ModelManager.fileExtensions)
         case .model:
             return openFile(with: [] as [UTType])
         case .image:

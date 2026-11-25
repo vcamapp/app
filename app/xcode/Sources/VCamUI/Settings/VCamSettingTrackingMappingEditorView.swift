@@ -247,12 +247,8 @@ final class MappingDataStore {
         avatarMappings.mappings[selectedMode] + tracking.mappings[selectedMode]
     }
 
-    private var avatarMappingCount: Int {
-        avatarMappings.mappings[selectedMode].count
-    }
-
-    func isKeptWithAvatar(at index: Int) -> Bool {
-        index < avatarMappingCount
+    func isKeptWithAvatar(_ id: UUID) -> Bool {
+        avatarMappings.mappings[selectedMode].contains { $0.id == id }
     }
 
     func initialize(blendShapeNames: [String], supportsPerfectSyncMode: Bool, activeMode: TrackingMode?) {
@@ -303,11 +299,11 @@ final class MappingDataStore {
     }
 
     func deleteMapping(at indices: IndexSet) {
-        let targets = indices.filter(mappings.indices.contains)
-        guard !targets.isEmpty else { return }
-        let avatarIDs = Set(targets.filter(isKeptWithAvatar).map { mappings[$0].id })
-        let ownIndices = IndexSet(targets.filter { !isKeptWithAvatar(at: $0) }.map { $0 - avatarMappingCount })
-        tracking.deleteMappings(at: ownIndices, for: selectedMode)
+        let ids = mappingIDs(at: indices)
+        guard !ids.isEmpty else { return }
+        let avatarIDs = ids.filter(isKeptWithAvatar)
+        let own = tracking.mappings[selectedMode]
+        tracking.deleteMappings(at: IndexSet(own.indices.filter { ids.contains(own[$0].id) }), for: selectedMode)
         if !avatarIDs.isEmpty {
             avatarMappings.remove(avatarIDs)
         }
@@ -333,37 +329,50 @@ final class MappingDataStore {
     }
 
     private func update(at indices: IndexSet, _ body: (inout TrackingMappingEntry) -> Void) {
-        // An edit that changes the output can move the mapping, which shifts the indices
-        let ids = indices.filter(mappings.indices.contains).map { mappings[$0].id }
+        let ids = mappingIDs(at: indices)
         guard !ids.isEmpty else { return }
-        for id in ids {
-            updateMapping(id: id, body)
-        }
+        updateMappings(ids: ids, body)
         mappingsRevision &+= 1
     }
 
-    /// A mapping is kept with the avatar exactly while it writes to an output only the avatar has
-    func updateMapping(id: UUID, _ body: (inout TrackingMappingEntry) -> Void) {
-        guard let index = mappings.firstIndex(where: { $0.id == id }) else { return }
-        var entry = mappings[index]
-        let previousOutput = entry.outputKey.key
-        body(&entry)
+    private func mappingIDs(at indices: IndexSet) -> Set<UUID> {
+        let mappings = mappings
+        return Set(indices.filter(mappings.indices.contains).map { mappings[$0].id })
+    }
 
-        let isKept = isKeptWithAvatar(at: index)
-        let ownIndex = index - avatarMappingCount
-        if entry.outputKey.key != previousOutput, avatarMappings.keeps(entry.outputKey.key) != isKept {
-            if isKept {
-                avatarMappings.remove([id])
-                tracking.addMapping(entry, for: selectedMode)
-            } else {
-                tracking.deleteMappings(at: IndexSet(integer: ownIndex), for: selectedMode)
-                avatarMappings.save(entry, selectedMode)
+    /// A mapping is kept with the avatar exactly while it writes to an output only the avatar has
+    func updateMappings(ids: Set<UUID>, _ body: (inout TrackingMappingEntry) -> Void) {
+        var own = tracking.mappings[selectedMode]
+        var saved: [TrackingMappingEntry] = []
+        var removedIDs: Set<UUID> = []
+        for var entry in mappings where ids.contains(entry.id) {
+            let previousOutput = entry.outputKey.key
+            body(&entry)
+
+            let ownIndex = own.firstIndex { $0.id == entry.id }
+            let isKept = entry.outputKey.key == previousOutput ? ownIndex == nil : avatarMappings.keeps(entry.outputKey.key)
+            switch (ownIndex, isKept) {
+            case (let ownIndex?, false):
+                own[ownIndex] = entry
+            case (let ownIndex?, true):
+                own.remove(at: ownIndex)
+                saved.append(entry)
+            case (nil, true):
+                saved.append(entry)
+            case (nil, false):
+                removedIDs.insert(entry.id)
+                own.append(entry)
             }
-        } else if isKept {
-            avatarMappings.save(entry, selectedMode)
-        } else {
-            tracking.mappings[selectedMode][ownIndex] = entry
+        }
+        if !removedIDs.isEmpty {
+            avatarMappings.remove(removedIDs)
+        }
+        if own != tracking.mappings[selectedMode] {
+            tracking.mappings[selectedMode] = own
             tracking.applyMappings(for: selectedMode)
+        }
+        if !saved.isEmpty {
+            avatarMappings.save(saved, selectedMode)
         }
     }
 

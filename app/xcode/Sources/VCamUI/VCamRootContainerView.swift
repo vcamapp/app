@@ -83,6 +83,7 @@ public extension VCamRootContainerView {
         case imageOrVideo
         case html
 
+        @MainActor
         public init?(url: URL) {
             // A model that is a directory has no extension to tell it by, so it is matched first
             var isDirectory: ObjCBool = false
@@ -92,7 +93,7 @@ public extension VCamRootContainerView {
                 return
             }
             switch url.pathExtension.lowercased() {
-            case "vrm", ModelManager.packageFormat?.fileExtension:
+            case let fileExtension where ModelManager.fileExtensions.contains(fileExtension):
                 self = .model
             case "png", "jpeg", "jpg", "tiff", "tif", "tga", "bmp":
                 self = .imageOrVideo

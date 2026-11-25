@@ -19,6 +19,19 @@ public struct Models: Codable, Sendable {
         modelsDirectory.appending(path: name)
     }
 
+    /// Where what is set up for the model is kept, or nil for a file outside the library,
+    /// as the folder next to it can be anything
+    public static func setupDirectory(forModelAt url: URL) -> URL? {
+        let directory = url.deletingLastPathComponent()
+        guard directory.deletingLastPathComponent().standardizedFileURL.pathComponents
+                == modelsDirectory.standardizedFileURL.pathComponents else { return nil }
+        return setupDirectory(ofName: directory.lastPathComponent)
+    }
+
+    fileprivate static func setupDirectory(ofName name: String) -> URL {
+        modelDirectory(ofName: name).appending(path: "setup")
+    }
+
     public struct Model: Identifiable, Codable, Equatable, Hashable, Sendable {
         public let id: UUID
         public var name: String
@@ -61,7 +74,6 @@ public struct ModelItem: Identifiable, Hashable, Sendable {
 
 extension Models.Model {
     static var thumbnailFileName: String { "thumbnail.png" }
-    static var setupDirectoryName: String { "setup" }
 
     public var rootURL: URL {
         Models.modelDirectory(ofName: name)
@@ -73,7 +85,7 @@ extension Models.Model {
 
     /// What was set up for this model and travels with it
     var setupURL: URL {
-        rootURL.appending(path: Self.setupDirectoryName)
+        Models.setupDirectory(ofName: name)
     }
 
     public var thumbnailURL: URL {
