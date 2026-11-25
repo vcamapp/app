@@ -18,7 +18,7 @@ struct MappingDataStoreTests {
     init() {
         store = MappingDataStore(tracking: tracking, avatarMappings: avatarMappings)
         avatarMappings.update(
-            outputKeys: ["Ear"],
+            outputs: [.init(key: "Ear", title: "Left Ear")],
             mappings: TrackingMappings(blendShape: [avatarEntry], perfectSync: [avatarEntry])
         )
     }
@@ -86,7 +86,7 @@ struct MappingDataStoreTests {
         let perfectSyncOnly = TrackingMappingEntry(
             input: TrackingMappingEntry.DefaultMappingDefinition.browInnerUp.inputKey, outputKey: .init(key: "Ear", bounds: 0...1))
         avatarMappings.update(
-            outputKeys: ["Ear"], mappings: TrackingMappings(blendShape: [], perfectSync: [perfectSyncOnly]))
+            outputs: [.init(key: "Ear", title: "Left Ear")], mappings: TrackingMappings(blendShape: [], perfectSync: [perfectSyncOnly]))
         store.reveal(perfectSyncOnly.id)
         #expect(store.selectedMode == .perfectSync)
         #expect(store.revealedID == perfectSyncOnly.id)

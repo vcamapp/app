@@ -94,6 +94,8 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         private var lastItemIDs: [UUID] = []
         private var lastInputKeyIDs: [String] = []
         private var lastOutputKeyIDs: [String] = []
+        private var lastOutputKeyTitles: [String] = []
+        private var outputKeys: [TrackingMappingEntry.OutputKey] = []
         private var lastHasBlendShapeNames = false
         private var lastMappingsRevision = 0
         private var inputKeyTitles: [String] = []
@@ -132,10 +134,13 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             itemIndexByID = Dictionary(uniqueKeysWithValues: itemIDs.enumerated().map { ($0.element, $0.offset) })
 
             let inputKeyIDs = store.inputKeys.map(\.key)
-            let outputKeyIDs = store.outputKeys.map(\.key)
+            let outputs = store.outputs
+            outputKeys = outputs.map(\.key)
+            outputKeyTitles = outputs.map(\.title)
+            let outputKeyIDs = outputKeys.map(\.key)
 
             let inputKeysChanged = inputKeyIDs != lastInputKeyIDs
-            let outputKeysChanged = outputKeyIDs != lastOutputKeyIDs
+            let outputKeysChanged = outputKeyIDs != lastOutputKeyIDs || outputKeyTitles != lastOutputKeyTitles
             let itemIDsChanged = itemIDs != lastItemIDs
             let hasBlendShapeChanged = hasBlendShapeNames != lastHasBlendShapeNames
             let revisionChanged = store.mappingsRevision != lastMappingsRevision
@@ -143,12 +148,6 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 
             if inputKeysChanged {
                 inputKeyTitles = store.inputKeys.map { key in
-                    key.localizedTitle
-                }
-            }
-
-            if outputKeysChanged {
-                outputKeyTitles = store.outputKeys.map { key in
                     key.localizedTitle
                 }
             }
@@ -169,6 +168,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             lastItemIDs = itemIDs
             lastInputKeyIDs = inputKeyIDs
             lastOutputKeyIDs = outputKeyIDs
+            lastOutputKeyTitles = outputKeyTitles
             lastHasBlendShapeNames = hasBlendShapeNames
             lastMappingsRevision = store.mappingsRevision
         }
@@ -236,7 +236,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                     entry: entry,
                     row: row,
                     isEnabled: entry.isEnabled,
-                    outputKeys: store.outputKeys,
+                    outputKeys: outputKeys,
                     outputKeyTitles: outputKeyTitles,
                     onEditAvatarOutput: store.isKeptWithAvatar(at: row) ? AvatarTrackingMappings.shared.editOutput : nil,
                     onOutputKeyChanged: { [weak self] row, newKey in
@@ -706,10 +706,13 @@ private func configurePopup(
     selectedID: String,
     previousItemIDs: inout [String]
 ) {
-    if itemIDs != previousItemIDs {
+    if itemIDs != previousItemIDs || itemTitles != popupButton.itemTitles {
         previousItemIDs = itemIDs
         popupButton.removeAllItems()
-        popupButton.addItems(withTitles: itemTitles)
+        // Adding by titles would drop the items that share one
+        for title in itemTitles {
+            popupButton.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
+        }
     }
     popupButton.selectItem(at: itemIDs.firstIndex(of: selectedID) ?? -1)
 }

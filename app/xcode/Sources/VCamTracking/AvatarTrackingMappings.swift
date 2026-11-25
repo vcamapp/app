@@ -10,7 +10,7 @@ public final class AvatarTrackingMappings {
     public static let shared = AvatarTrackingMappings()
 
     /// The outputs only the loaded avatar has. A mapping to one of them is kept with the avatar
-    public private(set) var outputKeys: [String] = []
+    public private(set) var outputs: [Output] = []
     /// A mapping available in both modes has the same ID in each of them
     public private(set) var mappings = TrackingMappings(blendShape: [], perfectSync: [])
 
@@ -23,14 +23,25 @@ public final class AvatarTrackingMappings {
     /// Opens the settings of what the output moves
     @ObservationIgnored public var editOutput: (_ outputKey: String) -> Void = { _ in }
 
+    public struct Output: Equatable, Sendable {
+        public let key: String
+        /// What the user named it
+        public let title: String
+
+        public init(key: String, title: String) {
+            self.key = key
+            self.title = title
+        }
+    }
+
     public init() {}
 
-    public func update(outputKeys: [String], mappings: TrackingMappings) {
-        self.outputKeys = outputKeys
+    public func update(outputs: [Output], mappings: TrackingMappings) {
+        self.outputs = outputs
         self.mappings = mappings
     }
 
     public func keeps(_ outputKey: String) -> Bool {
-        outputKeys.contains(outputKey)
+        outputs.contains { $0.key == outputKey }
     }
 }

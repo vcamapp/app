@@ -21,7 +21,7 @@ public struct VCamSettingTrackingMappingEditorView: View {
                 if store.isInitialized {
                     VCamSettingMappingTableView(
                         store: store,
-                        hasBlendShapeNames: !uniState.avatarBlendShapeNames.isEmpty,
+                        hasBlendShapeNames: !uniState.avatarBlendShapeNames.isEmpty || !AvatarTrackingMappings.shared.outputs.isEmpty,
                         mappingsRevision: store.mappingsRevision
                     )
                 } else {
@@ -221,7 +221,12 @@ final class MappingDataStore {
     var mappingsRevision = 0
     private(set) var isInitialized = false
 
-    private(set) var outputKeys: [TrackingMappingEntry.OutputKey] = []
+    private var blendShapeNames: [String] = []
+    /// What a mapping can write to. The titles are not unique, as the user names the avatar's own
+    var outputs: [(key: TrackingMappingEntry.OutputKey, title: String)] {
+        let outputs = blendShapeNames.map { TrackingMappingEntry.OutputKey(key: $0) }.map { ($0, $0.localizedTitle) }
+        return outputs + avatarMappings.outputs.map { (TrackingMappingEntry.OutputKey(key: $0.key, bounds: 0...1), $0.title) }
+    }
     /// The mapping the table should select and scroll to
     private(set) var revealedID: UUID?
 
@@ -270,9 +275,7 @@ final class MappingDataStore {
     }
 
     func updateBlendShapeNames(_ names: [String]) {
-        outputKeys = names.map {
-            TrackingMappingEntry.OutputKey(key: $0, bounds: avatarMappings.keeps($0) ? 0...1 : nil)
-        }
+        blendShapeNames = names
     }
 
     func updatePerfectSyncSupport(_ isSupported: Bool) {
