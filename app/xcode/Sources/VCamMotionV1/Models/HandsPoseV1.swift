@@ -4,11 +4,15 @@ public struct HandsPoseV1: Sendable {
     public var right: HandPoseV1
     /// Where the two hands meet in the camera image. Nil when they are apart or the sender does not tell it.
     public var contact: HandContactV1?
+    /// Where else the hands meet, on other fingers of both hands, such as the thumbs of a heart whose fingertips meet at the top.
+    /// Nil when they meet in one place only.
+    public var secondContact: HandContactV1?
 
-    public init(left: HandPoseV1 = .init(), right: HandPoseV1 = .init(), contact: HandContactV1? = nil) {
+    public init(left: HandPoseV1 = .init(), right: HandPoseV1 = .init(), contact: HandContactV1? = nil, secondContact: HandContactV1? = nil) {
         self.left = left
         self.right = right
         self.contact = contact
+        self.secondContact = secondContact
     }
 }
 

@@ -36,10 +36,19 @@ public enum MotionPacketV1Layout {
             public static let offsetY = 23
         }
 
+        /// In the hands' spare bytes, written like `Contact`
+        public enum SecondContact {
+            public static let leftJoint = Hands.left + 2
+            public static let rightJoint = Hands.right + 2
+            public static let offsetX = Hands.left + 3
+            public static let offsetY = Hands.right + 3
+        }
+
         public enum Hand {
             public static let state = 0
             /// UInt8 millimeters, 0 when unknown
             public static let palmWidth = 1
+            /// Bytes 2 and 3 hold `SecondContact`
             public static let wristPosition = 4
             public static let wristRotation = 16
             public static let normalizedJoints = 32

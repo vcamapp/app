@@ -59,7 +59,8 @@ struct MotionPacketV1EncoderTests {
 
         let packet = MotionPacketV1Encoder.encodeHands(
             .init(left: tracked, right: ignoredMissingPayload,
-                  contact: HandContactV1(leftJoint: 8, rightJoint: 0, offset: SIMD2(0.123, -2))),
+                  contact: HandContactV1(leftJoint: 8, rightJoint: 0, offset: SIMD2(0.123, -2)),
+                  secondContact: HandContactV1(leftJoint: 4, rightJoint: 3, offset: SIMD2(-0.05, 0.3))),
             sequence: 7,
             timestampNanoseconds: 11_000_000,
             sessionID: 13
@@ -79,6 +80,11 @@ struct MotionPacketV1EncoderTests {
         #expect(packet.load(UInt8.self, at: contact.rightJoint) == 1)
         #expect(packet.load(Int8.self, at: contact.offsetX) == 12)
         #expect(packet.load(Int8.self, at: contact.offsetY) == -128)
+        let secondContact = MotionPacketV1Layout.Hands.SecondContact.self
+        #expect(packet.load(UInt8.self, at: secondContact.leftJoint) == 5)
+        #expect(packet.load(UInt8.self, at: secondContact.rightJoint) == 4)
+        #expect(packet.load(Int8.self, at: secondContact.offsetX) == -5)
+        #expect(packet.load(Int8.self, at: secondContact.offsetY) == 30)
         #expect(packet.load(UInt8.self, at: left + hand.state) == HandTrackingStateV1.tracked.rawValue)
         #expect(packet.load(UInt8.self, at: left + hand.palmWidth) == 65)
         #expect(packet.load(Float.self, at: left + hand.wristPosition + 8) == 9)
@@ -96,6 +102,8 @@ struct MotionPacketV1EncoderTests {
     func handsWithoutContactLeaveTheContactBytesZero() {
         let packet = MotionPacketV1Encoder.encodeHands(.init(), sequence: 1, timestampNanoseconds: 0)
         #expect(packet.load(UInt32.self, at: MotionPacketV1Layout.Header.reserved) == 0)
+        #expect(packet.load(UInt16.self, at: MotionPacketV1Layout.Hands.left + 2) == 0)
+        #expect(packet.load(UInt16.self, at: MotionPacketV1Layout.Hands.right + 2) == 0)
     }
 }
 
