@@ -28,6 +28,7 @@ public enum MotionPacketV1Encoder {
         data.withUnsafeMutableBytes { raw in
             let writer = MotionPacketWriter(bytes: raw)
             writer.header(type: .hands, size: MotionPacketV1Constants.handsPacketSize, sessionID: sessionID, sequence: sequence, timestamp: timestampNanoseconds)
+            write(hands.contact, writer: writer)
             write(hands.left, at: MotionPacketV1Layout.Hands.left, writer: writer)
             write(hands.right, at: MotionPacketV1Layout.Hands.right, writer: writer)
         }
@@ -40,10 +41,40 @@ public enum MotionPacketV1Encoder {
             writer.float(1, at: base + MotionPacketV1Layout.Hands.Hand.wristRotation + 12)
             return
         }
+        writer.u8(palmWidthMillimeters(hand.palmWidth), at: base + MotionPacketV1Layout.Hands.Hand.palmWidth)
         writer.vector3(hand.wristPosition, at: base + MotionPacketV1Layout.Hands.Hand.wristPosition)
         writer.quaternion(hand.wristRotation, at: base + MotionPacketV1Layout.Hands.Hand.wristRotation)
         for index in 0..<MotionPacketV1Constants.normalizedJointCount {
             writer.vector3(hand.normalizedJoints[index], at: base + MotionPacketV1Layout.Hands.Hand.normalizedJoints + index * 12)
         }
+    }
+
+    private static func write(_ contact: HandContactV1?, writer: MotionPacketWriter) {
+        typealias Contact = MotionPacketV1Layout.Hands.Contact
+        guard let contact = quantized(contact) else { return }
+        writer.u8(UInt8(contact.leftJoint + 1), at: Contact.leftJoint)
+        writer.u8(UInt8(contact.rightJoint + 1), at: Contact.rightJoint)
+        writer.u8(UInt8(bitPattern: hundredths(contact.offset.x)), at: Contact.offsetX)
+        writer.u8(UInt8(bitPattern: hundredths(contact.offset.y)), at: Contact.offsetY)
+    }
+
+    /// The contact as written on the wire. Decoders of in-process poses use it to read the same value.
+    public static func quantized(_ contact: HandContactV1?) -> HandContactV1? {
+        guard let contact, (0..<MotionPacketV1Constants.normalizedJointCount).contains(contact.leftJoint),
+              (0..<MotionPacketV1Constants.normalizedJointCount).contains(contact.rightJoint),
+              contact.offset.x.isFinite, contact.offset.y.isFinite else { return nil }
+        return HandContactV1(
+            leftJoint: contact.leftJoint, rightJoint: contact.rightJoint,
+            offset: SIMD2(Float(hundredths(contact.offset.x)), Float(hundredths(contact.offset.y))) / 100)
+    }
+
+    private static func hundredths(_ value: Float) -> Int8 {
+        Int8(clamping: Int((value * 100).rounded()))
+    }
+
+    /// The palm width as written on the wire. Decoders of in-process poses use it to read the same value.
+    public static func palmWidthMillimeters(_ meters: Float) -> UInt8 {
+        guard meters.isFinite, meters > 0 else { return 0 }
+        return UInt8(clamping: Int((meters * 1000).rounded()))
     }
 }

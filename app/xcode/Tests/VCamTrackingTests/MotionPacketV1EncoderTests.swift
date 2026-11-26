@@ -46,17 +46,20 @@ struct MotionPacketV1EncoderTests {
             state: .tracked,
             wristPosition: SIMD3(7, 8, 9),
             wristRotation: simd_quatf(vector: SIMD4(0.1, 0.2, 0.3, 0.9)),
-            normalizedJoints: joints
+            normalizedJoints: joints,
+            palmWidth: 0.0646
         )
         let ignoredMissingPayload = HandPoseV1(
             state: .missing,
             wristPosition: SIMD3(repeating: 10),
             wristRotation: simd_quatf(vector: SIMD4(repeating: 10)),
-            normalizedJoints: InlineArray<21, SIMD3<Float>>(repeating: SIMD3(repeating: 10))
+            normalizedJoints: InlineArray<21, SIMD3<Float>>(repeating: SIMD3(repeating: 10)),
+            palmWidth: 0.08
         )
 
         let packet = MotionPacketV1Encoder.encodeHands(
-            .init(left: tracked, right: ignoredMissingPayload),
+            .init(left: tracked, right: ignoredMissingPayload,
+                  contact: HandContactV1(leftJoint: 8, rightJoint: 0, offset: SIMD2(0.123, -2))),
             sequence: 7,
             timestampNanoseconds: 11_000_000,
             sessionID: 13
@@ -71,14 +74,28 @@ struct MotionPacketV1EncoderTests {
         #expect(packet.load(UInt32.self, at: MotionPacketV1Layout.Header.sessionID) == 13)
         #expect(packet.load(UInt32.self, at: MotionPacketV1Layout.Header.sequence) == 7)
         #expect(packet.load(UInt64.self, at: MotionPacketV1Layout.Header.timestampNanoseconds) == 11_000_000)
+        let contact = MotionPacketV1Layout.Hands.Contact.self
+        #expect(packet.load(UInt8.self, at: contact.leftJoint) == 9)
+        #expect(packet.load(UInt8.self, at: contact.rightJoint) == 1)
+        #expect(packet.load(Int8.self, at: contact.offsetX) == 12)
+        #expect(packet.load(Int8.self, at: contact.offsetY) == -128)
         #expect(packet.load(UInt8.self, at: left + hand.state) == HandTrackingStateV1.tracked.rawValue)
+        #expect(packet.load(UInt8.self, at: left + hand.palmWidth) == 65)
         #expect(packet.load(Float.self, at: left + hand.wristPosition + 8) == 9)
         #expect(packet.load(Float.self, at: left + hand.normalizedJoints) == 1)
         #expect(packet.load(Float.self, at: left + hand.normalizedJoints + 20 * 12 + 8) == 6)
         #expect(packet.load(UInt8.self, at: right + hand.state) == HandTrackingStateV1.missing.rawValue)
+        #expect(packet.load(UInt8.self, at: right + hand.palmWidth) == 0)
         #expect(packet.load(Float.self, at: right + hand.wristPosition) == 0)
         #expect(packet.load(Float.self, at: right + hand.wristRotation + 12) == 1)
         #expect(packet.load(Float.self, at: right + hand.normalizedJoints) == 0)
+    }
+
+    @available(macOS 26.0, *)
+    @Test
+    func handsWithoutContactLeaveTheContactBytesZero() {
+        let packet = MotionPacketV1Encoder.encodeHands(.init(), sequence: 1, timestampNanoseconds: 0)
+        #expect(packet.load(UInt32.self, at: MotionPacketV1Layout.Header.reserved) == 0)
     }
 }
 

@@ -10,6 +10,7 @@ public enum MotionPacketV1Layout {
         public static let packetByteCount = 8
         public static let sessionID = 12
         public static let sequence = 16
+        /// Hands packets: the image contact (left joint, right joint, offset x, offset y). Zero in the other packets
         public static let reserved = 20
         public static let timestampNanoseconds = 24
     }
@@ -26,8 +27,19 @@ public enum MotionPacketV1Layout {
         public static let left = 32
         public static let right = 316
 
+        /// In the header's reserved bytes. Joints are written plus one, so a sender that leaves them zero sends no contact
+        public enum Contact {
+            public static let leftJoint = 20
+            public static let rightJoint = 21
+            /// Int8 hundredths of a palm length
+            public static let offsetX = 22
+            public static let offsetY = 23
+        }
+
         public enum Hand {
             public static let state = 0
+            /// UInt8 millimeters, 0 when unknown
+            public static let palmWidth = 1
             public static let wristPosition = 4
             public static let wristRotation = 16
             public static let normalizedJoints = 32
