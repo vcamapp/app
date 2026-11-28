@@ -21,8 +21,8 @@ public final class Tracking {
     @ObservationIgnored public private(set) var mirrorsTracking = true
     @ObservationIgnored private var usesMocopi = false
 
-    public private(set) var usesAlternativeHandTracking = false
-    public private(set) var usesAlternativeFaceTracking = false
+    public var usesAlternativeHandTracking: Bool { webCamera.usesAlternativeHandTracking }
+    public var usesAlternativeFaceTracking: Bool { webCamera.usesAlternativeFaceTracking }
 
     public var mappings = TrackingMappings()
 
@@ -40,25 +40,25 @@ public final class Tracking {
         vcamMotionTracking = VCamMotionTracking(smoothing: smoothing)
         vmcProtocolReceiver = VMCProtocolReceiver(smoothing: smoothing)
 
-        UserDefaults.standard.publisher(for: \.vc_use_eye_tracking, options: [.initial, .new])
+        UserDefaults.standard.publisher(for: .useEyeTracking)
             .sink { [unowned self] in
                 useEyeTracking = $0
                 UniBridge.setTrackingChannelEnabled(.eye, isEnabled: $0)
             }
             .store(in: &cancellables)
-        UserDefaults.standard.publisher(for: \.vc_use_vowel_estimation, options: [.initial, .new])
+        UserDefaults.standard.publisher(for: .useVowelEstimation)
             .sink { [unowned self] in useVowelEstimation = $0 }
             .store(in: &cancellables)
-        UserDefaults.standard.publisher(for: \.vc_tracking_mirror, options: [.initial, .new])
+        UserDefaults.standard.publisher(for: .mirrorTracking)
             .sink { [unowned self] in
                 mirrorsTracking = $0
                 UniBridge.setTrackingMirror(isMirrored: $0)
             }
             .store(in: &cancellables)
-        UserDefaults.standard.publisher(for: \.vc_intg_mocopi, options: [.initial, .new])
+        UserDefaults.standard.publisher(for: .integrationMocopi)
             .sink { [unowned self] in usesMocopi = $0 }
             .store(in: &cancellables)
-        UserDefaults.standard.publisher(for: \.vc_mocap_network_interpolation, options: [.initial, .new])
+        UserDefaults.standard.publisher(for: .mocapNetworkInterpolation)
             .removeDuplicates()
             .sink { [unowned self] value in
                 let smoothing = TrackingSmoothing(value: value)
@@ -269,14 +269,12 @@ public final class Tracking {
     }
 
     public func setAlternativeHandTrackingEnabled(_ isEnabled: Bool) {
-        usesAlternativeHandTracking = isEnabled
         webCamera.setAlternativeHandTrackingEnabled(isEnabled)
     }
 
     /// Swaps the Mac camera face backend for the injected full-blend-shape one,
     /// which drives Perfect Sync like a Perfect Sync tracking method
     public func setAlternativeFaceTrackingEnabled(_ isEnabled: Bool) {
-        usesAlternativeFaceTracking = isEnabled
         webCamera.setAlternativeFaceTrackingEnabled(isEnabled)
         reconcileLipSyncState()
         applyFaceMappingsToEngine()
@@ -409,12 +407,4 @@ public final class Tracking {
         vcamMotionTracking.stopFaceResampling()
         iFacialMocapReceiver.stopResamplers()
     }
-}
-
-private extension UserDefaults {
-    @objc dynamic var vc_use_eye_tracking: Bool { value(for: .useEyeTracking) }
-    @objc dynamic var vc_use_vowel_estimation: Bool { value(for: .useVowelEstimation) }
-    @objc dynamic var vc_tracking_mirror: Bool { value(for: .mirrorTracking) }
-    @objc dynamic var vc_intg_mocopi: Bool { value(for: .integrationMocopi) }
-    @objc dynamic var vc_mocap_network_interpolation: Double { value(for: .mocapNetworkInterpolation) }
 }

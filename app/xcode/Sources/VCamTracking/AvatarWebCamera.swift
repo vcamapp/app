@@ -111,10 +111,10 @@ public final class AvatarWebCamera {
     }
 
     // Persisted by the module that injects handPoseMapperFactory
-    private var isAlternativeHandTrackingEnabled = false
+    public private(set) var usesAlternativeHandTracking = false
 
     // Persisted by the module that injects faceTrackingProviderFactory
-    private var isAlternativeFaceTrackingEnabled = false
+    public private(set) var usesAlternativeFaceTracking = false
 
     /// The device tracking uses now, or would use when started
     public var currentCaptureDevice: AVCaptureDevice? {
@@ -302,12 +302,12 @@ public final class AvatarWebCamera {
     }
 
     public func setAlternativeHandTrackingEnabled(_ isEnabled: Bool) {
-        isAlternativeHandTrackingEnabled = isEnabled
+        usesAlternativeHandTracking = isEnabled
         applyVisionConfiguration()
     }
 
     public func setAlternativeFaceTrackingEnabled(_ isEnabled: Bool) {
-        isAlternativeFaceTrackingEnabled = isEnabled
+        usesAlternativeFaceTracking = isEnabled
         applyVisionConfiguration()
     }
 
@@ -357,8 +357,8 @@ public final class AvatarWebCamera {
                 close: configuration.close,
                 isFingerEnabled: configuration.isFingerEnabled
             ),
-            usesAlternativeHandMapper: isAlternativeHandTrackingEnabled && handPoseMapperFactory != nil,
-            usesAlternativeFaceProvider: isAlternativeFaceTrackingEnabled && faceTrackingProviderFactory != nil
+            usesAlternativeHandMapper: usesAlternativeHandTracking && handPoseMapperFactory != nil,
+            usesAlternativeFaceProvider: usesAlternativeFaceTracking && faceTrackingProviderFactory != nil
         )
     }
 
