@@ -420,14 +420,7 @@ private func sceneObjectEditor(for object: SceneObject) -> (() -> Void)? {
                 configuration: text.configuration,
                 resetConfiguration: TextObjectPreset.textDefault
             ) { configuration in
-                SceneObjectManager.shared.applyText(
-                    configuration,
-                    to: object,
-                    payload: text,
-                    horizontal: configuration.horizontalAnchor,
-                    vertical: configuration.verticalAnchor
-                )
-                SceneObjectManager.shared.update(object)
+                SceneObjectManager.shared.updateText(configuration, of: object, payload: text)
             }
         }
     case .wind:

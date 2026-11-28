@@ -96,7 +96,7 @@ public final class ScreenRecorder: NSObject {
         return .init(width: 1024, height: 640)
     }
 
-    @ObservationIgnored public var cropRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    @ObservationIgnored public var cropRect = CGRect.unit
 
     @ObservationIgnored public var filter: ImageFilter?
 
@@ -297,9 +297,7 @@ extension ScreenRecorder: RenderTextureRenderer {
     public func setRenderTexture(updator: @escaping (CIImage) -> Void) {
         didVideoOutput = { [weak self] frame in
             guard let self = self else { return }
-            var image = frame.croppedCIImage
-            image = filter?.apply(to: image) ?? image
-            updator(image)
+            updator(filtered(frame.croppedCIImage))
         }
         Task {
             await refreshScreen() // Call this because if not updated, the screen may become transparent when added.

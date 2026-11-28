@@ -102,7 +102,6 @@ for target in package.targets {
     var swiftSettings = (target.swiftSettings ?? []) + [
         .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
         .enableUpcomingFeature("InferIsolatedConformances"),
-        .define("ENABLE_MOCOPI"),
     ]
 
     if isThree {

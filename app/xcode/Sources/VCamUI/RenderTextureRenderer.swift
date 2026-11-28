@@ -36,6 +36,10 @@ public extension RenderTextureRenderer {
         false
     }
 
+    func filtered(_ image: CIImage) -> CIImage {
+        filter?.apply(to: image) ?? image
+    }
+
     func croppedSnapshot() async -> NSImage {
         let image = await snapshot()
         return cropped(of: image).nsImage()
@@ -59,7 +63,7 @@ public class StaticImageRenderer: RenderTextureRenderer {
     }
 
     public var size: CGSize { image.extent.size }
-    public var cropRect: CGRect { CGRect(x: 0, y: 0, width: 1, height: 1) }
+    public var cropRect: CGRect { .unit }
     public var isStaticSource: Bool { true }
 
     public var filter: ImageFilter? {
@@ -92,6 +96,6 @@ public class StaticImageRenderer: RenderTextureRenderer {
     }
 
     private var outputImage: CIImage {
-        filter?.apply(to: image) ?? image
+        filtered(image)
     }
 }

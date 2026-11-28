@@ -13,6 +13,6 @@ public struct VCamWaitAction: VCamAction {
 
     @MainActor
     public func callAsFunction(context: VCamActionContext) async throws {
-        try await Task.sleep(nanoseconds: UInt64(TimeInterval(NSEC_PER_SEC) * configuration.duration))
+        try await Task.sleep(for: .seconds(configuration.duration))
     }
 }

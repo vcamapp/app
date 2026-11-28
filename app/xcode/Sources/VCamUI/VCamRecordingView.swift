@@ -120,7 +120,7 @@ private struct TakePhotoView: View {
         let baseName = "vcam_\(Date().yyyyMMddHHmmss)"
         var url = destination.appending(path: "\(baseName).png")
         var suffix = 2
-        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+        while FileManager.default.fileExists(at: url) {
             url = destination.appending(path: "\(baseName)-\(suffix).png")
             suffix += 1
         }

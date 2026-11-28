@@ -196,8 +196,7 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     func updateText(id: Int32, configuration: TextObjectConfiguration) throws {
         let object = try unlockedObject(id: id)
         let text = try text(of: object)
-        manager.applyText(configuration, to: object, payload: text, horizontal: configuration.horizontalAnchor, vertical: configuration.verticalAnchor)
-        manager.update(object)
+        manager.updateText(configuration, of: object, payload: text)
     }
 
     private func text(of object: SceneObject) throws -> SceneObject.Text {
@@ -225,15 +224,7 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     }
 
     func addWeb(url: URL, size: CGSize, fps: Int) -> Int32 {
-        let renderer = WebRenderer(resource: .url(url), size: size, fps: fps, css: nil, js: nil)
-        let id = RenderTextureManager.shared.add(renderer)
-        manager.add(.init(
-            id: id,
-            type: .web(.init(url: url, path: nil, fps: fps, css: nil, js: nil, textureSize: size, crop: renderer.cropRect, filter: nil)),
-            isHidden: false,
-            isLocked: false
-        ))
-        return id
+        manager.addWeb(WebRenderer(resource: .url(url), size: size, fps: fps, css: nil, js: nil))
     }
 
     func updateWeb(id: Int32, url: URL?, size: CGSize?, fps: Int?) throws {

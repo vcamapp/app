@@ -138,7 +138,7 @@ public extension SceneObject {
     }
 
     final class Video: SceneObjectCroppableTexture {
-        public init(url: URL, isLooping: Bool, isMuted: Bool, textureSize: CGSize, region: CGRect = .init(origin: .zero, size: .invalid), crop: CGRect = .init(x: 0, y: 0, width: 1, height: 1), filter: ImageFilter? = nil) {
+        public init(url: URL, isLooping: Bool, isMuted: Bool, textureSize: CGSize, region: CGRect = .init(origin: .zero, size: .invalid), crop: CGRect = .unit, filter: ImageFilter? = nil) {
             self.url = url
             self.isLooping = isLooping
             self.isMuted = isMuted

@@ -84,12 +84,8 @@ public struct VCamSceneDataStore {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Compares path components so that a scene directory isn't confused with
-    /// another one that merely shares a prefix (e.g. scene 12 and scene 123).
     private func contains(_ url: URL) -> Bool {
-        let root = sceneRootURL.standardizedFileURL.pathComponents
-        let target = url.standardizedFileURL.pathComponents
-        return target.count > root.count && Array(target.prefix(root.count)) == root
+        url.isDescendant(of: sceneRootURL)
     }
 
     static func dataId(fromURL url: URL) throws -> UUID {
@@ -101,7 +97,7 @@ public struct VCamSceneDataStore {
     }
 
     public func delete() throws {
-        guard FileManager.default.fileExists(atPath: sceneRootURL.path(percentEncoded: false)) else { return }
+        guard FileManager.default.fileExists(at: sceneRootURL) else { return }
         try FileManager.default.removeItem(at: sceneRootURL)
     }
 }
@@ -111,7 +107,7 @@ extension VCamSceneDataStore {
         var metadata = try VCamSceneMetadata.loadOrCreate()
         // Tells a scene the app registered without saving it apart from one whose data was removed later
         let unsavedSceneIds = loadedSceneIds.filter {
-            !FileManager.default.fileExists(atPath: URL.scene(sceneId: $0).path(percentEncoded: false))
+            !FileManager.default.fileExists(at: URL.scene(sceneId: $0))
         }
         if !unsavedSceneIds.isEmpty {
             Logger.log("Scene order lists scenes without data: \(unsavedSceneIds)")
@@ -119,7 +115,7 @@ extension VCamSceneDataStore {
         let loadedSceneIdSet = Set(loadedSceneIds)
         let unavailableSceneIds = metadata.sceneIds.filter {
             !loadedSceneIdSet.contains($0)
-                && FileManager.default.fileExists(atPath: URL.scene(sceneId: $0).path(percentEncoded: false))
+                && FileManager.default.fileExists(at: URL.scene(sceneId: $0))
         }
         metadata.sceneIds = loadedSceneIds + unavailableSceneIds
         try metadata.save()
@@ -183,7 +179,7 @@ extension VCamSceneDataStore {
                     switch $0.type {
                     case .avatar, .screen, .captureDevice, .web, .text, .wind: ()
                     case let .image(dataId, _), let .video(dataId, _):
-                        if !FileManager.default.fileExists(atPath: dataStore.dataURL(id: dataId).path(percentEncoded: false)) {
+                        if !FileManager.default.fileExists(at: dataStore.dataURL(id: dataId)) {
                             return nil
                         }
                     }
@@ -202,10 +198,10 @@ extension VCamSceneDataStore {
             } catch {
                 // A scene that fails to load is never deleted, since the failure can be transient.
                 // It stays registered so the next launch retries it.
-                let directoryExists = FileManager.default.fileExists(atPath: URL.sceneRoot(sceneId: id).path(percentEncoded: false))
+                let directoryExists = FileManager.default.fileExists(at: URL.sceneRoot(sceneId: id))
                 Logger.log("Scene \(id) not loaded, its directory exists: \(directoryExists)")
                 Logger.error(error)
-                if FileManager.default.fileExists(atPath: dataStore.sceneURL.path(percentEncoded: false)) {
+                if FileManager.default.fileExists(at: dataStore.sceneURL) {
                     validIds.append(id)
                 }
             }

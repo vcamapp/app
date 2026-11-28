@@ -1,6 +1,17 @@
 import Foundation
 
 public extension URL {
+    /// Compares path components, not path strings: a string prefix also matches a sibling that merely
+    /// shares it (scene 12 and scene 123), and a directory URL's trailing slash lets a name such as "."
+    /// pass as the directory itself
+    func isDescendant(of directory: URL) -> Bool {
+        let root = directory.standardizedFileURL.pathComponents
+        let target = standardizedFileURL.pathComponents
+        return target.count > root.count && target.starts(with: root)
+    }
+}
+
+public extension URL {
     static var applicationSupportDirectoryWithBundleID: URL {
         URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier!)
     }

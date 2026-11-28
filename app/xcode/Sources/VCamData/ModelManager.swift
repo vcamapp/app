@@ -148,12 +148,7 @@ public final class ModelManager {
         // Legacy directories are named after untrusted model metadata, so a crafted
         // name such as ".." must never let the delete escape the models directory
         let modelDirectory = item.model.rootURL.standardizedFileURL
-        // Compare components, not path strings: a directory URL's path keeps its trailing slash,
-        // so a name such as "." would pass a prefix check as the models directory itself
-        let components = modelDirectory.pathComponents
-        let modelsDirectoryComponents = Models.modelsDirectory.standardizedFileURL.pathComponents
-        guard components.count > modelsDirectoryComponents.count,
-              components.starts(with: modelsDirectoryComponents) else {
+        guard modelDirectory.isDescendant(of: Models.modelsDirectory) else {
             throw ModelManagerError.invalidModelDirectory
         }
         // Update the metadata first; if removing the directory fails afterwards,
@@ -164,7 +159,7 @@ public final class ModelManager {
                 lastModelId = nil
             }
         }
-        if FileManager.default.fileExists(atPath: modelDirectory.path(percentEncoded: false)) {
+        if FileManager.default.fileExists(at: modelDirectory) {
             try FileManager.default.removeItem(at: modelDirectory)
         }
     }
@@ -192,7 +187,7 @@ public final class ModelManager {
     }
 
     private static func existing(_ url: URL) -> URL? {
-        FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
+        FileManager.default.fileExists(at: url) ? url : nil
     }
 
     /// Swaps the model file, such as for one edited in another app, keeping its name and setup
@@ -202,7 +197,7 @@ public final class ModelManager {
         do {
             let metadata = Task { await Self.loadMeta(from: source) }
             try await Self.copyModel(from: source, to: staged, in: model.rootURL)
-            if FileManager.default.fileExists(atPath: model.modelURL.path(percentEncoded: false)) {
+            if FileManager.default.fileExists(at: model.modelURL) {
                 _ = try FileManager.default.replaceItemAt(model.modelURL, withItemAt: staged)
             } else {
                 try FileManager.default.moveItem(at: staged, to: model.modelURL)
@@ -246,7 +241,7 @@ public final class ModelManager {
 
     private func updateThumbnail(for item: ModelItem, image: Data) {
         guard let index = modelItems.index(ofId: item.id) else { return }
-        modelItems[index] = ModelItem(model: item.model, status: item.status, thumbnail: image)
+        modelItems[index].thumbnail = image
     }
 
     public func refresh() {
@@ -256,9 +251,9 @@ public final class ModelManager {
     private func validateModels() {
         let persistedModels = modelItems.map(\.model)
         modelItems = modelItems.map { item in
-            let url = item.model.modelURL
-            let status: ModelItem.ModelStatus = FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? .valid : .missing
-            return ModelItem(model: item.model, status: status, thumbnail: item.thumbnail)
+            var item = item
+            item.status = FileManager.default.fileExists(at: item.model.modelURL) ? .valid : .missing
+            return item
         }
         scanForNewModels()
         let validatedModels = modelItems.map(\.model)
@@ -279,8 +274,7 @@ public final class ModelManager {
             let thumbnails = await Self.loadThumbnails(of: models)
             for (id, thumbnail) in thumbnails {
                 guard let thumbnail, let index = modelItems.index(ofId: id) else { continue }
-                let item = modelItems[index]
-                modelItems[index] = ModelItem(model: item.model, status: item.status, thumbnail: thumbnail)
+                modelItems[index].thumbnail = thumbnail
             }
         }
     }
@@ -291,7 +285,7 @@ public final class ModelManager {
     }
 
     private func scanForNewModels() {
-        guard FileManager.default.fileExists(atPath: Models.modelsDirectory.path(percentEncoded: false)) else { return }
+        guard FileManager.default.fileExists(at: Models.modelsDirectory) else { return }
 
         do {
             let contents = try FileManager.default.contentsOfDirectory(
@@ -307,7 +301,7 @@ public final class ModelManager {
                 guard name != Models.metaFileName, !existingNames.contains(name) else { continue }
 
                 let modelFile = directory.appending(path: AppVariant.current.modelFileName)
-                guard FileManager.default.fileExists(atPath: modelFile.path(percentEncoded: false)) else { continue }
+                guard FileManager.default.fileExists(at: modelFile) else { continue }
 
                 let createdAt = (try? modelFile.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .now
                 let modelInfo = Models.Model(name: name, type: AppVariant.current.modelType, createdAt: createdAt)
@@ -328,7 +322,7 @@ public final class ModelManager {
     }
 
     private func loadMeta() {
-        guard FileManager.default.fileExists(atPath: Models.metaURL.path(percentEncoded: false)) else { return }
+        guard FileManager.default.fileExists(at: Models.metaURL) else { return }
         do {
             let data = try Data(contentsOf: Models.metaURL)
             let meta = try JSONDecoder().decode(Models.self, from: data)

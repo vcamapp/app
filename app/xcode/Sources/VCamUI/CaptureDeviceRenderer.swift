@@ -43,12 +43,11 @@ public final class CaptureDeviceRenderer {
 extension CaptureDeviceRenderer: RenderTextureRenderer {
     public func setRenderTexture(updator: @escaping (CIImage) -> Void) {
         didFrameOutput = updator
-        previewer.didOutput = { [weak self] frame in
+        previewer.didOutput = { [weak self] pixelBuffer in
             guard let self else { return }
-            frameRelay.send(PendingFrame(image: frame.ciImage)) { frame in
+            frameRelay.send(PendingFrame(image: CIImage(cvPixelBuffer: pixelBuffer))) { frame in
                 self.lastFrame = frame.image
-                let filteredImage = self.filter?.apply(to: frame.image) ?? frame.image
-                self.didFrameOutput?(filteredImage)
+                self.didFrameOutput?(self.filtered(frame.image))
             }
         }
     }

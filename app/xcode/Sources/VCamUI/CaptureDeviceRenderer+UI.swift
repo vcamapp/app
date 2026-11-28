@@ -31,7 +31,7 @@ private struct CaptureDeviceSelectView: View {
     @State private var previewer: CaptureDevicePreviewer?
     @State private var captureDevice: AVCaptureDevice
     @State private var previewable = false
-    @State private var cropRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    @State private var cropRect = CGRect.unit
     @State private var cropPreviewSize = CGSize(width: 1, height: 1)
 
     var body: some View {
@@ -88,10 +88,10 @@ private struct CaptureDeviceSelectView: View {
             return
         }
         let previewSource = previewSource
-        previewer?.didOutput = { frame in
+        previewer?.didOutput = { pixelBuffer in
             // Using CIImage accumulates memory, so convert to CGImage using VideoToolbox.
             var cgImage: CGImage?
-            _ = VTCreateCGImageFromCVPixelBuffer(frame.buffer, options: nil, imageOut: &cgImage)
+            _ = VTCreateCGImageFromCVPixelBuffer(pixelBuffer, options: nil, imageOut: &cgImage)
             guard let cgImage else { return }
             let image = NSImage(cgImage: cgImage, size: .init(width: cgImage.width, height: cgImage.height))
             DispatchQueue.runOnMain {

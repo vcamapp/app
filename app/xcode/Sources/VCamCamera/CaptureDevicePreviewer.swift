@@ -1,6 +1,5 @@
 @preconcurrency import AVFoundation
 import Foundation
-import VCamEntity
 
 public final class CaptureDevicePreviewer {
     private let session = AVCaptureSession()
@@ -11,7 +10,7 @@ public final class CaptureDevicePreviewer {
     )
 
     // Called on the video data output queue, so the handler must not be actor-isolated
-    public var didOutput: (@Sendable (CapturedFrame) -> Void)? {
+    public var didOutput: (@Sendable (CVPixelBuffer) -> Void)? {
         didSet {
             delegator.didOutput = didOutput
         }
@@ -66,12 +65,11 @@ public final class CaptureDevicePreviewer {
     }
 
     private class BufferDelegator: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-        var didOutput: (@Sendable (CapturedFrame) -> Void)?
+        var didOutput: (@Sendable (CVPixelBuffer) -> Void)?
 
         func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
             guard let pixelBuffer = sampleBuffer.imageBuffer else { return }
-            let frame = CapturedFrame(buffer: pixelBuffer)
-            didOutput?(frame)
+            didOutput?(pixelBuffer)
         }
     }
 }

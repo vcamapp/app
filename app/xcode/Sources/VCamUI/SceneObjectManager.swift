@@ -100,7 +100,7 @@ public final class SceneObjectManager {
 
             if image.size == .zero { // Migration from v0.6.3 and below & change the aspect ratio
                 image.size = NSImage(contentsOf: image.url)?.size ?? .init(width: 800, height: 800)
-                image.size = .init(width: image.size.width / canvasSize.width, height: image.size.height / canvasSize.height)
+                image.size = image.size / canvasSize
             }
 
             // The offset sentinel asks textureRect to place the object for the first time
@@ -110,7 +110,7 @@ public final class SceneObjectManager {
             let placement = addTexture(
                 object.id,
                 region: region,
-                textureSize: .init(width: canvasSize.width * image.size.width, height: canvasSize.height * image.size.height)
+                textureSize: canvasSize * image.size
             )
             image.offset = .init(x: Float(placement.origin.x), y: Float(placement.origin.y))
             image.size = placement.size
@@ -125,7 +125,7 @@ public final class SceneObjectManager {
                 renderer.setScale(display: scale, render: MainTexture.shared.renderScale)
             }
             let drawer = RenderTextureManager.shared.drawer(id: object.id)
-            let textureSize = drawer?.size ?? .init(width: canvasSize.width * text.region.width, height: canvasSize.height * text.region.height)
+            let textureSize = drawer?.size ?? canvasSize * text.region.size
             text.region = addTexture(object.id, region: text.region, textureSize: textureSize, allocationSize: drawer?.textureSize)
         case let .wind(wind):
             let direction = wind.direction
@@ -161,6 +161,12 @@ public final class SceneObjectManager {
         }
         payload.configuration = configuration
         payload.region = TextObjectPlacement.region(bitmapSize: renderer.size, anchoredTo: payload.region, horizontal: horizontal, vertical: vertical)
+    }
+
+    /// Grows the object from the edge its text is aligned to
+    func updateText(_ configuration: TextObjectConfiguration, of object: SceneObject, payload: SceneObject.Text) {
+        applyText(configuration, to: object, payload: payload, horizontal: configuration.horizontalAnchor, vertical: configuration.verticalAnchor)
+        update(object)
     }
 
     /// Re-registers the type-specific resources (image copies, render textures, wind, ...) that
@@ -304,7 +310,7 @@ public final class SceneObjectManager {
 
     /// Returns the canvas-relative placement. `allocationSize` is the texture's pixel size when it
     /// intentionally differs from the on-canvas size (a supersampled text)
-    private func addTexture(_ id: Int32, region: CGRect, crop: CGRect = .init(x: 0, y: 0, width: 1, height: 1), textureSize: CGSize, allocationSize: CGSize? = nil) -> CGRect {
+    private func addTexture(_ id: Int32, region: CGRect, crop: CGRect = .unit, textureSize: CGSize, allocationSize: CGSize? = nil) -> CGRect {
         let canvasSize = MainTexture.shared.canvasSize
         let rect = textureRect(region: region, crop: crop, textureSize: textureSize)
         let allocation = allocationSize ?? rect.size
@@ -339,7 +345,7 @@ public final class SceneObjectManager {
 
         // A texture without a size has no aspect ratio to keep, and dividing by it gives NaN, which traps the Int conversion of the allocation
         guard size.width > 0, size.height > 0 else {
-            return regionSize.width < 0 ? canvasSize * 0.8 : CGSize(width: canvasSize.width * regionSize.width, height: canvasSize.height * regionSize.height)
+            return regionSize.width < 0 ? canvasSize * 0.8 : canvasSize * regionSize
         }
 
         if regionSize.width < 0 { // Can't compare with .invalid, so determine based on whether it's less than 0
@@ -387,8 +393,7 @@ extension SceneObjectManager {
                 }
             case .image:
                 if case let .image(image) = sceneObject.type {
-                    let renderer = ImageRenderer(imageURL: image.url, filter: image.filter)
-                    RenderTextureManager.shared.set(renderer, id: object.id)
+                    RenderTextureManager.shared.set(Self.makeRenderer(image), id: object.id)
                     configure(sceneObject)
                 }
             case .video:
@@ -421,25 +426,15 @@ extension SceneObjectManager {
                     guard generation == loadGeneration else { return }
                     Logger.log("Failed to create ScreenRecorder: \(error.localizedDescription)")
                 }
-            case let .captureDevice(uniqueID, state):
+            case .captureDevice:
                 if case let .videoCapture(videoCapture) = sceneObject.type,
-                   let device = AVCaptureDevice(uniqueID: uniqueID),
-                   let drawer = try? CaptureDeviceRenderer(device: device, cropRect: state.crop.rect) {
-                    drawer.filter = videoCapture.filter
+                   let drawer = try? Self.makeRenderer(videoCapture) {
                     RenderTextureManager.shared.set(drawer, id: object.id)
                 }
                 configure(sceneObject)
             case .web:
                 if case let .web(web) = sceneObject.type {
-                    let renderer = WebRenderer(
-                        resource: .init(web: web),
-                        size: web.textureSize,
-                        fps: web.fps,
-                        css: web.css,
-                        js: web.js
-                    )
-                    renderer.filter = web.filter
-                    RenderTextureManager.shared.set(renderer, id: object.id)
+                    RenderTextureManager.shared.set(Self.makeRenderer(web), id: object.id)
                     configure(sceneObject)
                 }
             case let .text(state):
@@ -466,8 +461,7 @@ extension SceneObjectManager {
     public func addImage(url: URL) -> Int32 {
         let renderer = ImageRenderer(imageURL: url, filter: nil)
         let id = RenderTextureManager.shared.add(renderer)
-        let canvasSize = MainTexture.shared.canvasSize
-        add(.init(id: id, type: .image(.init(url: url, size: .init(width: renderer.size.width / canvasSize.width, height: renderer.size.height / canvasSize.height), filter: nil)), isHidden: false, isLocked: false))
+        add(.init(id: id, type: .image(.init(url: url, size: renderer.size / MainTexture.shared.canvasSize, filter: nil)), isHidden: false, isLocked: false))
         return id
     }
 
@@ -495,6 +489,23 @@ extension SceneObjectManager {
             renderer?.isMuted = isMuted
         }
         didChange(object)
+    }
+
+    private static func makeRenderer(_ image: SceneObject.Image) -> ImageRenderer {
+        ImageRenderer(imageURL: image.url, filter: image.filter)
+    }
+
+    private static func makeRenderer(_ videoCapture: SceneObject.VideoCapture) throws -> CaptureDeviceRenderer {
+        let device = try AVCaptureDevice(uniqueID: videoCapture.id).orThrow(NSError.vcam(message: "capture device not found"))
+        let renderer = try CaptureDeviceRenderer(device: device, cropRect: videoCapture.crop)
+        renderer.filter = videoCapture.filter
+        return renderer
+    }
+
+    private static func makeRenderer(_ web: SceneObject.Web) -> WebRenderer {
+        let renderer = WebRenderer(resource: .init(web: web), size: web.textureSize, fps: web.fps, css: web.css, js: web.js)
+        renderer.filter = web.filter
+        return renderer
     }
 
     private static func makeRenderer(_ video: SceneObject.Video, isObjectHidden: Bool) -> VideoFileRenderer {
@@ -530,6 +541,14 @@ extension SceneObjectManager {
         let id = RenderTextureManager.shared.add(drawer)
         add(.init(id: id, type: .videoCapture(.init(id: drawer.id, textureSize: drawer.size, crop: drawer.cropRect, filter: nil)), isHidden: false, isLocked: false))
     }
+
+    @discardableResult
+    public func addWeb(_ renderer: WebRenderer) -> Int32 {
+        let id = RenderTextureManager.shared.add(renderer)
+        let (url, path) = renderer.resource.value
+        add(.init(id: id, type: .web(.init(url: url, path: path, fps: renderer.fps, css: renderer.css, js: renderer.javaScript, textureSize: renderer.size, crop: renderer.cropRect, filter: nil)), isHidden: false, isLocked: false))
+        return id
+    }
 }
 
 extension SceneObjectManager {
@@ -557,7 +576,7 @@ extension SceneObjectManager {
             case let .image(image):
                 let duplicated = image.copy()
                 duplicated.url = try VCamSceneDataStore(sceneId: SceneManager.shared.currentSceneId).duplicateData(at: image.url)
-                let id = renderTextureManager.add(ImageRenderer(imageURL: duplicated.url, filter: duplicated.filter))
+                let id = renderTextureManager.add(Self.makeRenderer(duplicated))
                 return copy(id: id, type: .image(duplicated))
             case let .video(video):
                 let duplicated = video.copy()
@@ -572,15 +591,10 @@ extension SceneObjectManager {
                 let id = renderTextureManager.add(recorder)
                 return copy(id: id, type: .screen(screen.copy()))
             case let .videoCapture(videoCapture):
-                let device = try AVCaptureDevice(uniqueID: videoCapture.id).orThrow(NSError.vcam(message: "duplicate:capture device not found"))
-                let renderer = try CaptureDeviceRenderer(device: device, cropRect: videoCapture.crop)
-                renderer.filter = videoCapture.filter
-                let id = renderTextureManager.add(renderer)
+                let id = renderTextureManager.add(try Self.makeRenderer(videoCapture))
                 return copy(id: id, type: .videoCapture(videoCapture.copy()))
             case let .web(web):
-                let renderer = WebRenderer(resource: .init(web: web), size: web.textureSize, fps: web.fps, css: web.css, js: web.js)
-                renderer.filter = web.filter
-                let id = renderTextureManager.add(renderer)
+                let id = renderTextureManager.add(Self.makeRenderer(web))
                 return copy(id: id, type: .web(web.copy()))
             case let .text(text):
                 // Rasterized at the original's scale so that the copy's glyphs look the same

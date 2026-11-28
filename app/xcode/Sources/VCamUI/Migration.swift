@@ -9,7 +9,7 @@ public struct Migration {
     @concurrent
     public static func migrate() async {
         let previousVersion = UserDefaults.standard.value(for: .previousVersion)
-        let version = previousVersion.components(separatedBy: ".").compactMap(Int.init)
+        let version = Version(version: previousVersion).flatMap { $0.count == 3 ? $0 : nil }
 
         if installsVirtualCamera(previousVersion: previousVersion, version: version), VirtualCamera.backend?.isInstallable == false {
             // The previous version stays unrecorded so that the migrations run again once the app has been moved
@@ -22,7 +22,7 @@ public struct Migration {
 
         await migrationFirst(previousVersion: previousVersion)
 
-        guard version.count == 3 else { return }
+        guard let version else { return }
 
         do {
 #if FEATURE_3
@@ -39,16 +39,12 @@ public struct Migration {
 }
 
 extension Migration {
-    private static func installsVirtualCamera(previousVersion: String, version: [Int]) -> Bool {
+    private static func installsVirtualCamera(previousVersion: String, version: Version?) -> Bool {
 #if FEATURE_3
-        previousVersion.isEmpty || (version.count == 3 && isBefore0131(version))
+        previousVersion.isEmpty || (version.map { $0 < "0.13.1" } ?? false)
 #else
         previousVersion.isEmpty
 #endif
-    }
-
-    private static func isBefore0131(_ version: [Int]) -> Bool {
-        version[0] == 0 && (version[1] < 13 || (version[1] == 13 && version[2] < 1))
     }
 
     @concurrent
@@ -70,8 +66,8 @@ extension Migration {
         }
     }
 
-    static func migration095(version: [Int]) throws {
-        guard version == [0, 9, 4] else { return }
+    static func migration095(version: Version) throws {
+        guard version == "0.9.4" else { return }
         Logger.log("")
 
         var metadata = try VCamShortcutMetadata.load()
@@ -96,12 +92,12 @@ extension Migration {
     }
 
     @MainActor
-    static func migration0110(version: [Int]) async throws {
+    static func migration0110(version: Version) async throws {
         guard LegacyPluginHelper.isPluginInstalled() else {
             return
         }
 
-        guard version[0] == 0, version[1] < 12 else {
+        guard version < "0.12.0" else {
             return
         }
         Logger.log("")
@@ -124,10 +120,9 @@ extension Migration {
     }
 
     @MainActor
-    static func migration0131(version: [Int]) async throws {
-        // If updated from a version prior to 0.13.1
-        guard isBefore0131(version) else { return }
-        Logger.log("Migrating to 0.13.1 from \(version.map(String.init).joined(separator: "."))")
+    static func migration0131(version: Version) async throws {
+        guard version < "0.13.1" else { return }
+        Logger.log("Migrating to 0.13.1 from \(version)")
 
         await VCamAlert.showModal(
             title: String(localized: .update),
@@ -149,19 +144,17 @@ extension Migration {
     }
 
     @concurrent
-    static func migration0141(version: [Int]) async throws {
+    static func migration0141(version: Version) async throws {
 #if FEATURE_3
-        // If updated from a version prior to 0.14.1
-        guard version[0] == 0 && (version[1] < 14 || (version[1] == 14 && version[2] < 1)) else { return }
+        guard version < "0.14.1" else { return }
         let oldPath = URL.applicationSupportDirectoryWithBundleID.appending(path: "prev/model.vrm")
 #else
-        // If updated from a version prior to 0.0.3
-        guard version[0] == 0 && version[1] == 0 && version[2] < 3 else { return }
+        guard version < "0.0.3" else { return }
         let oldPath = URL.applicationSupportDirectoryWithBundleID.appending(path: "prev/model")
 #endif
-        Logger.log("Migrating models from \(version.map(String.init).joined(separator: "."))")
+        Logger.log("Migrating models from \(version)")
 
-        guard FileManager.default.fileExists(atPath: oldPath.path(percentEncoded: false)) else { return }
+        guard FileManager.default.fileExists(at: oldPath) else { return }
 
         do {
             let item = try await ModelManager.shared.saveModel(from: oldPath)

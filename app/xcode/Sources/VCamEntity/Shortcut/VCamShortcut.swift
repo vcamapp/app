@@ -34,8 +34,6 @@ public extension VCamShortcut {
 public protocol VCamActionConfiguration: Identifiable<UUID>, Codable, Equatable, Sendable {
     var id: UUID { get set }
 
-    static var `default`: Self { get }
-
     func erased() -> AnyVCamActionConfiguration
 }
 
@@ -73,10 +71,6 @@ public enum AnyVCamActionConfiguration: VCamActionConfiguration, Sendable {
             configuration.id = newValue
             self = configuration.erased()
         }
-    }
-
-    public static var `default`: Self {
-        fatalError()
     }
 
     public func erased() -> Self {

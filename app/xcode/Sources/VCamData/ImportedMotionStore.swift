@@ -62,7 +62,7 @@ public final class ImportedMotionStore {
     @concurrent
     private nonisolated static func copyFile(from sourceURL: URL, to destinationURL: URL) async throws {
         try FileManager.default.createDirectoryIfNeeded(at: destinationURL.deletingLastPathComponent())
-        if FileManager.default.fileExists(atPath: destinationURL.path(percentEncoded: false)) {
+        if FileManager.default.fileExists(at: destinationURL) {
             try FileManager.default.removeItem(at: destinationURL)
         }
         try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
@@ -173,7 +173,7 @@ public final class ImportedMotionStore {
     }
 
     private static func loadManifest(at url: URL) throws -> Manifest? {
-        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        guard FileManager.default.fileExists(at: url) else { return nil }
         let data = try Data(contentsOf: url)
         let manifest = try JSONDecoder().decode(Manifest.self, from: data)
         // Refuse manifests written by a newer app so they are not overwritten with a downgraded format

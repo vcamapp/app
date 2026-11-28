@@ -1,4 +1,5 @@
 import SwiftUI
+import VCamData
 
 struct VCamActionEditorCodeEditor: View {
     let id: UUID
@@ -40,7 +41,7 @@ struct VCamActionEditorCodeEditor: View {
     }
 
     private func openScript() {
-        if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+        if !FileManager.default.fileExists(at: url) {
             try? FileManager.default.createDirectoryIfNeeded(at: .shortcutResourceActionDirectory(id: id, actionId: actionId))
             try? "".write(to: url, atomically: true, encoding: .utf8)
         }

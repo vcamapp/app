@@ -26,9 +26,7 @@ public extension WebRenderer {
 
     private static func showPreferences(url: String?, bookmarkData: Data?, width: Int?, height: Int?, fps: Int?, css: String?, js: String?) {
         showPreferences(url: url, bookmarkData: bookmarkData, width: width, height: height, fps: fps, css: css, js: js) { renderer in
-            let id = RenderTextureManager.shared.add(renderer)
-            let (url, path) = renderer.resource.value
-            SceneObjectManager.shared.add(.init(id: id, type: .web(.init(url: url, path: path, fps: renderer.fps, css: renderer.css, js: renderer.javaScript, textureSize: renderer.size, crop: renderer.cropRect, filter: nil)), isHidden: false, isLocked: false))
+            SceneObjectManager.shared.addWeb(renderer)
         }
     }
 }

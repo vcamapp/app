@@ -14,8 +14,6 @@ public protocol VCamAction<Configuration>: Identifiable<UUID> {
 
     @concurrent
     func callAsFunction(context: VCamActionContext) async throws
-
-    func deleteResources(shortcut: VCamShortcut)
 }
 
 public extension VCamAction {

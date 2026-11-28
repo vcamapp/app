@@ -61,7 +61,7 @@ public final class VideoFileRenderer {
     private var pollTask: Task<Void, Never>?
     private var endObserver: (any NSObjectProtocol)?
 
-    public init(url: URL, size: CGSize, cropRect: CGRect = .init(x: 0, y: 0, width: 1, height: 1), isLooping: Bool, isMuted: Bool, isObjectHidden: Bool = false, filter: ImageFilter? = nil) {
+    public init(url: URL, size: CGSize, cropRect: CGRect = .unit, isLooping: Bool, isMuted: Bool, isObjectHidden: Bool = false, filter: ImageFilter? = nil) {
         self.size = size
         self.cropRect = cropRect
         self.isLooping = isLooping
@@ -159,7 +159,7 @@ public final class VideoFileRenderer {
 
     private func outputLastFrame() {
         guard !lastFrame.extent.isEmpty else { return }
-        didFrameOutput?(filter?.apply(to: lastFrame) ?? lastFrame)
+        didFrameOutput?(filtered(lastFrame))
     }
 }
 

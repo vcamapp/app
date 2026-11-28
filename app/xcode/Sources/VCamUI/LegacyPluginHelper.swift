@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import VCamData
 
 
 private let dalPath = URL(filePath: "/Library/CoreMediaIO/Plug-Ins/DAL/")
@@ -7,7 +8,7 @@ private let pluginPath = dalPath.appending(path: "VCam.plugin")
 
 public struct LegacyPluginHelper {
     public static func isPluginInstalled() -> Bool {
-        FileManager.default.fileExists(atPath: pluginPath.path(percentEncoded: false))
+        FileManager.default.fileExists(at: pluginPath)
     }
 
     @MainActor

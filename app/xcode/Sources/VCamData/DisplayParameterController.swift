@@ -2,6 +2,7 @@
 
 import Foundation
 import Observation
+import struct SwiftUI.Color
 import VCamBridge
 
 @MainActor
@@ -59,27 +60,16 @@ public final class DisplayParameterController {
 
     public func saveCurrentParameter() {
         var value = DisplayParameter.Value()
-        value.light = Float(state.light)
-        value.environmentLightColor = DisplayParameter.Color(from: state.environmentLightColor)
-        value.postExposure = Float(state.postExposure)
-        value.colorFilter = DisplayParameter.Color(from: state.colorFilter)
-        value.saturation = Float(state.saturation)
-        value.hueShift = Float(state.hueShift)
-        value.contrast = Float(state.contrast)
-        value.whiteBalanceTemperature = Float(state.whiteBalanceTemperature)
-        value.whiteBalanceTint = Float(state.whiteBalanceTint)
-        value.bloomIntensity = Float(state.bloomIntensity)
-        value.bloomThreshold = Float(state.bloomThreshold)
-        value.bloomSoftKnee = Float(state.bloomSoftKnee)
-        value.bloomDiffusion = Float(state.bloomDiffusion)
-        value.bloomAnamorphicRatio = Float(state.bloomAnamorphicRatio)
-        value.bloomColor = DisplayParameter.Color(from: state.bloomColor)
-        value.bloomLensFlare = Int(state.lensFlare)
-        value.bloomLensFlareIntensity = Float(state.bloomLensFlareIntensity)
-        value.vignetteIntensity = Float(state.vignetteIntensity)
-        value.vignetteColor = DisplayParameter.Color(from: state.vignetteColor)
-        value.vignetteSmoothness = Float(state.vignetteSmoothness)
-        value.vignetteRoundness = Float(state.vignetteRoundness)
+        for field in Self.fields {
+            switch field {
+            case let .float(stored, live):
+                value[keyPath: stored] = Float(state[keyPath: live])
+            case let .color(stored, live):
+                value[keyPath: stored] = DisplayParameter.Color(from: state[keyPath: live])
+            case .lensFlare:
+                value.bloomLensFlare = Int(state.lensFlare)
+            }
+        }
         DisplayParameterPresets.shared.saveCurrentParameterValue(value)
     }
 
@@ -121,28 +111,48 @@ public final class DisplayParameterController {
     }
 
     private func apply(_ value: DisplayParameter.Value) {
-        state.light = CGFloat(value.light)
-        state.environmentLightColor = value.environmentLightColor.swiftUIColor
-        state.postExposure = CGFloat(value.postExposure)
-        state.colorFilter = value.colorFilter.swiftUIColor
-        state.saturation = CGFloat(value.saturation)
-        state.hueShift = CGFloat(value.hueShift)
-        state.contrast = CGFloat(value.contrast)
-        state.whiteBalanceTemperature = CGFloat(value.whiteBalanceTemperature)
-        state.whiteBalanceTint = CGFloat(value.whiteBalanceTint)
-        state.bloomIntensity = CGFloat(value.bloomIntensity)
-        state.bloomThreshold = CGFloat(value.bloomThreshold)
-        state.bloomSoftKnee = CGFloat(value.bloomSoftKnee)
-        state.bloomDiffusion = CGFloat(value.bloomDiffusion)
-        state.bloomAnamorphicRatio = CGFloat(value.bloomAnamorphicRatio)
-        state.bloomColor = value.bloomColor.swiftUIColor
-        state.lensFlare = Int32(value.bloomLensFlare)
-        state.bloomLensFlareIntensity = CGFloat(value.bloomLensFlareIntensity)
-        state.vignetteIntensity = CGFloat(value.vignetteIntensity)
-        state.vignetteColor = value.vignetteColor.swiftUIColor
-        state.vignetteSmoothness = CGFloat(value.vignetteSmoothness)
-        state.vignetteRoundness = CGFloat(value.vignetteRoundness)
+        for field in Self.fields {
+            switch field {
+            case let .float(stored, live):
+                state[keyPath: live] = CGFloat(value[keyPath: stored])
+            case let .color(stored, live):
+                state[keyPath: live] = value[keyPath: stored].swiftUIColor
+            case .lensFlare:
+                state.lensFlare = Int32(value.bloomLensFlare)
+            }
+        }
     }
+
+    private enum Field {
+        case float(WritableKeyPath<DisplayParameter.Value, Float>, ReferenceWritableKeyPath<UniState, CGFloat>)
+        case color(WritableKeyPath<DisplayParameter.Value, DisplayParameter.Color>, ReferenceWritableKeyPath<UniState, Color>)
+        case lensFlare
+    }
+
+    /// Each stored value with the live one it is saved from and applied to, in the order they are applied
+    private static let fields: [Field] = [
+        .float(\.light, \.light),
+        .color(\.environmentLightColor, \.environmentLightColor),
+        .float(\.postExposure, \.postExposure),
+        .color(\.colorFilter, \.colorFilter),
+        .float(\.saturation, \.saturation),
+        .float(\.hueShift, \.hueShift),
+        .float(\.contrast, \.contrast),
+        .float(\.whiteBalanceTemperature, \.whiteBalanceTemperature),
+        .float(\.whiteBalanceTint, \.whiteBalanceTint),
+        .float(\.bloomIntensity, \.bloomIntensity),
+        .float(\.bloomThreshold, \.bloomThreshold),
+        .float(\.bloomSoftKnee, \.bloomSoftKnee),
+        .float(\.bloomDiffusion, \.bloomDiffusion),
+        .float(\.bloomAnamorphicRatio, \.bloomAnamorphicRatio),
+        .color(\.bloomColor, \.bloomColor),
+        .lensFlare,
+        .float(\.bloomLensFlareIntensity, \.bloomLensFlareIntensity),
+        .float(\.vignetteIntensity, \.vignetteIntensity),
+        .color(\.vignetteColor, \.vignetteColor),
+        .float(\.vignetteSmoothness, \.vignetteSmoothness),
+        .float(\.vignetteRoundness, \.vignetteRoundness),
+    ]
 }
 
 #endif

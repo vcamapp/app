@@ -9,7 +9,7 @@ public final class WebRenderer {
     public let resource: Resource
     public var size: CGSize
     public var fps: Int
-    public let cropRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    public let cropRect = CGRect.unit
     public var filter: ImageFilter?
 
     /// The pixels the page spans in the output, beyond which a capture only adds cost
@@ -162,7 +162,7 @@ public final class WebRenderer {
             self.isSnapshotInFlight = false
             guard let image else { return }
             self.lastFrame = image
-            self.render?(self.filter?.apply(to: image) ?? image)
+            self.render?(self.filtered(image))
         }
     }
 
