@@ -26,13 +26,23 @@ final class FaceResamplerRoute: Sendable {
         var conversion: Conversion?
         var previousMode: TrackingMode?
         var previousBlendShape: [Float]?
+        /// Outlives a stop: the calibration is the user's, not the stream's
+        var headOrigin = HeadPositionOrigin()
 
         mutating func values(for conversion: Conversion, _ values: Values) -> [Float] {
             if previousMode != conversion.mode {
                 previousMode = conversion.mode
                 previousBlendShape = nil
             }
-            return values(conversion, &previousBlendShape)
+            var values = values(conversion, &previousBlendShape)
+            headOrigin.rebase(&values, mirrored: conversion.mirrorsTracking)
+            return values
+        }
+
+        mutating func stop() {
+            conversion = nil
+            previousMode = nil
+            previousBlendShape = nil
         }
     }
 
@@ -90,10 +100,15 @@ final class FaceResamplerRoute: Sendable {
     /// stop, so a sample already on its way cannot restart a stopped resampler
     func stop() {
         state.withLock { state in
-            state = State()
+            state.stop()
             blendShape.stop()
             perfectSync.stop()
         }
+    }
+
+    /// Makes the head position of the latest sample the origin
+    func calibrateHeadPosition() {
+        state.withLock { $0.headOrigin.calibrate() }
     }
 
     private func resampler(for mode: TrackingMode) -> TrackingResampler {

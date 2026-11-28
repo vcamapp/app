@@ -141,6 +141,10 @@ public final class FacialMocapReceiver {
     func stopResamplers() {
         faceRoute.stop()
     }
+
+    func calibrateHeadPosition() {
+        faceRoute.calibrateHeadPosition()
+    }
 }
 
 extension FacialMocapReceiver {

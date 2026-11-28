@@ -48,6 +48,10 @@ public final class VCamMotionTracking {
         stopResamplers()
     }
 
+    func calibrateHeadPosition() {
+        faceRoute.calibrateHeadPosition()
+    }
+
     nonisolated func updateSmoothing(_ smoothing: TrackingSmoothing) {
         smoothingStorage.update(smoothing)
         if !smoothing.isEnabled {

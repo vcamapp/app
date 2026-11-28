@@ -175,6 +175,8 @@ public final class Tracking {
 
     public func resetCalibration() {
         webCamera.resetCalibration()
+        vcamMotionTracking.calibrateHeadPosition()
+        iFacialMocapReceiver.calibrateHeadPosition()
     }
 
     /// Without a face source the avatar always blinks on its own; with one, only when the
