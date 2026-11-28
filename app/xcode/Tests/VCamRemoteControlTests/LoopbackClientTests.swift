@@ -3,6 +3,9 @@ import Testing
 import VCamData
 @testable import VCamRemoteControl
 
+// Foundation has an `Expression` too, which the generated client would otherwise find ambiguous outside the app's module
+package typealias Expression = VCamRemoteControl.Expression
+
 /// Feeds the generated client straight into the generated server, so the
 /// whole request/response cycle is exercised with typed APIs.
 private struct LoopbackTransport: JSONRPCTransport {

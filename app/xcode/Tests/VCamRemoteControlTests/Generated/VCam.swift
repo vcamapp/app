@@ -2,6 +2,7 @@
 // Do not edit manually.
 
 import Foundation
+import VCamRemoteControl
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
