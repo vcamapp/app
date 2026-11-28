@@ -1,23 +1,6 @@
 import Foundation
 import VCamTrackingCore
 
-// MARK: - VRM Load Source Enum
-/// Where a VRM load request originates. The engine decides the avatar metadata
-/// and whether to persist the file for restart restoration based on this.
-public enum VRMLoadSource: Int32, Sendable {
-    case file = 0
-    case vroidHub = 1
-}
-
-public enum CameraControlIntent: Int32, Sendable {
-    case pan = 0
-    case orbit = 1
-    case zoom = 2
-    case commit = 3
-    /// `dx` is a magnification relative to now: 2 shows the avatar twice as large
-    case magnify = 4
-}
-
 // MARK: - Payload Value Enums
 public enum TransitionEasing: Int32, Sendable {
     case linear = 0
