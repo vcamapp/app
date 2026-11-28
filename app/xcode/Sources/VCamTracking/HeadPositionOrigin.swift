@@ -1,7 +1,8 @@
 import simd
 
 /// The head position a network source's calibration made the origin. Such a source reports the head
-/// relative to its own camera, so until the user calibrates, the values pass through as they are
+/// relative to its own camera, so until the user calibrates, x and y pass through as they are. The depth
+/// is the distance from that camera, which means nothing as a movement, so the first sample's is the origin
 struct HeadPositionOrigin {
     private struct Position {
         var value: SIMD3<Float>
@@ -26,7 +27,8 @@ struct HeadPositionOrigin {
         guard values.count >= 3 else { return }
         let position = SIMD3(values[0], values[1], values[2])
         latest = Position(value: position, isMirrored: mirrored)
-        guard let origin else { return }
+        let origin = origin ?? Position(value: SIMD3(0, 0, position.z), isMirrored: mirrored)
+        self.origin = origin
         let rebased = position - origin.value(mirrored: mirrored)
         values.replaceSubrange(0..<3, with: [rebased.x, rebased.y, rebased.z])
     }

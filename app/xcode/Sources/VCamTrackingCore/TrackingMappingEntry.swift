@@ -4,6 +4,7 @@ import FoundationEssentials
 import Foundation
 #endif
 import SIMDCompat
+import Synchronization
 
 public struct TrackingMappingEntry: Codable, Sendable, Hashable, Identifiable {
     public let id: UUID
@@ -305,12 +306,25 @@ public extension TrackingMappingEntry.DefaultMappingDefinition {
 }
 
 public extension TrackingMappingEntry {
+    private static let defaultOverrides = Mutex<[String: DefaultMappingDefinition]>([:])
+
+    /// Replaces the default mappings of the given keys in every mode, for a renderer whose avatar takes
+    /// those channels differently. Call before the first mappings are made
+    static func overrideDefaultMappings(_ definitions: [DefaultMappingDefinition]) {
+        defaultOverrides.withLock { overrides in
+            for definition in definitions {
+                overrides[definition.key] = definition
+            }
+        }
+    }
+
     private static func mappingDefinitions(for mode: TrackingMode) -> [DefaultMappingDefinition] {
-        switch mode {
-        case .perfectSync:
-            return perfectSyncMappingDefinitions
-        case .blendShape:
-            return blendShapeMappingDefinitions
+        let definitions = switch mode {
+        case .perfectSync: perfectSyncMappingDefinitions
+        case .blendShape: blendShapeMappingDefinitions
+        }
+        return defaultOverrides.withLock { overrides in
+            overrides.isEmpty ? definitions : definitions.map { overrides[$0.key] ?? $0 }
         }
     }
 

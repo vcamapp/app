@@ -4,14 +4,17 @@ import Testing
 @Suite
 struct HeadPositionOriginTests {
     @Test
-    func valuesPassThroughUntilACalibrationMakesTheLatestPositionTheOrigin() {
+    func depthStartsAtTheFirstSampleAndACalibrationMakesTheLatestPositionTheOrigin() {
         var origin = HeadPositionOrigin()
-        var values: [Float] = [0.1, -0.2, 0.3, 10]
+        var values: [Float] = [0.1, -0.2, -0.4, 10]
         origin.rebase(&values, mirrored: false)
-        #expect(values == [0.1, -0.2, 0.3, 10])
+        #expect(values == [0.1, -0.2, 0, 10])
+        values = [0.1, -0.2, -0.3, 10]
+        origin.rebase(&values, mirrored: false)
+        #expect(abs(values[2] - 0.1) < 1e-6)
 
         origin.calibrate()
-        values = [0.15, -0.25, 0.3, 10]
+        values = [0.15, -0.25, -0.3, 10]
         origin.rebase(&values, mirrored: false)
         #expect(abs(values[0] - 0.05) < 1e-6 && abs(values[1] + 0.05) < 1e-6 && values[2] == 0 && values[3] == 10)
     }
