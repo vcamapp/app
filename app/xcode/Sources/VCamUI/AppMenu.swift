@@ -221,7 +221,9 @@ private extension AppMenu {
     }
 
     @objc private func resetModelPosition() {
-        CameraControl.resetCamera()
+        Task {
+            await CameraControl.resetCameraByUser()
+        }
     }
 }
 

@@ -193,6 +193,52 @@ extension RecordingWhileSuspendedTests {
         }
 
         @Test
+        func aSwingKeepsLookingAtThePointBothViewsLookAt() {
+            // Both look at (0, 1, 0) from 3 away: one from the front, the other from the side
+            let front = CameraControl.View(position: SIMD3(0, 1, -3), rotation: SIMD3(0, 0, 0), zoom: 1)
+            let side = CameraControl.View(position: SIMD3(-3, 1, 0), rotation: SIMD3(0, 90, 0), zoom: 1)
+
+            let halfway = front.swung(to: side, progress: 0.5)
+
+            let diagonal = 3 * Float(0.5).squareRoot()
+            #expect(abs(halfway.rotation.y - 45) < 0.001)
+            #expect(abs(halfway.position.x + diagonal) < 0.001)
+            #expect(abs(halfway.position.y - 1) < 0.001)
+            #expect(abs(halfway.position.z + diagonal) < 0.001)
+            #expect(front.swung(to: side, progress: 0).position == front.position)
+            #expect(abs(front.swung(to: side, progress: 1).position.x + 3) < 0.001)
+        }
+
+        @Test
+        func aSwingBetweenViewsLookingTheSameWayMovesStraight() {
+            let near = CameraControl.View(position: SIMD3(0, 1, -3), rotation: .zero, zoom: 1)
+            let far = CameraControl.View(position: SIMD3(1, 2, -5), rotation: .zero, zoom: 1)
+
+            #expect(near.swung(to: far, progress: 0.5) == near.interpolated(to: far, progress: 0.5))
+        }
+
+        @Test
+        func anAnimatedResetGlidesFromWhereTheCameraWasAndSavesOnce() async {
+            let camera = EngineCamera(start)
+            let initial: [Float] = [0, 1.4, -1, 0, 0, 0, 1]
+            let triggers = UniBridge.shared.triggerMapper
+            let originalTrigger = triggers.getValue
+            defer {
+                triggers.getValue = originalTrigger
+            }
+            triggers.getValue = { _ in camera.current = initial }
+
+            let calls = await withEngineCamera(camera) {
+                await CameraControl.resetCamera(animation: .init(duration: 0.05, easing: .easeInOut))
+            }
+
+            #expect(camera.sent.first == [0, 1, -3, 10, 350, 0, 1])
+            #expect(camera.sent.count > 2)
+            #expect(camera.sent.last.map { zip($0, [0, 1.4, -1, 0, 360, 0, 1]).allSatisfy { abs($0 - $1) < 0.001 } } == true)
+            #expect(calls.map(\.intent) == [CameraControlIntent.commit.rawValue])
+        }
+
+        @Test
         func theZoomChangesByASteadyRatio() {
             let halfway = start.interpolated(to: target, progress: 0.5)
 

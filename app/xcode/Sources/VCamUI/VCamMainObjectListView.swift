@@ -154,7 +154,9 @@ private struct VCamMainObjectListBottomBar: View {
             let isLocked = selectedId.flatMap(objectManager.objects.find(byId:))?.isLocked ?? false
             if selectedId == SceneObject.avatarID {
                 Button {
-                    CameraControl.resetCamera()
+                    Task {
+                        await CameraControl.resetCameraByUser()
+                    }
                 } label: {
                     Image(systemName: "arrow.uturn.backward")
                 }
@@ -274,7 +276,9 @@ private struct SceneObjectMenuItems: View {
             editButton
             Divider()
             Button {
-                CameraControl.resetCamera()
+                Task {
+                    await CameraControl.resetCameraByUser()
+                }
             } label: {
                 Image(systemName: "arrow.uturn.backward")
                 Text(.moveInitialPosition)

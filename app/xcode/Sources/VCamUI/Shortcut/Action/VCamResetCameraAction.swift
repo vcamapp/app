@@ -14,6 +14,6 @@ public struct VCamResetCameraAction: VCamAction {
 
     @MainActor
     public func callAsFunction(context: VCamActionContext) async throws {
-        CameraControl.resetCamera()
+        await CameraControl.resetCameraByUser()
     }
 }

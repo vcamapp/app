@@ -49,6 +49,39 @@ public enum CameraControl {
             )
         }
 
+        /// Moves as `interpolated(to:progress:)` does, but when both views look at one point, swings around it at a
+        /// distance that changes by a steady ratio. A turn then keeps that point in frame instead of cutting through it
+        public func swung(to target: Self, progress: Float) -> Self {
+            var view = interpolated(to: target, progress: progress)
+            guard let distances = distancesToSharedFocus(with: target) else { return view }
+            let focus = position + forward * distances.own
+            let targetFocus = target.position + target.forward * distances.target
+            let distance = distances.own * pow(distances.target / distances.own, progress)
+            view.position = focus + (targetFocus - focus) * progress - view.forward * distance
+            return view
+        }
+
+        /// The engine's camera looks along +z, turned by the pitch around x and then the yaw around y
+        private var forward: SIMD3<Float> {
+            let pitch = rotation.x * .pi / 180
+            let yaw = rotation.y * .pi / 180
+            return SIMD3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch))
+        }
+
+        /// How far along each line of sight the two come closest, or nil when they run side by side or
+        /// meet behind either camera
+        private func distancesToSharedFocus(with target: Self) -> (own: Float, target: Float)? {
+            let alignment = (forward * target.forward).sum()
+            let divergence = 1 - alignment * alignment
+            guard divergence > 1e-4 else { return nil }
+            let offset = position - target.position
+            let along = (forward * offset).sum()
+            let alongTarget = (target.forward * offset).sum()
+            let own = (alignment * alongTarget - along) / divergence
+            let other = (alongTarget - alignment * along) / divergence
+            return own > 0 && other > 0 ? (own, other) : nil
+        }
+
         private static func shortTurn(_ degrees: Float) -> Float {
             let turn = (degrees + 180).truncatingRemainder(dividingBy: 360)
             return (turn < 0 ? turn + 360 : turn) - 180
@@ -96,6 +129,24 @@ public enum CameraControl {
     public static func resetCamera() {
         animationSlot.cancel()
         UniBridge.shared.resetCamera()
+    }
+
+    /// Glides to the initial position and saves the result in the scene. Finishes when the camera is
+    /// there, or when another move takes over.
+    public static func resetCamera(animation: ControlAnimation) async {
+        // Only the engine knows the initial position, so it resets first and the camera goes back
+        // to glide there. Both happen before the next frame is drawn
+        let start = view
+        resetCamera()
+        let target = view
+        send(start)
+
+        let finished = await animationSlot.run(animation) { progress in
+            send(start.swung(to: target, progress: Float(progress)))
+        }
+        if finished {
+            UniBridge.cameraControl(.commit)
+        }
     }
 
     /// Saves the result in the scene when done. Finishes when the camera has moved, or when
