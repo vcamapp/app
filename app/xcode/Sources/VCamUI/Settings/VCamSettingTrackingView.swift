@@ -36,6 +36,7 @@ public struct VCamSettingTrackingView: View {
     public var body: some View {
         Form {
             allTrackingSection
+            VCamSettingTrackingFeatureView.makePosture()
             faceSection
 #if FEATURE_3
             bodyAndHandSection
@@ -64,6 +65,7 @@ public struct VCamSettingTrackingView: View {
         .animation(.default, value: TrackingDiagnostics.shared.isArchiving)
         .animation(.default, value: fullBodyTracking.isEnabled)
         .animation(.default, value: replacesTrackingSmoothing)
+        .animation(.default, value: VCamSettingTrackingFeatureView.postureRowsIdentity())
     }
 
     private var allTrackingSection: some View {
