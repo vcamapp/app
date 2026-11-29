@@ -160,7 +160,9 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 
             if hasBlendShapeChanged {
                 tableView.reloadData()
-            } else if inputKeysChanged || outputKeysChanged || (revisionChanged && !itemIDsChanged) {
+            } else if inputKeysChanged || outputKeysChanged || revisionChanged || itemIDsChanged {
+                // Cells keep the row they were configured with, and applying a snapshot does not configure the
+                // rows it moves, so a row inserted above would leave them editing their neighbors
                 reloadVisibleRows()
             }
 
