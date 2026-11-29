@@ -385,11 +385,7 @@ extension SceneObjectManager {
                 if avatar == .zero {
                     CameraControl.resetCamera()
                 } else {
-                    UniBridge.shared.objectAvatarTransform([
-                        avatar.position.x, avatar.position.y, avatar.position.z,
-                        avatar.rotation.x, avatar.rotation.y, avatar.rotation.z,
-                        zoom ?? 1,
-                    ])
+                    CameraControl.load(.init(position: avatar.position.simd3, rotation: avatar.rotation.simd3, zoom: zoom ?? 1))
                 }
             case .image:
                 if case let .image(image) = sceneObject.type {

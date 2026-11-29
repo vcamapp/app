@@ -6,10 +6,6 @@ extension CameraControl {
 
     /// A reset the user asks for glides to the initial position, and jumps there under Reduce Motion
     static func resetCameraByUser() async {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            resetCamera()
-        } else {
-            await resetCamera(animation: userResetAnimation)
-        }
+        await resetCamera(animation: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : userResetAnimation)
     }
 }

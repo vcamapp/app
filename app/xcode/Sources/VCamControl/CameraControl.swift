@@ -126,14 +126,26 @@ public enum CameraControl {
         ])
     }
 
+    /// Shows the view a scene was saved with, without saving it again. A move still running would carry on
+    /// into the scene and save its own result there
+    public static func load(_ view: View) {
+        animationSlot.cancel()
+        send(view)
+    }
+
     public static func resetCamera() {
         animationSlot.cancel()
         UniBridge.shared.resetCamera()
     }
 
-    /// Glides to the initial position and saves the result in the scene. Finishes when the camera is
+    /// Goes to the initial position and saves the result in the scene. Finishes when the camera is
     /// there, or when another move takes over.
-    public static func resetCamera(animation: ControlAnimation) async {
+    public static func resetCamera(animation: ControlAnimation?) async {
+        guard let animation else {
+            resetCamera()
+            UniBridge.cameraControl(.commit)
+            return
+        }
         // Only the engine knows the initial position, so it resets first and the camera goes back
         // to glide there. Both happen before the next frame is drawn
         let start = view

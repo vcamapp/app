@@ -239,6 +239,47 @@ extension RecordingWhileSuspendedTests {
         }
 
         @Test
+        func aResetWithoutAnimationJumpsAndSaves() async {
+            let camera = EngineCamera(start)
+            let triggers = UniBridge.shared.triggerMapper
+            let originalTrigger = triggers.getValue
+            defer {
+                triggers.getValue = originalTrigger
+            }
+            triggers.getValue = { _ in camera.current = [0, 1.4, -1, 0, 0, 0, 1] }
+
+            let calls = await withEngineCamera(camera) {
+                await CameraControl.resetCamera(animation: nil)
+            }
+
+            #expect(camera.sent.isEmpty)
+            #expect(camera.current == [0, 1.4, -1, 0, 0, 0, 1])
+            #expect(calls.map(\.intent) == [CameraControlIntent.commit.rawValue])
+        }
+
+        @Test
+        func loadingASceneStopsAResetOnTheWayWithoutSavingIt() async {
+            let camera = EngineCamera(start)
+            let triggers = UniBridge.shared.triggerMapper
+            let originalTrigger = triggers.getValue
+            defer {
+                triggers.getValue = originalTrigger
+            }
+            triggers.getValue = { _ in camera.current = [0, 1.4, -1, 0, 0, 0, 1] }
+            let saved = CameraControl.View(position: SIMD3(2, 1, -4), rotation: SIMD3(0, 20, 0), zoom: 1)
+
+            let calls = await withEngineCamera(camera) {
+                async let reset: Void = CameraControl.resetCamera(animation: .init(duration: 1, easing: .easeInOut))
+                try? await Task.sleep(for: .milliseconds(100))
+                CameraControl.load(saved)
+                await reset
+            }
+
+            #expect(camera.sent.last == [2, 1, -4, 0, 20, 0, 1])
+            #expect(calls.isEmpty)
+        }
+
+        @Test
         func theZoomChangesByASteadyRatio() {
             let halfway = start.interpolated(to: target, progress: 0.5)
 
