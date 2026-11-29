@@ -26,7 +26,6 @@ final class FaceResamplerRoute: Sendable {
         var conversion: Conversion?
         var previousMode: TrackingMode?
         var previousBlendShape: [Float]?
-        /// Outlives a stop: the calibration is the user's, not the stream's
         var headOrigin = HeadPositionOrigin()
 
         mutating func values(for conversion: Conversion, _ values: Values) -> [Float] {
@@ -43,6 +42,7 @@ final class FaceResamplerRoute: Sendable {
             conversion = nil
             previousMode = nil
             previousBlendShape = nil
+            headOrigin.restart()
         }
     }
 

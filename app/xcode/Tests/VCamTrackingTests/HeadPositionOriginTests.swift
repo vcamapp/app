@@ -19,6 +19,25 @@ struct HeadPositionOriginTests {
         #expect(abs(values[0] - 0.05) < 1e-6 && abs(values[1] + 0.05) < 1e-6 && values[2] == 0 && values[3] == 10)
     }
 
+    @Test
+    func depthStartsAgainAfterAStopButTheCalibrationStays() {
+        var origin = HeadPositionOrigin()
+        var values: [Float] = [0, 0, -0.4]
+        origin.rebase(&values, mirrored: false)
+        origin.restart()
+        values = [0, 0, -0.55]
+        origin.rebase(&values, mirrored: false)
+        #expect(values == [0, 0, 0])
+
+        values = [0.1, 0.2, -0.5]
+        origin.rebase(&values, mirrored: false)
+        origin.calibrate()
+        origin.restart()
+        values = [0.1, 0.2, -0.7]
+        origin.rebase(&values, mirrored: false)
+        #expect(abs(values[2] + 0.2) < 1e-6 && values[0] == 0 && values[1] == 0)
+    }
+
     /// Mirroring negates x, and the origin with it
     @Test
     func originFollowsTheMirrorSetting() {

@@ -14,12 +14,21 @@ struct HeadPositionOrigin {
         }
     }
 
-    private var origin: Position?
+    /// The user's, so it outlives a stop
+    private var calibrated: Position?
+    /// The stream's: the person may sit elsewhere when it connects again
+    private var startDepth: Float?
     private var latest: Position?
 
     /// Makes the latest head position the origin
     mutating func calibrate() {
-        origin = latest ?? origin
+        calibrated = latest ?? calibrated
+    }
+
+    /// The source stopped, so its next sample starts the depth again
+    mutating func restart() {
+        startDepth = nil
+        latest = nil
     }
 
     /// Moves the head position at the start of `values` (x, y, z, in `trackingValueKeys(for:)` order) to the origin
@@ -27,9 +36,11 @@ struct HeadPositionOrigin {
         guard values.count >= 3 else { return }
         let position = SIMD3(values[0], values[1], values[2])
         latest = Position(value: position, isMirrored: mirrored)
-        let origin = origin ?? Position(value: SIMD3(0, 0, position.z), isMirrored: mirrored)
-        self.origin = origin
-        let rebased = position - origin.value(mirrored: mirrored)
+        if startDepth == nil {
+            startDepth = position.z
+        }
+        let origin = calibrated?.value(mirrored: mirrored) ?? SIMD3(0, 0, startDepth ?? position.z)
+        let rebased = position - origin
         values.replaceSubrange(0..<3, with: [rebased.x, rebased.y, rebased.z])
     }
 }
