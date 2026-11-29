@@ -10,6 +10,8 @@ public final class ModelManager {
 
     /// The package files that can be added and exported, or nil when the renderer keeps no setup. Must be set before the UI is built.
     public static var packageFormat: ModelPackageFormat?
+    /// Writes the edits to a setup that the renderer saves after a pause, before the setup is copied or the app quits
+    public static var writePendingSetup: () -> Void = {}
 
     /// The files that can be added as a model
     public static var fileExtensions: [String] { ["vrm"] + [packageFormat?.fileExtension].compactMap(\.self) }
@@ -61,15 +63,17 @@ public final class ModelManager {
 
     public func saveModel(from source: URL, name: String? = nil) async throws -> ModelItem {
         guard let format = Self.packageFormat, source.pathExtension.lowercased() == format.fileExtension else {
-            return try await saveModel(from: source, name: name, setupURL: nil)
+            return try await saveModel(from: source, name: name, setupURL: nil, thumbnail: nil)
         }
         let directory = FileManager.default.temporaryDirectory.appending(path: "model-package-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let contents = try await format.contents(of: source, extractedTo: directory)
-        return try await saveModel(from: contents.modelURL, name: name ?? contents.name, setupURL: contents.setupURL)
+        // The thumbnail may be one the user picked for the model, so it comes before the model's own
+        let thumbnail = contents.thumbnailURL.flatMap(NSImage.init(contentsOf:))?.pngData()
+        return try await saveModel(from: contents.modelURL, name: name ?? contents.name, setupURL: contents.setupURL, thumbnail: thumbnail)
     }
 
-    private func saveModel(from source: URL, name: String?, setupURL: URL?) async throws -> ModelItem {
+    private func saveModel(from source: URL, name: String?, setupURL: URL?, thumbnail: Data?) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
         let id = UUID()
@@ -88,10 +92,11 @@ public final class ModelManager {
             let variant = AppVariant.current
             let sourceName = variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
             modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? sourceName
-            if let image = meta?.image {
+            let image = thumbnail ?? meta?.image
+            if let image {
                 try? saveThumbnail(image, for: modelInfo)
             }
-            return try addModel(modelInfo, thumbnail: meta?.image)
+            return try addModel(modelInfo, thumbnail: image)
         } catch {
             // The directory was created solely for this import, so don't leave it behind
             try? FileManager.default.removeItem(at: modelDirectory)
@@ -168,16 +173,19 @@ public final class ModelManager {
         guard item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
+        Self.writePendingSetup()
         return try await saveModel(
             from: item.model.modelURL,
             name: "\(item.model.localizedName)_copy",
-            setupURL: Self.existing(item.model.setupURL))
+            setupURL: Self.existing(item.model.setupURL),
+            thumbnail: item.thumbnail)
     }
 
     public func exportModel(_ item: ModelItem, to destination: URL) async throws {
         guard let format = Self.packageFormat, item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
+        Self.writePendingSetup()
         let contents = ModelPackageFormat.Contents(
             modelURL: item.model.modelURL,
             name: item.model.localizedName,

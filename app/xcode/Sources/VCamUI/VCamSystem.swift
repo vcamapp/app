@@ -101,6 +101,7 @@ public final class VCamSystem {
 
     /// Quitting in the middle of writing a recording leaves a broken file, so the teardown waits for it
     public func prepareForTermination() async {
+        ModelManager.writePendingSetup()
         stopSubsystems()
         await VideoRecorder.shared.waitUntilFinished()
     }
