@@ -16,11 +16,12 @@ public extension SceneObjectCroppableTexture {
 extension VCamScene.Object {
     public func sceneObject(dataStore: VCamSceneDataStore) -> SceneObject {
         switch type {
-        case let .avatar(avatar, zoom):
+        case let .avatar(avatar, zoom, posture):
             return sceneObject(type: .avatar(.init(
                 position: avatar.position.simd3,
                 rotation: avatar.rotation.simd3,
-                zoom: zoom ?? 1
+                zoom: zoom ?? 1,
+                posture: posture
             )))
         case let .image(id, image):
             let url = dataStore.dataURL(id: id)
@@ -94,7 +95,7 @@ extension SceneObject {
             return encodeScene(type: .avatar(state: .init(
                 position: .init(vector: avatar.position),
                 rotation: .init(vector: avatar.rotation)
-            ), zoom: avatar.zoom == 1 ? nil : avatar.zoom))
+            ), zoom: avatar.zoom == 1 ? nil : avatar.zoom, posture: avatar.posture))
         case let .image(image):
             let id = try VCamSceneDataStore.dataId(fromURL: image.url)
             return encodeScene(type: .image(id: id.uuidString, state: .init(

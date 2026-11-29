@@ -380,7 +380,7 @@ extension SceneObjectManager {
         for object in scene.objects {
             let sceneObject = object.sceneObject(dataStore: dataStore)
             switch object.type {
-            case let .avatar(avatar, zoom):
+            case let .avatar(avatar, zoom, _):
                 Logger.log("load avatar \(avatar == .zero)")
                 if avatar == .zero {
                     CameraControl.resetCamera()

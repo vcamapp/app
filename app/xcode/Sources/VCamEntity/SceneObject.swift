@@ -102,16 +102,19 @@ public extension SceneObject {
 
     /// The camera framing of the avatar, which is the one object the engine owns
     final class Avatar {
-        public init(position: SIMD3<Float> = .zero, rotation: SIMD3<Float> = .zero, zoom: Float = 1) {
+        public init(position: SIMD3<Float> = .zero, rotation: SIMD3<Float> = .zero, zoom: Float = 1, posture: VCamScene.Posture? = nil) {
             self.position = position
             self.rotation = rotation
             self.zoom = zoom
+            self.posture = posture
         }
 
         public var position: SIMD3<Float> = .zero
         public var rotation: SIMD3<Float> = .zero
         /// Orthographic zoom used by the 2D variant. The 3D variant zooms by moving the camera, so it stays at 1
         public var zoom: Float = 1
+        /// Set only by renderers that pose the avatar's body. nil = standing
+        public var posture: VCamScene.Posture?
     }
 
     final class Image {

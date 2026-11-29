@@ -7,9 +7,12 @@ public struct VCamMainToolbar: View {
 
     /// Set only by renderers that let the user light the avatar per scene; the button is hidden otherwise
     @MainActor public static var makeAvatarLightingPopover: (() -> AnyView)?
+    /// Set only by renderers that pose the avatar's body per scene; the button is hidden otherwise
+    @MainActor public static var makeAvatarPosturePopover: (() -> AnyView)?
 
     @State private var isPhotoPopover = false
     @State private var isLightingPopover = false
+    @State private var isPosturePopover = false
     @State private var isEmojiPickerPopover = false
     @State private var isMotionPickerPopover = false
     @State private var isBlendShapePickerPopover = false
@@ -38,6 +41,17 @@ public struct VCamMainToolbar: View {
                 // Opens toward the sidebar so the preview stays visible while the light is matched to it
                 .popover(isPresented: $isLightingPopover, arrowEdge: .leading) {
                     makeAvatarLightingPopover()
+                }
+            }
+
+            if let makeAvatarPosturePopover = Self.makeAvatarPosturePopover {
+                Item(.posture) {
+                    isPosturePopover.toggle()
+                } label: {
+                    Image(systemName: "chair.fill")
+                }
+                .popover(isPresented: $isPosturePopover, arrowEdge: .leading) {
+                    makeAvatarPosturePopover()
                 }
             }
 

@@ -129,7 +129,7 @@ extension VCamSceneDataStore {
 
     public func makeNewScene(isLandscape: Bool) -> VCamScene {
         .init(id: sceneId, name: "", objects: [
-            .init(id: SceneObject.avatarID, name: "", type: .avatar(state: .zero, zoom: nil), isHidden: false, isLocked: false)
+            .init(id: SceneObject.avatarID, name: "", type: .avatar(state: .zero, zoom: nil, posture: nil), isHidden: false, isLocked: false)
         ], aspectRatio: Self.aspectRatio(isLandscape: isLandscape, currentAspectRatio: MainTexture.shared.aspectRatio))
     }
 

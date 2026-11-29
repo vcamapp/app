@@ -43,7 +43,7 @@ public extension VCamScene {
     }
 
     enum ObjectType: Codable, Sendable {
-        case avatar(state: Solid, zoom: Float?) // zoom: [Added 0.15.5] nil = 1
+        case avatar(state: Solid, zoom: Float?, posture: Posture?) // zoom: [Added 0.15.5] nil = 1, posture: [Added 0.16.1] nil = standing
         case image(id: String, state: Image)
         case video(id: String, state: Video) // id includes the file extension
         case screen(id: String, state: ScreenCapture)
@@ -202,6 +202,27 @@ public extension VCamScene {
 }
 
 public extension VCamScene {
+    /// How the avatar holds its body. The renderer names the ways of sitting, the chairs and their colors,
+    /// so a value it does not know falls back to its default
+    struct Posture: Codable, Equatable, Sendable {
+        public init(isSeated: Bool, sittingStyle: String, seat: String, seatColor: String?, showsCushions: Bool) {
+            self.isSeated = isSeated
+            self.sittingStyle = sittingStyle
+            self.seat = seat
+            self.seatColor = seatColor
+            self.showsCushions = showsCushions
+        }
+
+        /// The ways of sitting and the chair stay while standing, so sitting down again brings them back
+        public var isSeated: Bool
+        public var sittingStyle: String
+        /// The chair, which may be one the renderer draws as nothing
+        public var seat: String
+        /// nil = the chair's first color
+        public var seatColor: String?
+        public var showsCushions: Bool
+    }
+
     /// The light that falls on the avatars, fixed to the background so it keeps matching it: a 2D background
     /// stays in front of the camera however the camera turns around the avatar, so the light stays with the camera too.
     /// The light's color and intensity belong to the display parameters instead

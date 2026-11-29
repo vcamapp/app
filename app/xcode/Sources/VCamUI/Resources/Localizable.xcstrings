@@ -6073,6 +6073,29 @@
         }
       }
     },
+    "posture": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posture"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "姿勢"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자세"
+          }
+        }
+      }
+    },
     "preset": {
       "extractionState": "manual",
       "localizations": {
