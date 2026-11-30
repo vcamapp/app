@@ -134,15 +134,9 @@ public final class SceneManager {
         duplicatedScene.id = Int32.random(in: 0..<Int32.max)
         let sourceSceneID = scene.id
         let duplicatedSceneID = duplicatedScene.id
-        let dataIDs: [String] = scene.objects.compactMap { object -> String? in
-            switch object.type {
-            case let .image(id, _), let .video(id, _): id
-            default: nil
-            }
-        }
 
         do {
-            try await Self.copyData(dataIDs, fromScene: sourceSceneID, toScene: duplicatedSceneID)
+            try await Self.copyData(fromScene: sourceSceneID, toScene: duplicatedSceneID)
             try add(duplicatedScene)
         } catch {
             await Self.deleteSceneData(sceneID: duplicatedSceneID)
@@ -152,15 +146,8 @@ public final class SceneManager {
     }
 
     @concurrent
-    private nonisolated static func copyData(_ dataIDs: [String], fromScene sourceSceneID: Int32, toScene destinationSceneID: Int32) async throws {
-        let sourceDataStore = VCamSceneDataStore(sceneId: sourceSceneID)
-        let destinationDataStore = VCamSceneDataStore(sceneId: destinationSceneID)
-        for dataID in dataIDs {
-            _ = try destinationDataStore.copyData(
-                fromURL: sourceDataStore.dataURL(id: dataID),
-                newUUID: dataID
-            )
-        }
+    private nonisolated static func copyData(fromScene sourceSceneID: Int32, toScene destinationSceneID: Int32) async throws {
+        try VCamSceneDataStore(sceneId: sourceSceneID).copyAllData(to: VCamSceneDataStore(sceneId: destinationSceneID))
     }
 
     @concurrent

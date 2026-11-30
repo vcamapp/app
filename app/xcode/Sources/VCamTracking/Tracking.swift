@@ -149,10 +149,17 @@ public final class Tracking {
 
     public func setMappings(_ rows: [TrackingMapping], for mode: TrackingMode) {
         guard rows != mappings[mode] else { return }
+        let previousRows = mappings[mode]
         mappings[mode] = rows
         mappingChanges.update(rows, for: mode)
         saveMappings()
         applyMappingsToEngine(for: mode)
+        // A row without a mode is listed in the table of each mode it works in, so the other table takes the edit too
+        for other in [TrackingMode.blendShape, .perfectSync] where other != mode && !mappings[other].isEmpty
+            && (previousRows + rows).contains(where: { $0.applies(in: other) }) {
+            mappings[other] = mappingChanges.mappings(for: other)
+            applyMappingsToEngine(for: other)
+        }
     }
 
     public func deleteMappings(at indices: IndexSet, for mode: TrackingMode) {

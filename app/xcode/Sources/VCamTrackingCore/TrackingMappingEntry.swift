@@ -100,6 +100,10 @@ public extension TrackingMappingEntry {
     }
 
     struct DefaultMappingDefinition: Sendable, Hashable {
+        /// Names the default row made from the definition (`TrackingMapping.defaultID`), which saved changes point at.
+        /// It never changes, even when a later version gives the row another input, and another default row for the
+        /// same input gets one of its own. Without one, the key. A definition overriding another takes its ID
+        public fileprivate(set) var id: String
         public let inputKey: InputKey
         public let outputKey: OutputKey
         public let filter: TrackingFilter
@@ -108,6 +112,7 @@ public extension TrackingMappingEntry {
         public var bounds: ClosedRange<Float> { inputKey.bounds }
 
         public init(
+            id: String? = nil,
             key: String,
             bounds: ClosedRange<Float>,
             rangeMin: Float? = nil,
@@ -116,6 +121,7 @@ public extension TrackingMappingEntry {
             outputRangeMax: Float? = nil,
             filter: TrackingFilter = .none
         ) {
+            self.id = id ?? key
             self.inputKey = InputKey(key: key, bounds: bounds, rangeMin: rangeMin, rangeMax: rangeMax)
             self.outputKey = OutputKey(key: key, bounds: bounds, rangeMin: outputRangeMin, rangeMax: outputRangeMax)
             self.filter = filter
@@ -169,22 +175,22 @@ private enum RangeKeyCodingKeys: String, CodingKey {
 }
 
 public extension TrackingMappingEntry.DefaultMappingDefinition {
-    static let posX = Self(key: "_posX", bounds: -1...1)
-    static let posY = Self(key: "_posY", bounds: -1...1, outputRangeMin: 0, outputRangeMax: 0)
-    static let posZ = Self(key: "_posZ", bounds: -1...1, outputRangeMin: 0, outputRangeMax: 0)
-    static let headX = Self(key: "_headX", bounds: -90...90)
-    static let headY = Self(key: "_headY", bounds: -90...90)
-    static let headZ = Self(key: "_headZ", bounds: -90...90)
-    static let eyeX = Self(key: "_eyeX", bounds: -1...1, rangeMin: -0.6, rangeMax: 0.6, filter: .oneEuro(minCutoff: 1.0, beta: 0.8))
-    static let eyeY = Self(key: "_eyeY", bounds: -1...1, rangeMin: -0.2, rangeMax: 0.2, filter: .oneEuro(minCutoff: 1.0, beta: 0.2))
-    static let blinkL = Self(key: "_blinkL", bounds: 0...1, rangeMin: 0.2, rangeMax: 0.8, filter: .oneEuro(minCutoff: 0.3, beta: 1.0))
-    static let blinkR = Self(key: "_blinkR", bounds: 0...1, rangeMin: 0.2, rangeMax: 0.8, filter: .oneEuro(minCutoff: 0.3, beta: 1.0))
-    static let mouth = Self(key: "_mouth", bounds: 0...1)
+    static let posX = Self(id: "positionX", key: "_posX", bounds: -1...1)
+    static let posY = Self(id: "positionY", key: "_posY", bounds: -1...1, outputRangeMin: 0, outputRangeMax: 0)
+    static let posZ = Self(id: "positionZ", key: "_posZ", bounds: -1...1, outputRangeMin: 0, outputRangeMax: 0)
+    static let headX = Self(id: "headX", key: "_headX", bounds: -90...90)
+    static let headY = Self(id: "headY", key: "_headY", bounds: -90...90)
+    static let headZ = Self(id: "headZ", key: "_headZ", bounds: -90...90)
+    static let eyeX = Self(id: "eyeX", key: "_eyeX", bounds: -1...1, rangeMin: -0.6, rangeMax: 0.6, filter: .oneEuro(minCutoff: 1.0, beta: 0.8))
+    static let eyeY = Self(id: "eyeY", key: "_eyeY", bounds: -1...1, rangeMin: -0.2, rangeMax: 0.2, filter: .oneEuro(minCutoff: 1.0, beta: 0.2))
+    static let blinkL = Self(id: "blinkLeft", key: "_blinkL", bounds: 0...1, rangeMin: 0.2, rangeMax: 0.8, filter: .oneEuro(minCutoff: 0.3, beta: 1.0))
+    static let blinkR = Self(id: "blinkRight", key: "_blinkR", bounds: 0...1, rangeMin: 0.2, rangeMax: 0.8, filter: .oneEuro(minCutoff: 0.3, beta: 1.0))
+    static let mouth = Self(id: "mouthOpen", key: "_mouth", bounds: 0...1)
     /// Kept out of the mode definitions: the vowel is a mouth shape index, not a channel to scale
     static let vowel = Self(key: "_vowel", bounds: 0...4)
-    static let iPhonePosZ = Self(key: "_posZ", bounds: -1...1, rangeMin: -1, rangeMax: 0, outputRangeMin: 0, outputRangeMax: 0)
-    static let iPhoneEyeX = Self(key: "_eyeX", bounds: -1...1)
-    static let iPhoneEyeY = Self(key: "_eyeY", bounds: -1...1)
+    static let iPhonePosZ = Self(id: "positionZ", key: "_posZ", bounds: -1...1, rangeMin: -1, rangeMax: 0, outputRangeMin: 0, outputRangeMax: 0)
+    static let iPhoneEyeX = Self(id: "eyeX", key: "_eyeX", bounds: -1...1)
+    static let iPhoneEyeY = Self(id: "eyeY", key: "_eyeY", bounds: -1...1)
 
     // Perfect Sync BlendShapes
     static let browDownLeft = Self(key: "BrowDownLeft", bounds: 0...1)
@@ -195,8 +201,8 @@ public extension TrackingMappingEntry.DefaultMappingDefinition {
     static let cheekPuff = Self(key: "CheekPuff", bounds: 0...1)
     static let cheekSquintLeft = Self(key: "CheekSquintLeft", bounds: 0...1)
     static let cheekSquintRight = Self(key: "CheekSquintRight", bounds: 0...1)
-    static let eyeBlinkLeft = Self(key: "EyeBlinkLeft", bounds: 0...1)
-    static let eyeBlinkRight = Self(key: "EyeBlinkRight", bounds: 0...1)
+    static let eyeBlinkLeft = Self(id: "blinkLeft", key: "EyeBlinkLeft", bounds: 0...1)
+    static let eyeBlinkRight = Self(id: "blinkRight", key: "EyeBlinkRight", bounds: 0...1)
     static let eyeLookDownLeft = Self(key: "EyeLookDownLeft", bounds: 0...1)
     static let eyeLookDownRight = Self(key: "EyeLookDownRight", bounds: 0...1)
     static let eyeLookInLeft = Self(key: "EyeLookInLeft", bounds: 0...1)
@@ -211,7 +217,7 @@ public extension TrackingMappingEntry.DefaultMappingDefinition {
     static let eyeWideRight = Self(key: "EyeWideRight", bounds: 0...1)
     static let jawForward = Self(key: "JawForward", bounds: 0...1)
     static let jawLeft = Self(key: "JawLeft", bounds: 0...1)
-    static let jawOpen = Self(key: "JawOpen", bounds: 0...1)
+    static let jawOpen = Self(id: "mouthOpen", key: "JawOpen", bounds: 0...1)
     static let jawRight = Self(key: "JawRight", bounds: 0...1)
     static let mouthClose = Self(key: "MouthClose", bounds: 0...1)
     static let mouthDimpleLeft = Self(key: "MouthDimpleLeft", bounds: 0...1)
@@ -280,13 +286,18 @@ public extension TrackingMappingEntry {
         }
     }
 
-    private static func mappingDefinitions(for mode: TrackingMode) -> [DefaultMappingDefinition] {
+    /// The definitions of the default rows of `mode`, in the order of the rows
+    internal static func defaultMappingDefinitions(for mode: TrackingMode) -> [DefaultMappingDefinition] {
         let definitions = switch mode {
         case .perfectSync: perfectSyncMappingDefinitions
         case .blendShape: blendShapeMappingDefinitions
         }
         return defaultOverrides.withLock { overrides in
-            overrides.isEmpty ? definitions : definitions.map { overrides[$0.key] ?? $0 }
+            overrides.isEmpty ? definitions : definitions.map { definition in
+                guard var override = overrides[definition.key] else { return definition }
+                override.id = definition.id
+                return override
+            }
         }
     }
 
@@ -317,11 +328,11 @@ public extension TrackingMappingEntry {
     }
 
     static func defaultMappingDefinition(for key: String, mode: TrackingMode) -> DefaultMappingDefinition? {
-        mappingDefinitions(for: mode).first { $0.key == key }
+        defaultMappingDefinitions(for: mode).first { $0.key == key }
     }
 
     static func defaultMappings(for mode: TrackingMode) -> [TrackingMappingEntry] {
-        mappingDefinitions(for: mode)
+        defaultMappingDefinitions(for: mode)
             .map {
                 TrackingMappingEntry(
                     input: $0.inputKey,

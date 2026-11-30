@@ -7,12 +7,15 @@ public struct ModelPackageFormat: Sendable {
         public let name: String?
         public let thumbnailURL: URL?
         public let setupURL: URL?
+        /// The ID that stays with the avatar across exports, so that a file can be told for a new release of the same avatar
+        public let avatarId: UUID?
 
-        public init(modelURL: URL, name: String?, thumbnailURL: URL?, setupURL: URL?) {
+        public init(modelURL: URL, name: String?, thumbnailURL: URL?, setupURL: URL?, avatarId: UUID?) {
             self.modelURL = modelURL
             self.name = name
             self.thumbnailURL = thumbnailURL
             self.setupURL = setupURL
+            self.avatarId = avatarId
         }
     }
 
@@ -33,7 +36,7 @@ public struct ModelPackageFormat: Sendable {
     /// Reading and writing a model takes long enough to freeze the UI
     @concurrent
     nonisolated func contents(of url: URL, extractedTo directory: URL) async throws -> Contents {
-        try extract(url, directory)
+        try NSFileCoordinator.readItem(at: url) { try extract($0, directory) }
     }
 
     @concurrent

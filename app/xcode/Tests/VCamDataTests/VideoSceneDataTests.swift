@@ -44,6 +44,26 @@ struct VideoSceneDataTests {
     }
 
     @Test
+    func copyingASceneTakesEveryFileButTheSceneItself() throws {
+        // Files of objects a newer version added are copied too, though this version does not know who uses them
+        let source = makeStore()
+        let destination = makeStore()
+        defer {
+            try? source.delete()
+            try? destination.delete()
+        }
+        let image = try source.copyData(fromURL: makeSourceFile(named: "picture.png"))
+        try Data("model".utf8).write(to: source.dataURL(id: "stage.glb"))
+        try source.save(source.makeNewScene(isLandscape: true))
+
+        try source.copyAllData(to: destination)
+
+        #expect(try Data(contentsOf: destination.dataURL(id: image.lastPathComponent)) == Data("data".utf8))
+        #expect(try Data(contentsOf: destination.dataURL(id: "stage.glb")) == Data("model".utf8))
+        #expect(throws: (any Error).self) { try destination.load() }
+    }
+
+    @Test
     func aVideoObjectRoundTripsThroughTheSceneFile() throws {
         let plane = VCamScene.Plane(x: 0.1, y: 0.2, width: 0.3, height: 0.4)
         let object = VCamScene.Object(id: 3, name: "Clip", type: .video(id: "ABC.mp4", state: .init(

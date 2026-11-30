@@ -99,3 +99,67 @@ struct VCamSceneFormatTests {
         #expect(scene.isWrittenByNewerVersion)
     }
 }
+
+@Suite
+struct VCamSceneListFormatTests {
+    private static let image = #"""
+    {"id":1,"name":"Talk","version":2,"objects":[
+      {"id":5,"name":"Photo","isHidden":false,"type":{"image":{"id":"a.png","state":{"x":0,"y":0,"width":1,"height":1,
+       "filter":{"filters":[
+         {"id":"8F2A3C4E-0000-0000-0000-000000000001","type":{"blur":{"_0":{"radius":4}}}},
+         {"id":"8F2A3C4E-0000-0000-0000-000000000002","type":{"glow":{"_0":{"radius":2}}}},
+         {"id":"8F2A3C4E-0000-0000-0000-000000000003","type":{"blur":{"_0":{"radius":8}}},"requires":["mask"]}
+       ]}}}}}
+    ]}
+    """#
+
+    private func filters(of scene: VCamScene) -> [ImageFilterConfiguration.Filter] {
+        guard case let .image(_, state) = scene.objects.first?.type else { return [] }
+        return state.filter?.filters ?? []
+    }
+
+    @Test
+    func aFilterOfANewerKindIsSkippedAndTheImageStillShows() throws {
+        let scene = try JSONDecoder().decode(VCamScene.self, from: Data(Self.image.utf8))
+
+        #expect(filters(of: scene).map(\.type) == [.blur(.init(radius: 4))])
+    }
+
+    @Test
+    func filtersThisVersionCannotUseAreWrittenBackInTheirPlaceAfterAnEdit() throws {
+        var scene = try JSONDecoder().decode(VCamScene.self, from: Data(Self.image.utf8))
+        guard case .image(let id, var state) = scene.objects[0].type, var filter = state.filter else {
+            Issue.record("The image was not read")
+            return
+        }
+        filter.filters.append(.init(id: UUID(uuidString: "8F2A3C4E-0000-0000-0000-000000000004")!, type: .blur(.init(radius: 1))))
+        state.filter = filter
+        scene.objects[0].type = .image(id: id, state: state)
+
+        let written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(scene)) as? NSDictionary)
+        let objects = try #require(written["objects"] as? [NSDictionary])
+        let image = try #require((objects[0]["type"] as? NSDictionary)?["image"] as? NSDictionary)
+        let writtenFilters = try #require(((image["state"] as? NSDictionary)?["filter"] as? NSDictionary)?["filters"] as? [NSDictionary])
+        #expect(writtenFilters.map { ($0["id"] as? String)?.suffix(1) } == ["1", "2", "3", "4"])
+        #expect(writtenFilters[2]["requires"] as? [String] == ["mask"])
+    }
+
+    @Test
+    func anEffectOfANewerKindIsSkippedAndTheTextStillShows() throws {
+        let json = #"""
+        {"text":"Hi","fontName":"HelveticaNeue","fontSize":256,"fill":{"solid":{"_0":{"red":1,"green":1,"blue":1,"alpha":1}}},
+         "alignment":"center","textTransform":"none","lineHeight":1,"letterSpacing":0,"isUnderlined":false,
+         "hasStrikethrough":false,"isVertical":false,"outlines":[],"effects":[
+           {"id":"8F2A3C4E-0000-0000-0000-000000000001","kind":{"glow":{"_0":{"radius":2}}}},
+           {"id":"8F2A3C4E-0000-0000-0000-000000000002","kind":{"blur":{"_0":{"radius":3}}}}
+         ]}
+        """#
+        var configuration = try JSONDecoder().decode(TextObjectConfiguration.self, from: Data(json.utf8))
+        #expect(configuration.blurs == [.init(radius: 3)])
+
+        configuration.effects.removeAll()
+        let written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(configuration)) as? NSDictionary)
+        let effects = try #require(written["effects"] as? [NSDictionary])
+        #expect(effects.map { ($0["id"] as? String)?.suffix(1) } == ["1"])
+    }
+}

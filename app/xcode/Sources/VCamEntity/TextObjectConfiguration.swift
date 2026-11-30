@@ -34,7 +34,7 @@ public struct TextObjectConfiguration: Codable, Equatable, Hashable, Sendable {
         self.hasStrikethrough = hasStrikethrough
         self.isVertical = isVertical
         self.outlines = outlines
-        self.effects = effects
+        self.effectItems = SetupArray(effects)
         self.background = background
     }
 
@@ -53,8 +53,20 @@ public struct TextObjectConfiguration: Codable, Equatable, Hashable, Sendable {
     public var hasStrikethrough: Bool
     public var isVertical: Bool
     public var outlines: [Outline] // Stacked like Figma strokes; the first is the topmost (innermost)
-    public var effects: [Effect]
+    /// An effect of a kind a newer version added is left out and written back in its place, so the text still shows
+    private var effectItems: SetupArray<Effect>
     public var background: Background?
+
+    public var effects: [Effect] {
+        get { effectItems.elements }
+        set { effectItems.elements = newValue }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text, fontName, fontSize, fill, alignment, textTransform, lineHeight, letterSpacing, wrapCharacters
+        case isUnderlined, hasStrikethrough, isVertical, outlines, background
+        case effectItems = "effects"
+    }
 
     public var dropShadows: [Shadow] {
         effects.compactMap { if case let .dropShadow(shadow) = $0.kind { shadow } else { nil } }

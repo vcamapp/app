@@ -288,12 +288,20 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             updateMapping(at: row, reload: true) { $0.setInput(key, for: $1) }
         }
 
+        // The controls also report what moved nothing, such as the end of a drag that went back to where it began,
+        // and only a change is the user's choice that gets saved
         private func updateInputRange(row: Int, min: Float, max: Float) {
-            updateMapping(at: row) { $0.setInputRange(min: min, max: max, for: $1) }
+            updateMapping(at: row) { mapping, mode in
+                guard let input = mapping.input(for: mode), (input.rangeMin, input.rangeMax) != (min, max) else { return }
+                mapping.setInputRange(min: min, max: max, for: mode)
+            }
         }
 
         private func outputKeyChanged(row: Int, key: String) {
-            updateMapping(at: row, reload: true) { mapping, _ in mapping.setOutput(key) }
+            updateMapping(at: row, reload: true) { mapping, _ in
+                guard mapping.outputKey != key else { return }
+                mapping.setOutput(key)
+            }
         }
 
         private func outputTextChanged(row: Int, text: String) {
@@ -301,22 +309,23 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         }
 
         private func updateOutputRange(row: Int, min: Float, max: Float) {
-            updateMapping(at: row) { $0.setOutputRange(min: min, max: max, for: $1) }
+            updateMapping(at: row) { mapping, mode in
+                guard mapping.outputRange(for: mode) != (min, max) else { return }
+                mapping.setOutputRange(min: min, max: max)
+            }
         }
 
         private func filterChanged(row: Int, filter: TrackingFilter) {
-            updateMapping(at: row) { $0.setFilter(filter, for: $1) }
+            updateMapping(at: row) { mapping, mode in
+                guard mapping.filter(for: mode) != filter else { return }
+                mapping.setFilter(filter, for: mode)
+            }
         }
 
         private func updateMapping(at row: Int, reload: Bool = false, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
             let mappings = store.mappings
             guard mappings.indices.contains(row) else { return }
-            let id = mappings[row].id
-            let wasKeptWithAvatar = store.isKeptWithAvatar(id)
-            store.updateMappings(ids: [id], body)
-            if store.isKeptWithAvatar(id) != wasKeptWithAvatar {
-                store.reveal(id)
-            } else if reload {
+            if !store.updateMappings(ids: [mappings[row].id], body), reload {
                 reloadRow(row)
             }
         }

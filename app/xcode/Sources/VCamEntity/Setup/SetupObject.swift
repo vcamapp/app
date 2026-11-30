@@ -216,7 +216,8 @@ public struct SetupArray<Element: Codable & Sendable & Identifiable>: Codable, S
         case unknown(SetupJSON)
 
         init(from decoder: any Decoder) throws {
-            if let element = try? Element(from: decoder) {
+            // A plain `Codable` element skips `requires` like any unknown item, so it is checked here
+            if SetupExtras.requirements(in: decoder).isEmpty, let element = try? Element(from: decoder) {
                 self = .element(element)
             } else {
                 self = .unknown(try SetupJSON(from: decoder))
@@ -268,5 +269,11 @@ extension SetupArray: Equatable where Element: Equatable {
     /// Compares where the unreadable elements are written, as the IDs they are kept by may be made anew on each read
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.elements == rhs.elements && lhs.unreadablePlacements == rhs.unreadablePlacements
+    }
+}
+
+extension SetupArray: Hashable where Element: Hashable {
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(elements)
     }
 }

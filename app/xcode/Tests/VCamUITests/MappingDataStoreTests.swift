@@ -37,14 +37,35 @@ struct MappingDataStoreTests {
     }
 
     @Test
-    func aMappingPointedAwayFromTheAvatarBecomesTheUsersOwnInTheMode() {
+    func aMappingPointedAwayFromTheAvatarBecomesTheUsersOwnInTheMode() throws {
         var removed: Set<UUID> = []
         avatarMappings.remove = { removed = $0 }
-        store.updateMappings(ids: [avatarMapping.id]) { mapping, _ in mapping.setOutput("_mouth") }
+        #expect(store.updateMappings(ids: [avatarMapping.id]) { mapping, _ in mapping.setOutput("_mouth") })
         #expect(removed == [avatarMapping.id])
-        let own = tracking.mappings.blendShape.last
-        #expect(own?.outputKey == "_mouth")
-        #expect(own?.applies(in: .perfectSync) == false)
+        let own = try #require(tracking.mappings.blendShape.last)
+        #expect(own.outputKey == "_mouth")
+        #expect(own.applies(in: .perfectSync) == false)
+        // Another copy of the avatar can still have the row
+        #expect(own.id != avatarMapping.id)
+        #expect(store.revealedID == own.id)
+    }
+
+    @Test
+    func anEditThatChangesNothingIsNotPassedOn() {
+        var saved: [TrackingMapping] = []
+        avatarMappings.save = { saved += $0 }
+        let own = tracking.mappings.blendShape
+        #expect(!store.updateMappings(ids: [avatarMapping.id, own[0].id]) { mapping, _ in mapping.isEnabled = true })
+        #expect(saved.isEmpty)
+        #expect(tracking.mappings.blendShape == own)
+    }
+
+    @Test
+    func theRowsOfAnotherAvatarReplaceTheOnesWithTheSameContents() {
+        let other = TrackingMapping(input: TrackingMapping.InputName.blinkLeft, output: .part("ear"))
+        avatarMappings.update(outputs: avatarMappings.outputs, mappings: [other])
+        #expect(store.mappings.first?.id == other.id)
+        #expect(store.isKeptWithAvatar(other.id) && !store.isKeptWithAvatar(avatarMapping.id))
     }
 
     @Test
@@ -74,7 +95,7 @@ struct MappingDataStoreTests {
     func resettingRestoresTheSmoothingAndTheAvatarOutputRange() throws {
         var edited = avatarMapping
         edited.setFilter(.none, for: .blendShape)
-        edited.setOutputRange(min: 0.2, max: 0.6, for: .blendShape)
+        edited.setOutputRange(min: 0.2, max: 0.6)
         avatarMappings.update(outputs: avatarMappings.outputs, mappings: [edited])
         var saved: TrackingMapping?
         avatarMappings.save = { saved = $0.first }

@@ -73,7 +73,9 @@ public final class ModelManager {
         guard let format = Self.packageFormat, source.pathExtension.lowercased() == format.fileExtension else {
             return try await saveModel(from: source, name: name, setupURL: nil, thumbnail: nil)
         }
-        let directory = FileManager.default.temporaryDirectory.appending(path: "model-package-\(UUID().uuidString)")
+        // Hidden in the library, so that a force quit leaves nothing the next launch doesn't remove,
+        // and on its volume, so that the extracted files are moved into the model instead of copied again
+        let directory = Models.makeStagingURL()
         defer { try? FileManager.default.removeItem(at: directory) }
         let contents = try await format.contents(of: source, extractedTo: directory)
         // The thumbnail may be one the user picked for the model, so it comes before the model's own
@@ -83,11 +85,18 @@ public final class ModelManager {
         }
         return try await saveModel(
             from: contents.modelURL, name: name ?? Self.receivedName(contents.name),
-            sourceName: source.deletingPathExtension().lastPathComponent, setupURL: contents.setupURL, thumbnail: thumbnail)
+            sourceName: source.deletingPathExtension().lastPathComponent, setupURL: contents.setupURL, thumbnail: thumbnail,
+            avatarId: contents.avatarId, movesFiles: true)
     }
 
-    /// - Parameter sourceName: The name when neither `name` nor the model's metadata gives one. Nil names it after `source`
-    private func saveModel(from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?) async throws -> ModelItem {
+    /// - Parameters:
+    ///   - sourceName: The name when neither `name` nor the model's metadata gives one. Nil names it after `source`
+    ///   - avatarId: The ID that the package of the model carries, or nil to make one when the model is first exported
+    ///   - movesFiles: Whether the model and setup are moved rather than copied, as they are when extracted for this import
+    private func saveModel(
+        from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?,
+        avatarId: UUID? = nil, movesFiles: Bool = false
+    ) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
         let id = UUID()
@@ -96,16 +105,30 @@ public final class ModelManager {
         let staging = Models.makeStagingURL()
         var image = thumbnail
         do {
-            // The copy is what the user waits for, so keep it and the metadata parse off
-            // the main actor and let them run against the source at the same time.
-            // The parse is unstructured so that a failed copy doesn't wait for it
-            let metadata = Task { await Self.loadMeta(from: source) }
             let variant = AppVariant.current
-            try await Self.copyModel(from: source, to: staging.appending(path: variant.modelFileName), in: staging)
-            if let setupURL {
-                try FileManager.default.copyItem(at: setupURL, to: staging.appending(path: Models.setupDirectoryName))
+            let modelURL = staging.appending(path: variant.modelFileName)
+            let meta: ModelMeta?
+            if movesFiles {
+                meta = try await Self.moveModel(from: source, to: modelURL, in: staging)
+            } else {
+                // The copy is what the user waits for, so keep it and the metadata parse off
+                // the main actor and let them run against the source at the same time.
+                // The parse is unstructured so that a failed copy doesn't wait for it
+                let metadata = Task { await Self.loadMeta(from: source) }
+                try await Self.copyModel(from: source, to: modelURL, in: staging)
+                meta = await metadata.value
             }
-            let meta = await metadata.value
+            if let setupURL {
+                let destination = staging.appending(path: Models.setupDirectoryName)
+                if movesFiles {
+                    try FileManager.default.moveItem(at: setupURL, to: destination)
+                } else {
+                    try FileManager.default.copyItem(at: setupURL, to: destination)
+                }
+            }
+            if let avatarId {
+                try Self.writeAvatarId(avatarId, in: staging)
+            }
             let fallbackName = sourceName ?? (variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent)
             modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? fallbackName
             image = image ?? meta?.image
@@ -131,9 +154,13 @@ public final class ModelManager {
     private nonisolated static let maximumReceivedImageSide = 8192
     private nonisolated static let thumbnailSide = 512
 
-    /// The name another person's file gives, or nil when it gives none
-    private static func receivedName(_ name: String?) -> String? {
-        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+    /// The name another person's file gives, or nil when it gives none.
+    /// Control characters and bidirectional overrides are dropped, as they can make a name show as another
+    static func receivedName(_ name: String?) -> String? {
+        let visible = name.map { name in
+            String(name.unicodeScalars.filter { $0.properties.generalCategory != .control && !$0.properties.isBidiControl })
+        }
+        guard let name = visible?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
         return String(name.prefix(maximumReceivedNameLength))
     }
 
@@ -177,23 +204,42 @@ public final class ModelManager {
     @concurrent
     private nonisolated static func copyModel(from source: URL, to destinationURL: URL, in modelDirectory: URL) async throws {
         try FileManager.default.createDirectoryIfNeeded(at: modelDirectory)
-        // A file in iCloud Drive can be a placeholder; a coordinated read waits for the download,
-        // where a plain copy fails with a timeout
-        var coordinationError: NSError?
-        var copyError: (any Error)?
-        NSFileCoordinator().coordinate(readingItemAt: source, options: [], error: &coordinationError) { url in
-            do {
+        try NSFileCoordinator.readItem(at: source) { url in
 #if FEATURE_3
-                try validateModelFile(at: url)
+            try validateModelFile(at: url)
 #endif
-                try FileManager.default.copyItem(at: url, to: destinationURL)
-            } catch {
-                copyError = error
-            }
+            try FileManager.default.copyItem(at: url, to: destinationURL)
         }
-        if let error = coordinationError ?? copyError {
-            throw error
+    }
+
+    /// A rename on the library's volume, so the metadata is parsed after it instead of beside it
+    @concurrent
+    private nonisolated static func moveModel(from source: URL, to destinationURL: URL, in modelDirectory: URL) async throws -> ModelMeta? {
+        try FileManager.default.createDirectoryIfNeeded(at: modelDirectory)
+#if FEATURE_3
+        try validateModelFile(at: source)
+#endif
+        try FileManager.default.moveItem(at: source, to: destinationURL)
+        return try? ModelMetaLoader.load(from: destinationURL)
+    }
+
+    /// Kept in the model's directory rather than in the model list, so that it stays when the list is made again
+    private nonisolated static let avatarIdFileName = "avatar-id"
+
+    private nonisolated static func writeAvatarId(_ avatarId: UUID, in modelDirectory: URL) throws {
+        try Data(avatarId.uuidString.utf8).write(to: modelDirectory.appending(path: avatarIdFileName), options: .atomic)
+    }
+
+    /// The ID every export of the model carries, made on the first export. A duplicate gets its own,
+    /// as it is set up apart from the original
+    nonisolated static func avatarId(of model: Models.Model) throws -> UUID {
+        let url = model.rootURL.appending(path: avatarIdFileName)
+        if let data = try? Data(contentsOf: url), let avatarId = UUID(uuidString: String(decoding: data, as: UTF8.self)) {
+            return avatarId
         }
+        let avatarId = UUID()
+        try writeAvatarId(avatarId, in: model.rootURL)
+        return avatarId
     }
 
 #if FEATURE_3
@@ -266,7 +312,8 @@ public final class ModelManager {
             modelURL: item.model.modelURL,
             name: item.model.localizedName,
             thumbnailURL: thumbnail == nil ? nil : thumbnailURL,
-            setupURL: Self.existing(item.model.setupURL))
+            setupURL: Self.existing(item.model.setupURL),
+            avatarId: try Self.avatarId(of: item.model))
         try await format.package(contents, to: destination)
     }
 
@@ -456,6 +503,23 @@ public final class ModelManager {
 
     private func saveThumbnail(_ image: Data, for model: Models.Model) throws {
         try image.write(to: model.rootURL.appending(path: Models.Model.thumbnailFileName))
+    }
+}
+
+extension NSFileCoordinator {
+    /// A file in iCloud Drive can be a placeholder; a coordinated read waits for the download,
+    /// where a plain read fails with a timeout
+    static func readItem<T>(at url: URL, _ read: (URL) throws -> T) throws -> T {
+        var coordinationError: NSError?
+        var result: Result<T, any Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { url in
+            result = Result { try read(url) }
+        }
+        if let coordinationError {
+            throw coordinationError
+        }
+        guard let result else { throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url]) }
+        return try result.get()
     }
 }
 

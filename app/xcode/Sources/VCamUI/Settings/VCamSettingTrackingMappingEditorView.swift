@@ -337,18 +337,22 @@ final class MappingDataStore {
     }
 
     /// A mapping is kept with the avatar exactly while it writes to an output only the avatar has.
-    /// The avatar's mappings apply in every mode, and the user's own in the one they are made in
-    func updateMappings(ids: Set<UUID>, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
+    /// The avatar's mappings apply in every mode, and the user's own in the one they are made in.
+    /// Returns whether a mapping moved between the two, which then is revealed where it went
+    @discardableResult
+    func updateMappings(ids: Set<UUID>, _ body: (inout TrackingMapping, TrackingMode) -> Void) -> Bool {
         let mode = selectedMode
         var own = tracking.mappings[mode]
         var saved: [TrackingMapping] = []
         var removedIDs: Set<UUID> = []
-        for var mapping in mappings where ids.contains(mapping.id) {
-            let previousOutput = mapping.outputKey
+        var movedID: UUID?
+        for original in mappings where ids.contains(original.id) {
+            var mapping = original
             body(&mapping, mode)
+            guard mapping != original else { continue }
 
             let ownIndex = own.firstIndex { $0.id == mapping.id }
-            let isKept = mapping.outputKey == previousOutput ? ownIndex == nil : mapping.outputKey.map(avatarMappings.keeps) ?? false
+            let isKept = mapping.outputKey == original.outputKey ? ownIndex == nil : mapping.outputKey.map(avatarMappings.keeps) ?? false
             switch (ownIndex, isKept) {
             case (let ownIndex?, false):
                 own[ownIndex] = mapping
@@ -356,12 +360,16 @@ final class MappingDataStore {
                 own.remove(at: ownIndex)
                 mapping.restrict(to: nil)
                 saved.append(mapping)
+                movedID = mapping.id
             case (nil, true):
                 saved.append(mapping)
             case (nil, false):
                 removedIDs.insert(mapping.id)
+                // Another copy of the avatar can still have the row, which must not share its ID with the user's own
+                mapping = mapping.duplicate()
                 mapping.restrict(to: mode)
                 own.append(mapping)
+                movedID = mapping.id
             }
         }
         if !removedIDs.isEmpty {
@@ -371,6 +379,10 @@ final class MappingDataStore {
         if !saved.isEmpty {
             avatarMappings.save(saved)
         }
+        if let movedID {
+            reveal(movedID)
+        }
+        return movedID != nil
     }
 
     func resetAllMappings() {

@@ -37,7 +37,8 @@ public final class AvatarTrackingMappings {
     public init() {}
 
     public func update(outputs: [Output], mappings: [TrackingMapping]) {
-        // It is also called for edits that change neither, such as while a slider is dragged
+        // It is also called for edits that change neither, such as while a slider is dragged. Rows of another avatar
+        // with the same contents still differ by their IDs, which the editor finds them by
         if outputs != self.outputs {
             self.outputs = outputs
         }

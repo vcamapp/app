@@ -85,6 +85,16 @@ public struct VCamSceneDataStore {
         url.pathExtension.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(url.pathExtension)"
     }
 
+    /// Copies every file of the scene but the scene itself, also the ones of objects this version cannot read
+    public func copyAllData(to destination: VCamSceneDataStore) throws {
+        guard FileManager.default.fileExists(at: sceneRootURL) else { return }
+        try FileManager.default.createDirectoryIfNeeded(at: destination.sceneRootURL)
+        let contents = try FileManager.default.contentsOfDirectory(at: sceneRootURL, includingPropertiesForKeys: nil)
+        for url in contents where url.lastPathComponent != sceneURL.lastPathComponent {
+            try FileManager.default.copyItem(at: url, to: destination.sceneRootURL.appending(path: url.lastPathComponent))
+        }
+    }
+
     private func copyData(fromURL url: URL, toId id: String) throws -> URL {
         let destination = dataURL(id: id)
         try FileManager.default.createDirectoryIfNeeded(at: sceneRootURL)
