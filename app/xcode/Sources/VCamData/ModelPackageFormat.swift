@@ -7,15 +7,16 @@ public struct ModelPackageFormat: Sendable {
         public let name: String?
         public let thumbnailURL: URL?
         public let setupURL: URL?
-        /// The ID that stays with the avatar across exports, so that a file can be told for a new release of the same avatar
-        public let avatarId: UUID?
+        /// The ID that stays with the avatar across exports, so that a file can be told for a new release of the same avatar.
+        /// Anyone can copy it, so it never decides alone that two models are the same
+        public let lineageId: UUID?
 
-        public init(modelURL: URL, name: String?, thumbnailURL: URL?, setupURL: URL?, avatarId: UUID?) {
+        public init(modelURL: URL, name: String?, thumbnailURL: URL?, setupURL: URL?, lineageId: UUID?) {
             self.modelURL = modelURL
             self.name = name
             self.thumbnailURL = thumbnailURL
             self.setupURL = setupURL
-            self.avatarId = avatarId
+            self.lineageId = lineageId
         }
     }
 

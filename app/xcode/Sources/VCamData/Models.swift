@@ -35,11 +35,12 @@ public struct Models: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         modelArray = try container.decode(SetupArray<Model>.self, forKey: .models)
         lastModelId = try container.decodeIfPresent(UUID.self, forKey: .lastModelId)
-        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false)
+        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false, isFile: true)
     }
 
     public func encode(to encoder: any Encoder) throws {
         try SetupExtras.encode(extras, to: encoder)
+        try SetupGenerator.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.currentVersion, forKey: .version)
         try container.encode(modelArray, forKey: .models)

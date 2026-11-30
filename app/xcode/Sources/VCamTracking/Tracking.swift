@@ -162,6 +162,13 @@ public final class Tracking {
         }
     }
 
+    /// Gives the rows that share an ID with `ids` another one, as the mapping editor tells the rows apart by it
+    public func separateIDs(from ids: Set<UUID>) {
+        for mode in [TrackingMode.blendShape, .perfectSync] where mappings[mode].contains(where: { ids.contains($0.id) }) {
+            setMappings(mappings[mode].map { ids.contains($0.id) ? $0.duplicate() : $0 }, for: mode)
+        }
+    }
+
     public func deleteMappings(at indices: IndexSet, for mode: TrackingMode) {
         var updatedMappings = mappings[mode]
         let targets = indices.filter(updatedMappings.indices.contains)

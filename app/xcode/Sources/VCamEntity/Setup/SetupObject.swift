@@ -50,6 +50,37 @@ public struct SetupField<Root> {
             try container.encodeIfPresent(root[keyPath: keyPath], forKey: SetupKey(key))
         }
     }
+
+    /// A number beyond `Float` reads as its largest value instead of making the whole value unreadable, as a setting
+    /// can come from someone else
+    public init(_ key: String, _ keyPath: WritableKeyPath<Root, Float>) {
+        self.key = key
+        decode = { container, root in
+            if let value = try container.decodeIfPresent(Double.self, forKey: SetupKey(key)) {
+                root[keyPath: keyPath] = Float(setupValue: value)
+            }
+        }
+        encode = { root, container in
+            try container.encode(Float(setupValue: Double(root[keyPath: keyPath])), forKey: SetupKey(key))
+        }
+    }
+
+    public init(_ key: String, _ keyPath: WritableKeyPath<Root, Float?>) {
+        self.key = key
+        decode = { container, root in
+            root[keyPath: keyPath] = try container.decodeIfPresent(Double.self, forKey: SetupKey(key)).map(Float.init(setupValue:))
+        }
+        encode = { root, container in
+            try container.encodeIfPresent(root[keyPath: keyPath].map { Float(setupValue: Double($0)) }, forKey: SetupKey(key))
+        }
+    }
+}
+
+extension Float {
+    /// The nearest finite value, as JSON has no infinity and one infinite value would stop the whole file being written
+    init(setupValue value: Double) {
+        self = value.isNaN ? 0 : Float(min(max(value, -Double(Float.greatestFiniteMagnitude)), Double(Float.greatestFiniteMagnitude)))
+    }
 }
 
 /// A value of a setting. A missing item reads as its initial value and an unknown item is written back as it was, so
@@ -93,15 +124,17 @@ public enum SetupExtras {
     /// The names of the features a value needs to be read right. This version knows none, so any name stops the value
     static let requiresKey = "requires"
 
-    /// - Parameter checksRequirements: False for a value whose `requires` the caller has checked on its own
+    /// - Parameters:
+    ///   - checksRequirements: False for a value whose `requires` the caller has checked on its own
+    ///   - isFile: True for the top of a file, whose `generator` is written anew (``SetupGenerator``)
     public static func decode(
-        from decoder: any Decoder, known: some Sequence<String>, checksRequirements: Bool = true
+        from decoder: any Decoder, known: some Sequence<String>, checksRequirements: Bool = true, isFile: Bool = false
     ) throws -> [String: SetupJSON] {
         let container = try decoder.container(keyedBy: SetupKey.self)
         if checksRequirements {
             try checkRequirements(in: container)
         }
-        let known = Set(known).union([requiresKey])
+        let known = Set(known).union(isFile ? [requiresKey, SetupGenerator.key] : [requiresKey])
         var extras: [String: SetupJSON] = [:]
         for key in container.allKeys where !known.contains(key.stringValue) {
             extras[key.stringValue] = try container.decode(SetupJSON.self, forKey: key)

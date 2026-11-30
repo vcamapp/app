@@ -27,10 +27,12 @@ public extension SetupFile {
         let url = directory.appendingPathComponent(fileName)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         do {
-            let data = try Data(contentsOf: url)
+            let data = try SetupFileLimit.contents(of: url)
             let header = try JSONDecoder().decode(SetupFileHeader.self, from: data)
             if let error = header.error(currentVersion: currentVersion) { throw error }
-            return try JSONDecoder().decode(Self.self, from: data)
+            var file = try JSONDecoder().decode(Self.self, from: data)
+            file.extras[SetupGenerator.key] = nil
+            return file
         } catch let error as SetupFileError {
             throw error
         } catch {
@@ -51,16 +53,30 @@ public extension SetupFile {
         // Values read from an older version are written in the form of this one
         var file = self
         file.version = Self.currentVersion
+        file.extras[SetupGenerator.key] = SetupGenerator.current.map(SetupJSON.string)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(file).write(to: url, options: .atomic)
     }
 }
 
+/// Setting files can come from someone else, such as in an avatar package, and are read whole whenever their feature
+/// starts. A file larger than any setting needs is not read, so that it never runs the app out of memory
+public enum SetupFileLimit {
+    public static let maximumSize = 16 << 20
+
+    public static func contents(of url: URL) throws -> Data {
+        let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0
+        guard size <= maximumSize else { throw SetupFileError.invalidFile("\(url.lastPathComponent) is larger than \(maximumSize) bytes") }
+        return try Data(contentsOf: url)
+    }
+}
+
 /// What decides whether a file can be read at all, read before the rest, so that a file of a newer version is never
 /// taken for a broken one whatever the rest of it looks like
 public struct SetupFileHeader: Decodable, Sendable {
-    /// A file without `version`, such as one written by hand, reads as the first version
+    /// A file without `version`, such as one written by hand, reads as the first version. `version` is an integer in
+    /// every version, so a file with another kind of `version` is broken
     public let version: Int
     public let requirements: [String]
 
@@ -69,7 +85,7 @@ public struct SetupFileHeader: Decodable, Sendable {
     }
 
     public init(from decoder: any Decoder) throws {
-        version = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Int.self, forKey: .version)) ?? 1
+        version = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Int.self, forKey: .version) ?? 1
         requirements = SetupExtras.requirements(in: decoder)
     }
 

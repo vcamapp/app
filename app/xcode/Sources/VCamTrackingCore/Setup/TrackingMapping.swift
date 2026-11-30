@@ -37,9 +37,11 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     private var outputBounds: ClosedRange<Float>?
     public var extras: [String: SetupJSON] = [:]
 
+    static let modeKey = "mode"
+
     public static var fields: [SetupField<TrackingMapping>] {
-        [.init("id", \.savedID), .init("default", \.defaultID), .init("source", \.savedSource), .init("output", \.savedOutput),
-         .init("mode", \.modeName), .init("isEnabled", \.savedIsEnabled), .init("inputs", \.savedAdjustments)]
+        [.init("id", \.savedID), .init("source", \.savedSource), .init("output", \.savedOutput),
+         .init(modeKey, \.modeName), .init("isEnabled", \.savedIsEnabled), .init("inputs", \.savedAdjustments)]
     }
 
     /// A row read without one keeps the one it was given, and writes it from then on
@@ -65,7 +67,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
             if inheritsDestination && defaultID != nil {
                 saved.leaveOutDestination()
             }
-            if output.hasRange, let mode = [TrackingMode.blendShape, .perfectSync].first(where: { entry(for: $0) != nil }) {
+            if output.hasRange, let mode = TrackingMode.setupModes.first(where: { entry(for: $0) != nil }) {
                 (saved.rangeMin, saved.rangeMax) = outputRange(for: mode)
             }
             return saved.isEmpty ? nil : saved
@@ -115,6 +117,13 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
             mapping.inheritsDestination = true
             return mapping
         }
+    }
+
+    /// Makes the row read from a saved change into the default row `id` of `mode`, which the place of the change names
+    mutating func makeChange(ofDefault id: String, in mode: TrackingMode) {
+        defaultID = id
+        modeName = mode.setupKey
+        adjustments = adjustments.filter { TrackingMode(setupKey: $0.key) == nil || $0.key == mode.setupKey }
     }
 
     /// Fills in what a saved default row left out. What was left out stays left out when the row is written again
@@ -667,6 +676,8 @@ private extension TrackingMapping {
 }
 
 extension TrackingMode {
+    static let setupModes: [TrackingMode] = [.blendShape, .perfectSync]
+
     /// The name in the setting files
     var setupKey: String {
         switch self {
@@ -676,7 +687,7 @@ extension TrackingMode {
     }
 
     init?(setupKey: String) {
-        guard let mode = [Self.blendShape, .perfectSync].first(where: { $0.setupKey == setupKey }) else { return nil }
+        guard let mode = Self.setupModes.first(where: { $0.setupKey == setupKey }) else { return nil }
         self = mode
     }
 }

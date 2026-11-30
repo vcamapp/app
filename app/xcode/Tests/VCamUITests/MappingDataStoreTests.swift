@@ -31,8 +31,12 @@ struct MappingDataStoreTests {
         avatarMappings.save = { saved += $0 }
         let own = try #require(tracking.mappings.blendShape.first)
         store.updateMappings(ids: [own.id]) { mapping, _ in mapping.setOutput(earKey) }
-        #expect(saved.map(\.id) == [own.id])
-        #expect(saved.first?.applies(in: .perfectSync) == true)
+        let moved = try #require(saved.first)
+        #expect(saved.count == 1 && moved.outputKey == earKey)
+        #expect(moved.applies(in: .perfectSync))
+        // The two files are saved apart, so the row never shares its ID with the user's own
+        #expect(moved.id != own.id)
+        #expect(store.revealedID == moved.id)
         #expect(!tracking.mappings.blendShape.contains { $0.id == own.id })
     }
 
@@ -48,6 +52,18 @@ struct MappingDataStoreTests {
         // Another copy of the avatar can still have the row
         #expect(own.id != avatarMapping.id)
         #expect(store.revealedID == own.id)
+    }
+
+    @Test
+    func aUserRowSharingTheAvatarRowIDGetsAnotherOne() throws {
+        // Such as a row copied by hand between the files
+        let file = #"{"id":"\#(avatarMapping.id.uuidString)","mode":"blendShape","source":{"type":"tracking","input":"blinkLeft"},"output":{"type":"expression","name":"Joy"}}"#
+        tracking.addMapping(try JSONDecoder().decode(TrackingMapping.self, from: Data(file.utf8)), for: .blendShape)
+        #expect(store.mappings.filter { $0.id == avatarMapping.id }.count == 1)
+
+        store.separateRowIDs()
+        #expect(!tracking.mappings.blendShape.contains { $0.id == avatarMapping.id })
+        #expect(tracking.mappings.blendShape.contains { $0.outputKey == "Joy" })
     }
 
     @Test

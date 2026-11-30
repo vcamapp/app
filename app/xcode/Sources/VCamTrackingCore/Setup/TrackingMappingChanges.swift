@@ -6,111 +6,101 @@ import Foundation
 import VCamEntity
 
 /// The app's own mappings, kept as the changes from the default mappings so that later improvements to the defaults,
-/// and the defaults a renderer overrides, still reach the user: the default rows changed, by their ID, the rows added,
-/// and the IDs of the default rows removed. The default rows belong to one mode each, as they differ between the modes.
-/// An added row without a mode works in every mode that has its input, as an avatar's row does
+/// and the defaults a renderer overrides, still reach the user: the changes to each default row, by mode and the row's
+/// ID, and the rows added. The default rows belong to one mode each, as they differ between the modes. An added row
+/// without a mode works in every mode that has its input, as an avatar's row does
 public struct TrackingMappingChanges: SetupFile {
     public static let fileName = "tracking-mapping-changes.json"
     public static let currentVersion = 1
     public var version = Self.currentVersion
+    private var defaults = DefaultChanges()
     private var mappings = SetupArray<TrackingMapping>()
-    private var removedDefaults = RemovedDefaults()
     public var extras: [String: SetupJSON] = [:]
 
     public static var fields: [SetupField<TrackingMappingChanges>] {
-        [.init("version", \.version), .init("mappings", \.savedMappings), .init("removedDefaults", \.savedRemovedDefaults)]
+        [.init("version", \.version), .init("defaults", \.savedDefaults), .init("mappings", \.savedMappings)]
     }
 
-    private var savedMappings: SetupArray<TrackingMapping> {
-        get { mappings }
+    private var savedDefaults: DefaultChanges? {
+        get { defaults.isEmpty ? nil : defaults }
+        set { defaults = newValue ?? DefaultChanges() }
+    }
+
+    private var savedMappings: SetupArray<TrackingMapping>? {
+        get { mappings.isEmpty ? nil : mappings }
         set {
-            mappings = newValue
-            mappings.elements = TrackingMapping.separatingIDs(of: newValue.elements)
+            mappings = newValue ?? SetupArray()
+            mappings.elements = TrackingMapping.separatingIDs(of: mappings.elements)
         }
-    }
-
-    private var savedRemovedDefaults: RemovedDefaults? {
-        get { removedDefaults.isEmpty ? nil : removedDefaults }
-        set { removedDefaults = newValue ?? RemovedDefaults() }
     }
 
     public init() {}
 
-    public var isEmpty: Bool { mappings.isEmpty && removedDefaults.isEmpty && extras.isEmpty }
+    public var isEmpty: Bool { defaults.isEmpty && mappings.isEmpty && extras.isEmpty }
 
     /// The default rows of `mode` with the changes, then the rows added. A default row changed in a way this version
-    /// cannot use, such as by a newer version, is left out
+    /// cannot use, such as by a newer version, is left out, so that the default never runs in place of the change
     public func mappings(for mode: TrackingMode) -> [TrackingMapping] {
-        let removed = Set(removedDefaults.ids(for: mode)).union(unreadableDefaultIDs(for: mode))
+        let changes = defaults.changes(for: mode)
         let rows = TrackingMapping.defaultMappings(for: mode).compactMap { row -> TrackingMapping? in
-            guard let id = row.defaultID, !removed.contains(id) else { return nil }
-            guard let change = change(of: id, in: mode) else { return row }
-            return Self.usable(change, inheriting: row, in: mode)
+            switch row.defaultID.flatMap({ changes[$0] }) {
+            case nil: row
+            case .changed(let change): Self.usable(change, inheriting: row, in: mode)
+            case .removed, .unreadable: nil
+            }
         }
-        return rows + mappings.elements.filter { $0.defaultID == nil && $0.entry(for: mode) != nil }
+        return rows + mappings.elements.filter { $0.entry(for: mode) != nil }
     }
 
     /// The default rows that resetting `mode` brings back. The ones whose changes this version cannot use stay out,
-    /// as in ``mappings(for:)``, so that the default never runs in place of the change
+    /// as in ``mappings(for:)``
     public func defaultMappings(for mode: TrackingMode) -> [TrackingMapping] {
-        let unreadable = unreadableDefaultIDs(for: mode)
+        let changes = defaults.changes(for: mode)
         return TrackingMapping.defaultMappings(for: mode).filter { row in
-            guard let id = row.defaultID, !unreadable.contains(id) else { return false }
-            guard let change = change(of: id, in: mode) else { return true }
-            return Self.usable(change, inheriting: row, in: mode) != nil
+            guard let id = row.defaultID else { return false }
+            return !Self.hides(changes[id], row: row, in: mode)
         }
-    }
-
-    private func change(of defaultID: String, in mode: TrackingMode) -> TrackingMapping? {
-        mappings.elements.first { $0.defaultID == defaultID && $0.isOnly(in: mode) }
-    }
-
-    /// The default rows of `mode` changed by rows this version cannot read at all, such as ones whose input settings
-    /// need an unknown feature. Such a row still names the default row it changes
-    private func unreadableDefaultIDs(for mode: TrackingMode) -> Set<String> {
-        Set(mappings.unreadableElements.compactMap { json in
-            guard case .object(let fields) = json, case .string(let id)? = fields["default"],
-                  case .string(let modeName)? = fields["mode"], modeName == mode.setupKey else { return nil }
-            return id
-        })
     }
 
     /// Keeps the changes that make the default rows of `mode` into `rows`
     public mutating func update(_ rows: [TrackingMapping], for mode: TrackingMode) {
-        let defaults = TrackingMapping.defaultMappings(for: mode)
-        var changed = rows.filter { $0.defaultID == nil || $0.hasChanges }
-        // Each row of the table takes the place of the one it was read from, so that a row of every mode keeps its
-        // place among the rows of the other mode. Rows not in the table are kept as they were: the rows this version
-        // cannot use, and the changes to the default rows it does not have or cannot use
-        var elements: [TrackingMapping] = []
-        var keptDefaultIDs: Set<String> = []
-        for mapping in mappings.elements {
-            if Self.isListed(mapping, in: mode, defaults: defaults) {
-                if let index = changed.firstIndex(where: { $0.id == mapping.id }) {
-                    elements.append(changed.remove(at: index))
-                }
+        var changes = defaults.changes(for: mode)
+        // The changes to default rows this version does not have, and the ones it cannot use, stay as they were
+        for row in TrackingMapping.defaultMappings(for: mode) {
+            guard let id = row.defaultID, !Self.hides(changes[id], row: row, in: mode) else { continue }
+            if let listed = rows.first(where: { $0.defaultID == id }) {
+                changes[id] = listed.hasChanges ? .changed(listed) : nil
+            } else if case .removed? = changes[id] {
+                continue
             } else {
-                elements.append(mapping)
-                if mapping.isOnly(in: mode), let id = mapping.defaultID {
-                    keptDefaultIDs.insert(id)
-                }
+                changes[id] = .removed([:])
             }
         }
-        mappings.elements = elements + changed
+        defaults.set(changes, for: mode)
 
-        // The default rows of another version that this one does not have stay removed
-        let defaultIDs = defaults.compactMap(\.defaultID)
-        let presentIDs = Set(rows.compactMap(\.defaultID)).union(keptDefaultIDs).union(unreadableDefaultIDs(for: mode))
-        let removed = defaultIDs.filter { !presentIDs.contains($0) }
-            + removedDefaults.ids(for: mode).filter { !defaultIDs.contains($0) }
-        removedDefaults.set(removed, for: mode)
+        // Each added row of the table takes the place of the one it was read from, so that a row of every mode keeps
+        // its place among the rows of the other mode. The rows not in the table are kept as they were
+        var added = rows.filter { $0.defaultID == nil }
+        var elements: [TrackingMapping] = []
+        for mapping in mappings.elements {
+            guard mapping.entry(for: mode) != nil else {
+                elements.append(mapping)
+                continue
+            }
+            if let index = added.firstIndex(where: { $0.id == mapping.id }) {
+                elements.append(added.remove(at: index))
+            }
+        }
+        mappings.elements = elements + added
     }
 
-    /// Whether ``mappings(for:)`` lists the saved row
-    private static func isListed(_ mapping: TrackingMapping, in mode: TrackingMode, defaults: [TrackingMapping]) -> Bool {
-        guard let id = mapping.defaultID else { return mapping.entry(for: mode) != nil }
-        guard mapping.isOnly(in: mode), let row = defaults.first(where: { $0.defaultID == id }) else { return false }
-        return usable(mapping, inheriting: row, in: mode) != nil
+    /// Whether the change keeps the default row out of the table without being a removal the user made
+    private static func hides(_ change: DefaultChange?, row: TrackingMapping, in mode: TrackingMode) -> Bool {
+        switch change {
+        case nil, .removed: false
+        case .changed(let change): usable(change, inheriting: row, in: mode) == nil
+        case .unreadable: true
+        }
     }
 
     private static func usable(_ change: TrackingMapping, inheriting row: TrackingMapping, in mode: TrackingMode) -> TrackingMapping? {
@@ -120,41 +110,85 @@ public struct TrackingMappingChanges: SetupFile {
     }
 }
 
-/// The IDs of the default rows removed, by mode. Elements that are not IDs and modes this version does not know,
-/// which a newer version may write, are kept as they were. The value of a mode this version knows has to be a list,
-/// as the removals could not be kept otherwise
-private struct RemovedDefaults: Codable, Sendable, Equatable {
+/// What became of one default row. The mode and the row's ID are where the change is kept, so the change cannot name
+/// another row or mode, nor be both a change and a removal
+private enum DefaultChange: Sendable, Equatable {
+    case changed(TrackingMapping)
+    /// With the items a newer version added to the removal
+    case removed([String: SetupJSON])
+    /// One that this version cannot read, such as one that needs an unknown feature, written back as it was
+    case unreadable(SetupJSON)
+
+    private static let removedKey = "removed"
+
+    init(_ json: SetupJSON, defaultID: String, mode: TrackingMode) {
+        guard case .object(var fields) = json else {
+            self = .unreadable(json)
+            return
+        }
+        if let removed = fields.removeValue(forKey: Self.removedKey) {
+            let needsFeatures = fields["requires"].map { $0 != .array([]) } ?? false
+            self = removed == .bool(true) && !needsFeatures ? .removed(fields) : .unreadable(json)
+            return
+        }
+        guard var change = try? json.decoded(as: TrackingMapping.self) else {
+            self = .unreadable(json)
+            return
+        }
+        change.makeChange(ofDefault: defaultID, in: mode)
+        self = .changed(change)
+    }
+
+    /// The mode and the ID are left out, as where the change is kept names them
+    func json() throws -> SetupJSON {
+        switch self {
+        case .changed(let mapping):
+            guard case .object(var fields) = try SetupJSON(encoding: mapping) else { return .object([:]) }
+            fields[TrackingMapping.modeKey] = nil
+            return .object(fields)
+        case .removed(let extras):
+            return .object(extras.merging([Self.removedKey: .bool(true)]) { _, removed in removed })
+        case .unreadable(let json):
+            return json
+        }
+    }
+}
+
+/// The changes by mode and by the ID of the default row. The modes this version does not know, which a newer version
+/// may write, are kept as they were. The value of a mode this version knows has to be an object, as its changes could
+/// not be kept otherwise
+private struct DefaultChanges: Codable, Sendable, Equatable {
     private var modes: [String: SetupJSON] = [:]
+    private var changesByMode: [TrackingMode: [String: DefaultChange]] = [:]
 
     init() {}
 
     init(from decoder: any Decoder) throws {
         modes = try [String: SetupJSON](from: decoder)
-        for mode in [TrackingMode.blendShape, .perfectSync] {
-            guard let value = modes[mode.setupKey] else { continue }
-            guard case .array = value else {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "\(mode.setupKey) is not a list"))
+        for mode in TrackingMode.setupModes {
+            guard let value = modes.removeValue(forKey: mode.setupKey) else { continue }
+            guard case .object(let changes) = value else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "\(mode.setupKey) is not an object"))
             }
+            changesByMode[mode] = changes.reduce(into: [:]) { $0[$1.key] = DefaultChange($1.value, defaultID: $1.key, mode: mode) }
         }
     }
 
     func encode(to encoder: any Encoder) throws {
-        try modes.encode(to: encoder)
+        var all = modes
+        for (mode, changes) in changesByMode where !changes.isEmpty {
+            all[mode.setupKey] = .object(try changes.mapValues { try $0.json() })
+        }
+        try all.encode(to: encoder)
     }
 
-    var isEmpty: Bool { modes.isEmpty }
+    var isEmpty: Bool { modes.isEmpty && changesByMode.values.allSatisfy(\.isEmpty) }
 
-    func ids(for mode: TrackingMode) -> [String] {
-        elements(for: mode).compactMap { if case .string(let id) = $0 { id } else { nil } }
+    func changes(for mode: TrackingMode) -> [String: DefaultChange] {
+        changesByMode[mode] ?? [:]
     }
 
-    mutating func set(_ ids: [String], for mode: TrackingMode) {
-        let others = elements(for: mode).filter { if case .string = $0 { false } else { true } }
-        let elements = ids.map(SetupJSON.string) + others
-        modes[mode.setupKey] = elements.isEmpty ? nil : .array(elements)
-    }
-
-    private func elements(for mode: TrackingMode) -> [SetupJSON] {
-        if case .array(let elements)? = modes[mode.setupKey] { elements } else { [] }
+    mutating func set(_ changes: [String: DefaultChange], for mode: TrackingMode) {
+        changesByMode[mode] = changes.isEmpty ? nil : changes
     }
 }

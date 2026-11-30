@@ -45,7 +45,7 @@ extension SetupPreserved: Identifiable where Value: Identifiable {
 
 extension SetupPreserved: Equatable where Value: Equatable {}
 
-extension SetupJSON {
+public extension SetupJSON {
     init(encoding value: some Encodable) throws {
         self = try JSONDecoder().decode(SetupJSON.self, from: JSONEncoder().encode(value))
     }
@@ -53,7 +53,9 @@ extension SetupJSON {
     func decoded<Value: Decodable>(as type: Value.Type) throws -> Value {
         try JSONDecoder().decode(type, from: JSONEncoder().encode(self))
     }
+}
 
+extension SetupJSON {
     enum PathComponent: Sendable, Equatable {
         case key(String)
         /// An element of a list, found again by its `id` when it has one, or else by its place while the list has

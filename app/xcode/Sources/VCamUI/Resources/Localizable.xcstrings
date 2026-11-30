@@ -5314,6 +5314,29 @@
         }
       }
     },
+    "modelListNeedsNewerApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model list was saved by a newer version of the app, so models cannot be added. Update the app, then try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルの一覧が新しい版のアプリで保存されているため、モデルを追加できません。アプリを更新してから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델 목록이 새 버전의 앱에서 저장되어 모델을 추가할 수 없습니다. 앱을 업데이트한 후 다시 시도해 주세요."
+          }
+        }
+      }
+    },
     "modelMissing": {
       "extractionState": "manual",
       "localizations": {

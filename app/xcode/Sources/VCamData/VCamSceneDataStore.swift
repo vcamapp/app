@@ -45,16 +45,18 @@ public struct VCamSceneDataStore {
         if scene.isWrittenByNewerVersion || Self.isWrittenByNewerVersion(at: url) {
             throw SceneSaveError.writtenByNewerVersion
         }
-        try FileManager.default.createDirectoryIfNeeded(at: sceneRootURL)
 
         let encoder = JSONEncoder()
         let data = try encoder.encode(scene)
-        if registeringSceneID {
+        // A scene whose registration failed, such as while a newer version's list is only read, is registered on its
+        // first save instead of being written where no launch finds it
+        if registeringSceneID || !FileManager.default.fileExists(at: url) {
             // Register the ID before writing the file: a registered ID whose file is missing
             // is repaired by loadAndRepair at launch, but an unregistered scene file
             // would never be discovered again
             try addSceneIdIfNeeded()
         }
+        try FileManager.default.createDirectoryIfNeeded(at: sceneRootURL)
         try data.write(to: url, options: .atomic)
         uniDebugLog("scene saved: " + url.path(percentEncoded: false))
     }

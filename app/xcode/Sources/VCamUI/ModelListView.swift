@@ -96,6 +96,19 @@ func loadModel(_ item: ModelItem, modelManager: ModelManager = .shared) async {
     }
 }
 
+/// Adds a model file to the library and loads it, as dropping it on the main window does
+@MainActor
+public func addAndLoadModel(from url: URL) async {
+    let item: ModelItem
+    do {
+        item = try await ModelManager.shared.saveModel(from: url)
+    } catch {
+        showModelSaveFailure(error)
+        return
+    }
+    await loadModel(item)
+}
+
 @MainActor
 func showModelSaveFailure(_ error: any Error) {
     // A file that isn't a VRM is the user's file, not a bug

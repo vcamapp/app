@@ -70,6 +70,8 @@ public final class ModelManager {
     }
 
     public func saveModel(from source: URL, name: String? = nil) async throws -> ModelItem {
+        // A model added now would be in no list after the next launch, and lose its name
+        guard !isMetaReadOnly else { throw ModelManagerError.modelListFromNewerApp }
         guard let format = Self.packageFormat, source.pathExtension.lowercased() == format.fileExtension else {
             return try await saveModel(from: source, name: name, setupURL: nil, thumbnail: nil)
         }
@@ -86,16 +88,16 @@ public final class ModelManager {
         return try await saveModel(
             from: contents.modelURL, name: name ?? Self.receivedName(contents.name),
             sourceName: source.deletingPathExtension().lastPathComponent, setupURL: contents.setupURL, thumbnail: thumbnail,
-            avatarId: contents.avatarId, movesFiles: true)
+            lineageId: contents.lineageId, movesFiles: true)
     }
 
     /// - Parameters:
     ///   - sourceName: The name when neither `name` nor the model's metadata gives one. Nil names it after `source`
-    ///   - avatarId: The ID that the package of the model carries, or nil to make one when the model is first exported
+    ///   - lineageId: The ID that the package of the model carries, or nil to make one when the model is first exported
     ///   - movesFiles: Whether the model and setup are moved rather than copied, as they are when extracted for this import
     private func saveModel(
         from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?,
-        avatarId: UUID? = nil, movesFiles: Bool = false
+        lineageId: UUID? = nil, movesFiles: Bool = false
     ) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
@@ -126,14 +128,16 @@ public final class ModelManager {
                     try FileManager.default.copyItem(at: setupURL, to: destination)
                 }
             }
-            if let avatarId {
-                try Self.writeAvatarId(avatarId, in: staging)
+            if let lineageId {
+                var details = ModelDetails()
+                details.lineageId = lineageId
+                try details.write(to: staging)
             }
             let fallbackName = sourceName ?? (variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent)
             modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? fallbackName
-            image = image ?? meta?.image
+            image = image ?? meta?.image.flatMap(Self.thumbnail(ofImageData:))
             if let image {
-                try? image.write(to: staging.appending(path: Models.Model.thumbnailFileName))
+                try? image.write(to: staging.appending(path: Models.Model.thumbnailFileName), options: .atomic)
             }
             try FileManager.default.moveItem(at: staging, to: modelInfo.rootURL)
         } catch {
@@ -155,13 +159,23 @@ public final class ModelManager {
     private nonisolated static let thumbnailSide = 512
 
     /// The name another person's file gives, or nil when it gives none.
-    /// Control characters and bidirectional overrides are dropped, as they can make a name show as another
+    /// Invisible characters are dropped, as they can make a name show as another or break the lines of the list,
+    /// except the joiners that emoji and some scripts are written with. The length is counted in scalars too,
+    /// as one character can stack any number of marks
     static func receivedName(_ name: String?) -> String? {
         let visible = name.map { name in
-            String(name.unicodeScalars.filter { $0.properties.generalCategory != .control && !$0.properties.isBidiControl })
+            String(String.UnicodeScalarView(name.unicodeScalars.filter(isVisibleInName).prefix(maximumReceivedNameLength * 4)))
         }
         guard let name = visible?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
         return String(name.prefix(maximumReceivedNameLength))
+    }
+
+    private static func isVisibleInName(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .control, .lineSeparator, .paragraphSeparator: false
+        case .format: scalar == "\u{200C}" || scalar == "\u{200D}"
+        default: !scalar.properties.isBidiControl
+        }
     }
 
     /// A thumbnail from another person's file: only a PNG of a size that is safe to decode, shrunk to a thumbnail
@@ -178,6 +192,11 @@ public final class ModelManager {
     /// A thumbnail of the image the user picked. A photo at full size would make an avatar file too large to add again
     private nonisolated static func thumbnail(ofImageAt url: URL) -> Data? {
         CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(thumbnail(of:))
+    }
+
+    /// A thumbnail of the image in a model, which is kept at the model's size otherwise
+    private nonisolated static func thumbnail(ofImageData data: Data) -> Data? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap(thumbnail(of:))
     }
 
     private nonisolated static func thumbnail(of source: CGImageSource) -> Data? {
@@ -223,23 +242,23 @@ public final class ModelManager {
         return try? ModelMetaLoader.load(from: destinationURL)
     }
 
-    /// Kept in the model's directory rather than in the model list, so that it stays when the list is made again
-    private nonisolated static let avatarIdFileName = "avatar-id"
-
-    private nonisolated static func writeAvatarId(_ avatarId: UUID, in modelDirectory: URL) throws {
-        try Data(avatarId.uuidString.utf8).write(to: modelDirectory.appending(path: avatarIdFileName), options: .atomic)
-    }
-
     /// The ID every export of the model carries, made on the first export. A duplicate gets its own,
-    /// as it is set up apart from the original
-    nonisolated static func avatarId(of model: Models.Model) throws -> UUID {
-        let url = model.rootURL.appending(path: avatarIdFileName)
-        if let data = try? Data(contentsOf: url), let avatarId = UUID(uuidString: String(decoding: data, as: UTF8.self)) {
-            return avatarId
+    /// as it is set up apart from the original. A file of a newer version is never written, and its export carries none
+    nonisolated static func lineageId(of model: Models.Model) throws -> UUID? {
+        var details: ModelDetails
+        do {
+            details = try ModelDetails.read(in: model.rootURL) ?? ModelDetails()
+        } catch {
+            Logger.error(error)
+            return nil
         }
-        let avatarId = UUID()
-        try writeAvatarId(avatarId, in: model.rootURL)
-        return avatarId
+        if let lineageId = details.lineageId {
+            return lineageId
+        }
+        let lineageId = UUID()
+        details.lineageId = lineageId
+        try details.write(to: model.rootURL)
+        return lineageId
     }
 
 #if FEATURE_3
@@ -289,6 +308,7 @@ public final class ModelManager {
         guard item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
+        guard !isMetaReadOnly else { throw ModelManagerError.modelListFromNewerApp }
         Self.writePendingSetup()
         return try await saveModel(
             from: item.model.modelURL,
@@ -313,7 +333,7 @@ public final class ModelManager {
             name: item.model.localizedName,
             thumbnailURL: thumbnail == nil ? nil : thumbnailURL,
             setupURL: Self.existing(item.model.setupURL),
-            avatarId: try Self.avatarId(of: item.model))
+            lineageId: try Self.lineageId(of: item.model))
         try await format.package(contents, to: destination)
     }
 
@@ -335,7 +355,8 @@ public final class ModelManager {
             } else {
                 try FileManager.default.moveItem(at: staged, to: model.modelURL)
             }
-            if !FileManager.default.fileExists(at: model.thumbnailURL), let image = await metadata.value?.image {
+            if !FileManager.default.fileExists(at: model.thumbnailURL),
+               let image = await metadata.value?.image.flatMap(Self.thumbnail(ofImageData:)) {
                 try? saveThumbnail(image, for: model)
                 updateThumbnail(for: item, image: image)
             }
@@ -502,7 +523,7 @@ public final class ModelManager {
     }
 
     private func saveThumbnail(_ image: Data, for model: Models.Model) throws {
-        try image.write(to: model.rootURL.appending(path: Models.Model.thumbnailFileName))
+        try image.write(to: model.rootURL.appending(path: Models.Model.thumbnailFileName), options: .atomic)
     }
 }
 
@@ -534,12 +555,14 @@ public enum ModelManagerError: Error {
     case modelTooLarge
     /// The setup and its assets are more than an avatar file can carry
     case setupTooLarge
+    /// A newer version of the app saved the model list, which this one only reads
+    case modelListFromNewerApp
 
     /// The file the user picked is the cause, not a bug
     public var isCausedByFile: Bool {
         switch self {
         case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge, .setupTooLarge: true
-        case .modelURLNotFound, .invalidImage, .invalidModelDirectory: false
+        case .modelURLNotFound, .invalidImage, .invalidModelDirectory, .modelListFromNewerApp: false
         }
     }
 }

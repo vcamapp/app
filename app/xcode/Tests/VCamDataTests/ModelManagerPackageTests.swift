@@ -13,7 +13,7 @@ struct ModelManagerPackageTests {
 
     @Test
     func aPackageIsExtractedInTheLibraryAndMovedIntoTheModel() async throws {
-        let avatarId = UUID()
+        let lineageId = UUID()
         let extracted = Recorder()
         let model = model
         let manager = ModelManager(models: [])
@@ -27,7 +27,7 @@ struct ModelManagerPackageTests {
             try model.write(to: directory.appending(path: "model.vrm"))
             return .init(
                 modelURL: directory.appending(path: "model.vrm"), name: "\u{202E}mulP\u{7}\n", thumbnailURL: nil, setupURL: setup,
-                avatarId: avatarId)
+                lineageId: lineageId)
         } write: { _, _ in }
         defer { ModelManager.packageFormat = nil }
 
@@ -40,13 +40,14 @@ struct ModelManagerPackageTests {
         #expect(try Data(contentsOf: item.model.modelURL) == model)
         #expect(FileManager.default.fileExists(at: item.model.setupURL.appending(path: "driven-parts.json")))
         #expect(item.model.displayName == "mulP")
-        #expect(try ModelManager.avatarId(of: item.model) == avatarId)
+        #expect(try ModelManager.lineageId(of: item.model) == lineageId)
 
         let copy = try await manager.duplicateModel(item)
         defer { try? manager.deleteModel(copy) }
-        let copyId = try ModelManager.avatarId(of: copy.model)
-        #expect(copyId != avatarId)
-        #expect(try ModelManager.avatarId(of: copy.model) == copyId)
+        let copyId = try #require(try ModelManager.lineageId(of: copy.model))
+        #expect(copyId != lineageId)
+        #expect(try ModelManager.lineageId(of: copy.model) == copyId)
+        #expect(FileManager.default.fileExists(at: copy.model.rootURL.appending(path: ModelDetails.fileName)))
     }
 
     @Test
@@ -69,11 +70,28 @@ struct ModelManagerPackageTests {
     }
 
     @Test
-    func aReceivedNameKeepsOnlyWhatIsShown() {
+    func aReceivedNameKeepsOnlyWhatIsShown() throws {
         #expect(ModelManager.receivedName(" \u{2066}Plum\u{2069}\u{200F} ") == "Plum")
         #expect(ModelManager.receivedName("Pl\u{0}um\u{1B}[31m") == "Plum[31m")
         #expect(ModelManager.receivedName("\u{202A}\u{7}") == nil)
         #expect(ModelManager.receivedName(String(repeating: "あ", count: 101)) == String(repeating: "あ", count: 100))
+        #expect(ModelManager.receivedName("Plum\u{200B}\u{FEFF}\u{2028}\u{E0041}") == "Plum")
+        #expect(ModelManager.receivedName("👩\u{200D}💻") == "👩\u{200D}💻")
+        let stacked = try #require(ModelManager.receivedName("a" + String(repeating: "\u{0301}", count: 5000)))
+        #expect(stacked.unicodeScalars.count <= 400)
+    }
+
+    @Test
+    func aModelOfANewerVersionKeepsItsDetailsAndExportsWithoutALineage() throws {
+        let model = Models.Model(name: UUID().uuidString, type: .vrm)
+        try FileManager.default.createDirectory(at: model.rootURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: model.rootURL) }
+        let file = Data(#"{"version":2,"lineageId":"6F9619FF-8B86-D011-B42D-00C04FC964FF"}"#.utf8)
+        let url = model.rootURL.appending(path: ModelDetails.fileName)
+        try file.write(to: url)
+
+        #expect(try ModelManager.lineageId(of: model) == nil)
+        #expect(try Data(contentsOf: url) == file)
     }
 
     private func makeSource() throws -> URL {

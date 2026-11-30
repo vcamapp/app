@@ -60,14 +60,7 @@ public extension VCamRootContainerView {
     /// exactly like the ones loaded from the model list
     private func loadAvatar(from url: URL) {
         Task {
-            let item: ModelItem
-            do {
-                item = try await ModelManager.shared.saveModel(from: url)
-            } catch {
-                showModelSaveFailure(error)
-                return
-            }
-            await loadModel(item)
+            await addAndLoadModel(from: url)
         }
     }
 

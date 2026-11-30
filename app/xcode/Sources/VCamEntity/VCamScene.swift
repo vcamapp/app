@@ -71,11 +71,12 @@ public struct VCamScene: Codable, Identifiable, Sendable {
         }
         version = try container.decodeIfPresent(Int.self, forKey: .version)
         isWrittenByNewerVersion = try SetupFileHeader(from: decoder).error(currentVersion: Self.currentVersion) != nil
-        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false)
+        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false, isFile: true)
     }
 
     public func encode(to encoder: any Encoder) throws {
         try SetupExtras.encode(extras, to: encoder)
+        try SetupGenerator.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)

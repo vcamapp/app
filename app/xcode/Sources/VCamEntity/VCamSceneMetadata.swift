@@ -36,11 +36,12 @@ public struct VCamSceneMetadata: Codable {
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
         sceneIds = try container.decode([Int32].self, forKey: .sceneIds)
         isWrittenByNewerVersion = try SetupFileHeader(from: decoder).error(currentVersion: Self.currentVersion) != nil
-        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false)
+        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false, isFile: true)
     }
 
     public func encode(to encoder: any Encoder) throws {
         try SetupExtras.encode(extras, to: encoder)
+        try SetupGenerator.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(version, forKey: .version)
         try container.encode(sceneIds, forKey: .sceneIds)

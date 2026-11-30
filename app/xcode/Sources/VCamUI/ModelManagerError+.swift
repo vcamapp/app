@@ -9,6 +9,7 @@ extension ModelManagerError: LocalizedError {
         case .packageFromNewerApp: String(localized: .avatarFileNeedsNewerApp)
         case .modelTooLarge: String(localized: .modelTooLargeToExport)
         case .setupTooLarge: String(localized: .setupTooLargeToExport)
+        case .modelListFromNewerApp: String(localized: .modelListNeedsNewerApp)
         case .modelURLNotFound, .invalidImage, .invalidModelDirectory: nil
         }
     }
