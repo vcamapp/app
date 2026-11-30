@@ -175,14 +175,15 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     }
 
     /// Limits the mapping to `mode`, or lets it apply in every mode with nil. A mapping of every mode is the avatar's,
-    /// which is never a default row
+    /// which is never a default row and works with the app's input settings (``calibrated(by:for:)``), so it keeps
+    /// none of the modes
     public mutating func restrict(to mode: TrackingMode?) {
         modeName = mode?.setupKey
-        if mode == nil {
-            leaveDefaultRow()
-        }
         if let mode {
             adjustments = adjustments.filter { $0.key == mode.setupKey }
+        } else {
+            leaveDefaultRow()
+            adjustments = adjustments.filter { TrackingMode(setupKey: $0.key) == nil }
         }
     }
 
@@ -215,6 +216,20 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
 
     public func filter(for mode: TrackingMode) -> TrackingFilter {
         adjustments[mode.setupKey]?.smoothing?.filter ?? definition(for: mode)?.filter ?? .none
+    }
+
+    /// The row with the input settings of `calibration` in place of its own in `mode`, which an avatar's row works
+    /// with. The avatar travels to other people and cameras, and fitting an input to the user then reaches its rows too
+    public func calibrated(by calibration: TrackingInputCalibration, for mode: TrackingMode) -> TrackingMapping {
+        var row = self
+        row.adjustments[mode.setupKey] = inputKey(for: mode).flatMap { calibration.adjustment(forInputKey: $0, mode: mode) }
+        row.inputBounds = nil
+        return row
+    }
+
+    /// The input settings chosen in `mode`
+    func adjustment(for mode: TrackingMode) -> Adjustment? {
+        adjustments[mode.setupKey]
     }
 
     /// Points the mapping at another input of `mode`. The input ranges of every mode go back to the defaults of the
@@ -525,7 +540,7 @@ public extension TrackingMapping {
     }
 }
 
-private extension TrackingMapping {
+extension TrackingMapping {
     /// The input settings of one mode. Each item left out reads as the default of the mode. The range is a pair, as
     /// the output range
     struct Adjustment: SetupObject, Sendable, Equatable {

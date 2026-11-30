@@ -25,7 +25,13 @@ public final class Tracking {
     public var usesAlternativeFaceTracking: Bool { webCamera.usesAlternativeFaceTracking }
 
     public private(set) var mappings: TrackingMappings
-    @ObservationIgnored private var mappingChanges: TrackingMappingChanges
+    @ObservationIgnored private var mappingChanges: TrackingMappingChanges {
+        didSet { updateInputCalibration() }
+    }
+    /// The input settings of the app's default rows, which the rows an avatar carries work with
+    public private(set) var inputCalibration = TrackingInputCalibration()
+    /// Lets the renderer that applies the avatar's rows follow ``inputCalibration``
+    @ObservationIgnored public var onInputCalibrationChange: (TrackingInputCalibration) -> Void = { _ in }
     /// Where the changes are saved, or nil while they are not. A file that could not be read is kept as it is
     @ObservationIgnored private let mappingsDirectory: URL?
     /// The saved changes could not be read, such as ones a newer version wrote, so the edits of this run are not saved
@@ -57,6 +63,7 @@ public final class Tracking {
         self.isMappingsFileUnreadable = isMappingsFileUnreadable
         self.mappingsDirectory = isMappingsFileUnreadable ? nil : mappingsDirectory
         mappings = TrackingMappings(blendShape: mappingChanges.mappings(for: .blendShape))
+        inputCalibration = Self.inputCalibration(of: mappingChanges)
 
         let smoothing = TrackingSmoothing(value: UserDefaults.standard.value(for: .mocapNetworkInterpolation))
         iFacialMocapReceiver = FacialMocapReceiver(smoothing: smoothing)
@@ -184,6 +191,23 @@ public final class Tracking {
             return
         }
         setMappings(mappingChanges.defaultMappings(for: mode), for: mode)
+    }
+
+    private func updateInputCalibration() {
+        let calibration = Self.inputCalibration(of: mappingChanges)
+        guard calibration != inputCalibration else { return }
+        inputCalibration = calibration
+        onInputCalibrationChange(calibration)
+    }
+
+    /// Taken from the changes rather than the rows listed, as the Perfect Sync rows are listed only while the avatar has
+    /// the shapes
+    private static func inputCalibration(of changes: TrackingMappingChanges) -> TrackingInputCalibration {
+        var calibration = TrackingInputCalibration()
+        for mode in [TrackingMode.blendShape, .perfectSync] {
+            calibration.update(changes.mappings(for: mode), for: mode)
+        }
+        return calibration
     }
 
     private func saveMappings() {

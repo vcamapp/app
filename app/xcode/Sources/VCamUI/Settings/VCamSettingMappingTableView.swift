@@ -96,6 +96,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         private var outputKeys: [String] = []
         private var lastHasBlendShapeNames = false
         private var lastMappingsRevision = 0
+        private var lastInputCalibration = TrackingInputCalibration()
         private var inputKeyTitles: [String] = []
         private var outputKeyTitles: [String] = []
 
@@ -111,7 +112,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 let index = self.itemIndexByID[itemID] ?? row
                 guard index >= 0, index < self.store.mappings.count else { return NSView() }
                 let mapping = self.store.mappings[index]
-                return self.makeCell(tableView: tableView, columnID: tableColumn.identifier, mapping: mapping, row: index) ?? NSView()
+                return self.makeCell(tableView: tableView, columnID: tableColumn.identifier, mapping: mapping) ?? NSView()
             }
             self.dataSource = dataSource
             tableView.dataSource = dataSource
@@ -159,15 +160,17 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             if hasBlendShapeChanged {
                 tableView.reloadData()
             } else if inputKeysChanged || outputKeysChanged || revisionChanged || itemIDsChanged {
-                // Cells keep the row they were configured with, and applying a snapshot does not configure the
-                // rows it moves, so a row inserted above would leave them editing their neighbors
                 reloadVisibleRows()
+            } else if store.inputCalibration != lastInputCalibration {
+                // Only the avatar's rows show the input settings of other rows, and the row being dragged is not one
+                reloadAvatarRows()
             }
 
             lastItemIDs = itemIDs
             lastInputKeyIDs = inputKeyIDs
             lastHasBlendShapeNames = hasBlendShapeNames
             lastMappingsRevision = store.mappingsRevision
+            lastInputCalibration = store.inputCalibration
         }
 
         private func revealIfNeeded() {
@@ -192,36 +195,48 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             tableView.reloadData(forRowIndexes: rows, columnIndexes: columns)
         }
 
-        private func reloadRow(_ row: Int) {
+        private func reloadAvatarRows() {
             guard let tableView else { return }
-            guard row >= 0, row < tableView.numberOfRows else { return }
+            let mappings = store.mappings
+            let rows = IndexSet(mappings.indices.filter { store.isKeptWithAvatar(mappings[$0].id) && $0 < tableView.numberOfRows })
+            guard !rows.isEmpty else { return }
+            tableView.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<tableView.tableColumns.count))
+        }
+
+        private func reloadRow(of id: UUID) {
+            guard let tableView, let row = itemIndexByID[id], row < tableView.numberOfRows else { return }
             let columns = IndexSet(integersIn: 0..<tableView.tableColumns.count)
             tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: columns)
         }
 
-        private func makeCell(tableView: NSTableView, columnID: NSUserInterfaceItemIdentifier, mapping: TrackingMapping, row: Int) -> NSView? {
+        private func makeCell(tableView: NSTableView, columnID: NSUserInterfaceItemIdentifier, mapping: TrackingMapping) -> NSView? {
             let mode = store.selectedMode
-            guard let input = mapping.input(for: mode), let output = mapping.output(for: mode) else { return nil }
+            let shown = store.shown(mapping)
+            guard let input = shown.input(for: mode), let output = shown.output(for: mode) else { return nil }
+            // The cells keep the row's ID rather than its place, as the rows can move while a control is being used,
+            // such as when another avatar finishes loading during a drag
+            let id = mapping.id
+            let isInputAdjustable = store.isInputAdjustable(mapping)
             switch columnID {
             case .enabled:
                 let cell = dequeueCell(.checkboxCell, in: tableView) { CheckboxCell() }
-                cell.configure(isEnabled: mapping.isEnabled, row: row) { [weak self] row, state in
-                    self?.toggleEnabled(row: row, state: state)
+                cell.configure(isEnabled: mapping.isEnabled) { [weak self] state in
+                    self?.toggleEnabled(id: id, state: state)
                 }
                 return cell
             case .input:
                 let cell = dequeueCell(.inputCell, in: tableView) { InputCell() }
                 cell.configure(
                     input: input,
-                    row: row,
                     isEnabled: mapping.isEnabled,
+                    isAdjustable: isInputAdjustable,
                     inputKeys: store.inputKeys,
                     inputKeyTitles: inputKeyTitles,
-                    onInputKeyChanged: { [weak self] row, newKey in
-                        self?.inputKeyChanged(row: row, key: newKey)
+                    onInputKeyChanged: { [weak self] newKey in
+                        self?.inputKeyChanged(id: id, key: newKey)
                     },
-                    onRangeChanged: { [weak self] row, min, max in
-                        self?.updateInputRange(row: row, min: min, max: max)
+                    onRangeChanged: { [weak self] min, max in
+                        self?.updateInputRange(id: id, min: min, max: max)
                     }
                 )
                 return cell
@@ -233,30 +248,29 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 let cell = makeOutputCell(in: tableView)
                 cell.configure(
                     output: output,
-                    row: row,
                     isEnabled: mapping.isEnabled,
                     outputKeys: outputKeys,
                     outputKeyTitles: outputKeyTitles,
-                    onEditAvatarOutput: store.isKeptWithAvatar(mapping.id) ? AvatarTrackingMappings.shared.editOutput : nil,
-                    onOutputKeyChanged: { [weak self] row, newKey in
-                        self?.outputKeyChanged(row: row, key: newKey)
+                    onEditAvatarOutput: store.isKeptWithAvatar(id) ? AvatarTrackingMappings.shared.editOutput : nil,
+                    onOutputKeyChanged: { [weak self] newKey in
+                        self?.outputKeyChanged(id: id, key: newKey)
                     },
-                    onOutputTextChanged: { [weak self] row, newText in
-                        self?.outputTextChanged(row: row, text: newText)
+                    onOutputTextChanged: { [weak self] newText in
+                        self?.outputTextChanged(id: id, text: newText)
                     },
-                    onRangeChanged: { [weak self] row, min, max in
-                        self?.updateOutputRange(row: row, min: min, max: max)
+                    onRangeChanged: { [weak self] min, max in
+                        self?.updateOutputRange(id: id, min: min, max: max)
                     }
                 )
                 return cell
             case .filter:
                 let cell = dequeueCell(.filterCell, in: tableView) { FilterCell() }
                 cell.configure(
-                    filter: mapping.filter(for: mode),
-                    row: row,
+                    filter: shown.filter(for: mode),
                     isEnabled: mapping.isEnabled,
-                    onFilterChanged: { [weak self] row, newFilter in
-                        self?.filterChanged(row: row, filter: newFilter)
+                    isAdjustable: isInputAdjustable,
+                    onFilterChanged: { [weak self] newFilter in
+                        self?.filterChanged(id: id, filter: newFilter)
                     }
                 )
                 return cell
@@ -280,53 +294,51 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             return dequeueCell(identifier, in: tableView) { OutputCell(hasBlendShapeNames: hasBlendShapeNames) }
         }
 
-        private func toggleEnabled(row: Int, state: Bool) {
-            updateMapping(at: row, reload: true) { mapping, _ in mapping.isEnabled = state }
+        private func toggleEnabled(id: UUID, state: Bool) {
+            updateMapping(id: id, reload: true) { mapping, _ in mapping.isEnabled = state }
         }
 
-        private func inputKeyChanged(row: Int, key: String) {
-            updateMapping(at: row, reload: true) { $0.setInput(key, for: $1) }
+        private func inputKeyChanged(id: UUID, key: String) {
+            updateMapping(id: id, reload: true) { $0.setInput(key, for: $1) }
         }
 
         // The controls also report what moved nothing, such as the end of a drag that went back to where it began,
         // and only a change is the user's choice that gets saved
-        private func updateInputRange(row: Int, min: Float, max: Float) {
-            updateMapping(at: row) { mapping, mode in
+        private func updateInputRange(id: UUID, min: Float, max: Float) {
+            updateMapping(id: id) { mapping, mode in
                 guard let input = mapping.input(for: mode), (input.rangeMin, input.rangeMax) != (min, max) else { return }
                 mapping.setInputRange(min: min, max: max, for: mode)
             }
         }
 
-        private func outputKeyChanged(row: Int, key: String) {
-            updateMapping(at: row, reload: true) { mapping, _ in
+        private func outputKeyChanged(id: UUID, key: String) {
+            updateMapping(id: id, reload: true) { mapping, _ in
                 guard mapping.outputKey != key else { return }
                 mapping.setOutput(key)
             }
         }
 
-        private func outputTextChanged(row: Int, text: String) {
-            updateMapping(at: row) { mapping, _ in mapping.renameOutput(text) }
+        private func outputTextChanged(id: UUID, text: String) {
+            updateMapping(id: id) { mapping, _ in mapping.renameOutput(text) }
         }
 
-        private func updateOutputRange(row: Int, min: Float, max: Float) {
-            updateMapping(at: row) { mapping, mode in
+        private func updateOutputRange(id: UUID, min: Float, max: Float) {
+            updateMapping(id: id) { mapping, mode in
                 guard mapping.outputRange(for: mode) != (min, max) else { return }
                 mapping.setOutputRange(min: min, max: max)
             }
         }
 
-        private func filterChanged(row: Int, filter: TrackingFilter) {
-            updateMapping(at: row) { mapping, mode in
+        private func filterChanged(id: UUID, filter: TrackingFilter) {
+            updateMapping(id: id) { mapping, mode in
                 guard mapping.filter(for: mode) != filter else { return }
                 mapping.setFilter(filter, for: mode)
             }
         }
 
-        private func updateMapping(at row: Int, reload: Bool = false, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
-            let mappings = store.mappings
-            guard mappings.indices.contains(row) else { return }
-            if !store.updateMappings(ids: [mappings[row].id], body), reload {
-                reloadRow(row)
+        private func updateMapping(id: UUID, reload: Bool = false, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
+            if !store.updateMappings(ids: [id], body), reload {
+                reloadRow(of: id)
             }
         }
 
@@ -366,10 +378,13 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             let selectedCount = tableView.selectedRowIndexes.count
 
             switch item.action {
-            case #selector(editInputBounds(_:)), #selector(editOutputBounds(_:)):
+            case #selector(editInputBounds(_:)):
+                return selectedCount == 1 && store.isInputAdjustable(at: tableView.selectedRowIndexes)
+            case #selector(reverseInputDirection(_:)):
+                return selectedCount > 0 && store.isInputAdjustable(at: tableView.selectedRowIndexes)
+            case #selector(editOutputBounds(_:)):
                 return selectedCount == 1
-            case #selector(reverseInputDirection(_:)), #selector(reverseOutputDirection(_:)),
-                #selector(resetToDefault(_:)), #selector(deleteSelected(_:)):
+            case #selector(reverseOutputDirection(_:)), #selector(resetToDefault(_:)), #selector(deleteSelected(_:)):
                 return selectedCount > 0
             default:
                 return true
@@ -548,8 +563,7 @@ private final class MappingTableView: NSTableView {
 
 private final class CheckboxCell: NSView {
     private let checkbox: NSButton
-    private var row: Int = 0
-    private var onToggle: ((Int, Bool) -> Void)?
+    private var onToggle: ((Bool) -> Void)?
 
     init() {
         checkbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -569,11 +583,10 @@ private final class CheckboxCell: NSView {
     }
 
     @objc private func checkboxToggled() {
-        onToggle?(row, checkbox.state == .on)
+        onToggle?(checkbox.state == .on)
     }
 
-    func configure(isEnabled: Bool, row: Int, onToggle: @escaping (Int, Bool) -> Void) {
-        self.row = row
+    func configure(isEnabled: Bool, onToggle: @escaping (Bool) -> Void) {
         self.onToggle = onToggle
         checkbox.state = isEnabled ? .on : .off
     }
@@ -697,13 +710,18 @@ private final class MappingRangeControl: NSView {
         slider.setOnEditingEnded(handler)
     }
 
-    func configure(min: Float, max: Float, bounds: ClosedRange<Float>, isEnabled: Bool) {
+    /// - Parameter isAdjustable: False to show a range that is set elsewhere
+    func configure(min: Float, max: Float, bounds: ClosedRange<Float>, isEnabled: Bool, isAdjustable: Bool = true) {
         slider.update(
             minValue: min,
             maxValue: max,
             min: bounds.lowerBound,
             max: bounds.upperBound
         )
+        slider.isEditable = isAdjustable
+        slider.alphaValue = isAdjustable ? 1 : 0.6
+        // The slider passes the pointer through while it cannot be changed, so the note is on what holds it
+        toolTip = isAdjustable ? nil : String(localized: .trackingMappingAvatarInputNote)
         alphaValue = isEnabled ? 1.0 : 0.5
     }
 }
@@ -753,10 +771,9 @@ private final class InputCell: NSView {
     private let popupButton: MappingPopUpButton
     private let rangeControl: MappingRangeControl
 
-    private var onInputKeyChanged: ((Int, String) -> Void)?
-    private var onRangeChanged: ((Int, Float, Float) -> Void)?
+    private var onInputKeyChanged: ((String) -> Void)?
+    private var onRangeChanged: ((Float, Float) -> Void)?
     private var inputKeys: [String] = []
-    private var row: Int = 0
 
     init() {
         popupButton = MappingPopUpButton()
@@ -768,8 +785,7 @@ private final class InputCell: NSView {
         popupButton.action = #selector(popupButtonChanged)
 
         rangeControl.setOnRangeChanged { [weak self] min, max in
-            guard let self else { return }
-            self.onRangeChanged?(self.row, min, max)
+            self?.onRangeChanged?(min, max)
         }
 
         addSubview(rangeControl)
@@ -783,19 +799,18 @@ private final class InputCell: NSView {
     @objc private func popupButtonChanged() {
         let selectedIndex = popupButton.indexOfSelectedItem
         guard selectedIndex >= 0, selectedIndex < inputKeys.count else { return }
-        onInputKeyChanged?(row, inputKeys[selectedIndex])
+        onInputKeyChanged?(inputKeys[selectedIndex])
     }
 
     func configure(
         input: TrackingMappingEntry.InputKey,
-        row: Int,
         isEnabled: Bool,
+        isAdjustable: Bool,
         inputKeys: [String],
         inputKeyTitles: [String],
-        onInputKeyChanged: @escaping (Int, String) -> Void,
-        onRangeChanged: @escaping (Int, Float, Float) -> Void
+        onInputKeyChanged: @escaping (String) -> Void,
+        onRangeChanged: @escaping (Float, Float) -> Void
     ) {
-        self.row = row
         self.onInputKeyChanged = onInputKeyChanged
         self.onRangeChanged = onRangeChanged
 
@@ -805,7 +820,8 @@ private final class InputCell: NSView {
             min: input.rangeMin,
             max: input.rangeMax,
             bounds: input.bounds,
-            isEnabled: isEnabled
+            isEnabled: isEnabled,
+            isAdjustable: isAdjustable
         )
     }
 }
@@ -815,12 +831,11 @@ private final class OutputCell: NSView {
     private let textField: NSTextField?
     private let rangeControl: MappingRangeControl
 
-    private var onOutputKeyChanged: ((Int, String) -> Void)?
-    private var onOutputTextChanged: ((Int, String) -> Void)?
-    private var onRangeChanged: ((Int, Float, Float) -> Void)?
+    private var onOutputKeyChanged: ((String) -> Void)?
+    private var onOutputTextChanged: ((String) -> Void)?
+    private var onRangeChanged: ((Float, Float) -> Void)?
     private var outputKeys: [String] = []
     private let hasBlendShapeNames: Bool
-    private var row: Int = 0
 
     init(
         hasBlendShapeNames: Bool
@@ -857,8 +872,7 @@ private final class OutputCell: NSView {
         }
 
         rangeControl.setOnRangeChanged { [weak self] min, max in
-            guard let self else { return }
-            self.onRangeChanged?(self.row, min, max)
+            self?.onRangeChanged?(min, max)
         }
 
         if let textField {
@@ -875,22 +889,20 @@ private final class OutputCell: NSView {
 
     @objc private func popupButtonChanged() {
         if let selectedIndex = popupButton?.indexOfSelectedItem, selectedIndex >= 0, selectedIndex < outputKeys.count {
-            onOutputKeyChanged?(row, outputKeys[selectedIndex])
+            onOutputKeyChanged?(outputKeys[selectedIndex])
         }
     }
 
     func configure(
         output: TrackingMappingEntry.OutputKey,
-        row: Int,
         isEnabled: Bool,
         outputKeys: [String],
         outputKeyTitles: [String],
         onEditAvatarOutput: ((String) -> Void)?,
-        onOutputKeyChanged: @escaping (Int, String) -> Void,
-        onOutputTextChanged: @escaping (Int, String) -> Void,
-        onRangeChanged: @escaping (Int, Float, Float) -> Void
+        onOutputKeyChanged: @escaping (String) -> Void,
+        onOutputTextChanged: @escaping (String) -> Void,
+        onRangeChanged: @escaping (Float, Float) -> Void
     ) {
-        self.row = row
         self.onOutputKeyChanged = onOutputKeyChanged
         self.onOutputTextChanged = onOutputTextChanged
         self.onRangeChanged = onRangeChanged
@@ -915,7 +927,7 @@ private final class OutputCell: NSView {
 extension OutputCell: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
         guard let textField = obj.object as? NSTextField else { return }
-        onOutputTextChanged?(row, textField.stringValue)
+        onOutputTextChanged?(textField.stringValue)
     }
 }
 
@@ -924,8 +936,7 @@ private final class FilterCell: NSView {
     /// Made when a row with smoothing is first shown, as most of the rows have none
     private var parametersView: FilterParametersView?
 
-    private var onFilterChanged: ((Int, TrackingFilter) -> Void)?
-    private var row: Int = 0
+    private var onFilterChanged: ((TrackingFilter) -> Void)?
     private var currentFilter: TrackingFilter = .none
     private var lastOneEuro: TrackingFilter = .defaultOneEuro
 
@@ -959,7 +970,7 @@ private final class FilterCell: NSView {
             guard let self else { return }
             currentFilter = filter
             lastOneEuro = filter
-            onFilterChanged?(row, filter)
+            onFilterChanged?(filter)
         }
         view.translatesAutoresizingMaskIntoConstraints = false
         view.assignContextMenu(menu)
@@ -986,7 +997,7 @@ private final class FilterCell: NSView {
             currentFilter = .none
         }
         updateParameterUI()
-        onFilterChanged?(row, currentFilter)
+        onFilterChanged?(currentFilter)
     }
 
     private func updateParameterUI() {
@@ -1003,11 +1014,10 @@ private final class FilterCell: NSView {
 
     func configure(
         filter: TrackingFilter,
-        row: Int,
         isEnabled: Bool,
-        onFilterChanged: @escaping (Int, TrackingFilter) -> Void
+        isAdjustable: Bool,
+        onFilterChanged: @escaping (TrackingFilter) -> Void
     ) {
-        self.row = row
         self.onFilterChanged = onFilterChanged
         self.currentFilter = filter
         if case .oneEuro = filter {
@@ -1017,6 +1027,9 @@ private final class FilterCell: NSView {
             filterToggle.state = .off
         }
         updateParameterUI()
+        filterToggle.isEnabled = isAdjustable
+        parametersView?.isEnabled = isAdjustable
+        toolTip = isAdjustable ? nil : String(localized: .trackingMappingAvatarInputNote)
         alphaValue = isEnabled ? 1.0 : 0.5
     }
 }
@@ -1088,6 +1101,14 @@ private final class FilterParametersView: NSView {
     }
 
     override var isFlipped: Bool { true }
+
+    var isEnabled = true {
+        didSet {
+            for row in rows {
+                row.slider.isEnabled = isEnabled
+            }
+        }
+    }
 
     func configure(minCutoff: Float, beta: Float) {
         smoothRow.unit = minCutoff

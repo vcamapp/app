@@ -24,6 +24,15 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
 
     var minValue: Float = 0
     var maxValue: Float = 1
+    /// False to show a range set elsewhere. Clicks then go to what holds the slider, such as the row of a table
+    var isEditable = true {
+        didSet {
+            for textField in [minTextField, maxTextField] {
+                textField.isEditable = isEditable
+                textField.isSelectable = isEditable
+            }
+        }
+    }
     private(set) var min: Float
     private(set) var max: Float
     private let step: Float
@@ -207,6 +216,10 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         self.minValue = simd_clamp(minValue, self.min, self.max)
         self.maxValue = simd_clamp(maxValue, self.min, self.max)
         updateLayout()
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        isEditable ? super.hitTest(point) : nil
     }
 
     public override var intrinsicContentSize: NSSize {

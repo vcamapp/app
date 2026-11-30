@@ -259,6 +259,27 @@ final class MappingDataStore {
         avatarMappings.mappings.contains { $0.id == id }
     }
 
+    /// The input settings that the avatar's rows show and work with
+    var inputCalibration: TrackingInputCalibration {
+        tracking.inputCalibration
+    }
+
+    /// The row as it works. The avatar's rows work with the input settings of the app's rows for the same input, as
+    /// the avatar travels to other people and cameras
+    func shown(_ mapping: TrackingMapping) -> TrackingMapping {
+        isKeptWithAvatar(mapping.id) ? mapping.calibrated(by: tracking.inputCalibration, for: selectedMode) : mapping
+    }
+
+    /// The input range and the smoothing of the avatar's rows are the app's rows' and changed there
+    func isInputAdjustable(_ mapping: TrackingMapping) -> Bool {
+        !isKeptWithAvatar(mapping.id)
+    }
+
+    func isInputAdjustable(at indices: IndexSet) -> Bool {
+        let mappings = mappings
+        return indices.contains { mappings.indices.contains($0) && isInputAdjustable(mappings[$0]) }
+    }
+
     func initialize(blendShapeNames: [String], supportsPerfectSyncMode: Bool, activeMode: TrackingMode?) {
         guard !isInitialized else { return }
 
@@ -320,15 +341,21 @@ final class MappingDataStore {
 
     func bounds(for side: TrackingMappingEntry.Side, at index: Int) -> ClosedRange<Float>? {
         let mappings = mappings
-        return mappings.indices.contains(index) ? mappings[index].bounds(for: side, mode: selectedMode) : nil
+        return mappings.indices.contains(index) ? shown(mappings[index]).bounds(for: side, mode: selectedMode) : nil
     }
 
     func reverseDirection(_ side: TrackingMappingEntry.Side, at indices: IndexSet) {
-        update(at: indices) { $0.reverseDirection(side, for: $1) }
+        update(at: adjustableIndices(indices, for: side)) { $0.reverseDirection(side, for: $1) }
     }
 
     func updateBounds(_ bounds: ClosedRange<Float>, for side: TrackingMappingEntry.Side, at index: Int) {
-        update(at: IndexSet(integer: index)) { $0.updateBounds(bounds, for: side, mode: $1) }
+        update(at: adjustableIndices(IndexSet(integer: index), for: side)) { $0.updateBounds(bounds, for: side, mode: $1) }
+    }
+
+    private func adjustableIndices(_ indices: IndexSet, for side: TrackingMappingEntry.Side) -> IndexSet {
+        guard side == .input else { return indices }
+        let mappings = mappings
+        return indices.filteredIndexSet { mappings.indices.contains($0) && isInputAdjustable(mappings[$0]) }
     }
 
     func resetToDefault(at indices: IndexSet) {
@@ -378,8 +405,9 @@ final class MappingDataStore {
                 saved.append(mapping)
             case (nil, false):
                 removedIDs.insert(mapping.id)
-                // Another copy of the avatar can still have the row, which must not share its ID with the user's own
-                mapping = mapping.duplicate()
+                // Another copy of the avatar can still have the row, which must not share its ID with the user's own.
+                // The row keeps working with the input settings it worked with, now as its own
+                mapping = mapping.calibrated(by: tracking.inputCalibration, for: mode).duplicate()
                 mapping.restrict(to: mode)
                 own.append(mapping)
                 movedID = mapping.id

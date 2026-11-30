@@ -9063,6 +9063,29 @@
         }
       }
     },
+    "trackingMappingAvatarInputNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The avatar's rows use the input range and smoothing of the built-in row with the same input. Change them in that row."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アバターの行は、同じ入力の初期設定の行と同じ入力の範囲とスムージングで動きます。変えるときは、その行で変えてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아바타의 행은 같은 입력의 기본 행과 같은 입력 범위와 스무딩으로 움직입니다. 바꿀 때는 그 행에서 바꿔 주세요."
+          }
+        }
+      }
+    },
     "trackingMappingInput": {
       "extractionState": "manual",
       "localizations": {

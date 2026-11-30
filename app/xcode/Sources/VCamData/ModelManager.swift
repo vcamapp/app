@@ -309,11 +309,12 @@ public final class ModelManager {
             throw ModelManagerError.modelURLNotFound
         }
         guard !isMetaReadOnly else { throw ModelManagerError.modelListFromNewerApp }
-        Self.writePendingSetup()
+        let setup = try Self.snapshotOfSetup(of: item.model)
+        defer { Self.removeSnapshot(setup) }
         return try await saveModel(
             from: item.model.modelURL,
             name: "\(item.model.localizedName)_copy",
-            setupURL: Self.existing(item.model.setupURL),
+            setupURL: setup,
             // The thumbnail in memory is nil while it is still being loaded
             thumbnail: item.model.loadThumbnailData() ?? item.thumbnail)
     }
@@ -322,7 +323,8 @@ public final class ModelManager {
         guard let format = Self.packageFormat, item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
-        Self.writePendingSetup()
+        let setup = try Self.snapshotOfSetup(of: item.model)
+        defer { Self.removeSnapshot(setup) }
         // A thumbnail picked by an earlier version is kept at the size of the image
         let thumbnailURL = URL.temporaryDirectory.appending(path: "thumbnail-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: thumbnailURL) }
@@ -332,9 +334,24 @@ public final class ModelManager {
             modelURL: item.model.modelURL,
             name: item.model.localizedName,
             thumbnailURL: thumbnail == nil ? nil : thumbnailURL,
-            setupURL: Self.existing(item.model.setupURL),
+            setupURL: setup,
             lineageId: try Self.lineageId(of: item.model))
         try await format.package(contents, to: destination)
+    }
+
+    /// A copy of the setup as it is now, with the edits still waiting to be written. The model is copied for long enough
+    /// that the user can go on editing the setup, which would otherwise mix two moments or remove a file being read
+    private static func snapshotOfSetup(of model: Models.Model) throws -> URL? {
+        writePendingSetup()
+        guard let setup = existing(model.setupURL) else { return nil }
+        let snapshot = URL.temporaryDirectory.appending(path: "setup-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: setup, to: snapshot)
+        return snapshot
+    }
+
+    private static func removeSnapshot(_ url: URL?) {
+        guard let url else { return }
+        try? FileManager.default.removeItem(at: url)
     }
 
     private static func existing(_ url: URL) -> URL? {

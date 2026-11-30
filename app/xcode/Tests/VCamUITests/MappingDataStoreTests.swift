@@ -108,17 +108,57 @@ struct MappingDataStoreTests {
     }
 
     @Test
-    func resettingRestoresTheSmoothingAndTheAvatarOutputRange() throws {
+    func resettingRestoresTheAvatarOutputRange() throws {
         var edited = avatarMapping
-        edited.setFilter(.none, for: .blendShape)
         edited.setOutputRange(min: 0.2, max: 0.6)
         avatarMappings.update(outputs: avatarMappings.outputs, mappings: [edited])
         var saved: TrackingMapping?
         avatarMappings.save = { saved = $0.first }
         store.resetToDefault(at: [0])
-        #expect(saved?.filter(for: .blendShape) == TrackingMappingEntry.DefaultMappingDefinition.blinkL.filter)
         let output = try #require(saved?.output(for: .blendShape))
         #expect(output.bounds == 0...1 && output.rangeMin == 0 && output.rangeMax == 1)
+    }
+
+    private func fitBlink(min: Float, max: Float) throws {
+        var rows = tracking.mappings.blendShape
+        let index = try #require(rows.firstIndex { $0.defaultID == "blinkLeft" })
+        rows[index].setInputRange(min: min, max: max, for: .blendShape)
+        tracking.setMappings(rows, for: .blendShape)
+    }
+
+    @Test
+    func theAvatarRowsShowTheInputSettingsOfTheDefaultRowAndCannotChangeThem() throws {
+        try fitBlink(min: 0.1, max: 0.5)
+        let input = try #require(store.shown(avatarMapping).input(for: .blendShape))
+        #expect((input.rangeMin, input.rangeMax) == (0.1, 0.5))
+        #expect(!store.isInputAdjustable(avatarMapping) && !store.isInputAdjustable(at: [0]))
+
+        var saved: [TrackingMapping] = []
+        avatarMappings.save = { saved += $0 }
+        store.reverseDirection(.input, at: [0])
+        store.updateBounds(-1...2, for: .input, at: 0)
+        #expect(saved.isEmpty)
+    }
+
+    @Test
+    func anAvatarRowMadeTheUsersOwnKeepsTheInputSettingsItWorkedWith() throws {
+        try fitBlink(min: 0.1, max: 0.5)
+        store.updateMappings(ids: [avatarMapping.id]) { mapping, _ in mapping.setOutput("_mouth") }
+        let own = try #require(tracking.mappings.blendShape.last)
+        let input = try #require(own.input(for: .blendShape))
+        #expect(own.outputKey == "_mouth" && (input.rangeMin, input.rangeMax) == (0.1, 0.5))
+    }
+
+    @Test
+    func aRowMadeTheAvatarsCarriesNoInputSettings() throws {
+        var saved: [TrackingMapping] = []
+        avatarMappings.save = { saved += $0 }
+        try fitBlink(min: 0.1, max: 0.5)
+        let blink = try #require(tracking.mappings.blendShape.first { $0.defaultID == "blinkLeft" })
+        store.updateMappings(ids: [blink.id]) { mapping, _ in mapping.setOutput(earKey) }
+        let moved = try #require(saved.first)
+        let object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(moved)) as? NSDictionary)
+        #expect(object["inputs"] == nil)
     }
 
     @Test
