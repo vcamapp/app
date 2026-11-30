@@ -46,31 +46,4 @@ struct VCamScenePostureTests {
         let written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(posture)) as? NSDictionary)
         #expect(written == ["kind": "seated", "seat": "officeChair"])
     }
-
-    @Test(arguments: [
-        #"{"kind":"seated","sittingStyle":{"legs":"crossed"}}"#,
-        #"{"kind":"lying","requires":["lying"]}"#,
-        #""seated""#,
-    ])
-    func aPostureThisVersionCannotReadStandsAndIsWrittenBack(posture: String) throws {
-        let json = #"{"id":0,"name":"","type":{"avatar":{"state":{"position":{"x":0,"y":0,"z":0},"rotation":{"x":0,"y":0,"z":0}},"posture":\#(posture)}}}"#
-
-        let object = try JSONDecoder().decode(VCamScene.Object.self, from: Data(json.utf8))
-
-        guard case let .avatar(_, _, decodedPosture) = object.type, let decodedPosture else {
-            Issue.record("No posture")
-            return
-        }
-        #expect(decodedPosture.kind == nil)
-        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(decodedPosture), options: .fragmentsAllowed) as? NSObject
-        #expect(written == (try JSONSerialization.jsonObject(with: Data(posture.utf8), options: .fragmentsAllowed) as? NSObject))
-    }
-
-    @Test
-    func choosingOnAPostureThisVersionCannotReadStartsAfresh() throws {
-        var posture = try JSONDecoder().decode(VCamScene.Posture.self, from: Data(#"{"kind":"lying","requires":["lying"]}"#.utf8))
-        posture.kind = "seated"
-        let written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(posture)) as? NSDictionary)
-        #expect(written == ["kind": "seated"])
-    }
 }

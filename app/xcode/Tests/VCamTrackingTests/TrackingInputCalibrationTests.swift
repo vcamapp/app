@@ -28,13 +28,28 @@ struct TrackingInputCalibrationTests {
     }
 
     @Test
-    func theRowsOwnInputSettingsAreNeverUsed() throws {
-        // Such as ones written by a build before the avatar's rows left them out
+    func anAvatarRowTakesNoInputSettingsOfItsOwn() throws {
         var row = avatarRow
         row.setInputRange(min: 0.4, max: 0.6, for: .blendShape)
-        let entry = try #require(row.calibrated(by: TrackingInputCalibration(), for: .blendShape).entry(for: .blendShape))
+        row.setFilter(.none, for: .blendShape)
+        #expect(row == avatarRow)
+
+        // Such as ones in a file someone else wrote
+        let file = #"{"source":{"type":"tracking","input":"blinkLeft","rangeMin":0.4,"rangeMax":0.6},"output":{"type":"part","id":"ear"}}"#
+        let read = try JSONDecoder().decode(TrackingMapping.self, from: Data(file.utf8))
+        let entry = try #require(read.calibrated(by: TrackingInputCalibration(), for: .blendShape).entry(for: .blendShape))
         let blink = TrackingMappingEntry.DefaultMappingDefinition.blinkL.inputKey
         #expect((entry.input.rangeMin, entry.input.rangeMax) == (blink.rangeMin, blink.rangeMax))
+    }
+
+    @Test
+    func theInputSettingsOfARowWorkInItsMode() throws {
+        var row = TrackingMapping(input: TrackingMapping.InputName.blinkLeft, output: .expression("Joy"), mode: .blendShape)
+        row.setInputRange(min: 0.1, max: 0.5, for: .perfectSync)
+        #expect(row.entry(for: .perfectSync) == nil)
+        row.setInputRange(min: 0.1, max: 0.5, for: .blendShape)
+        let entry = try #require(row.entry(for: .blendShape))
+        #expect((entry.input.rangeMin, entry.input.rangeMax) == (0.1, 0.5))
     }
 
     @Test
@@ -50,11 +65,12 @@ struct TrackingInputCalibrationTests {
     }
 
     @Test
-    func aRowMadeTheAvatarsLeavesTheInputSettingsOfTheModes() throws {
+    func aRowMadeTheAvatarsLeavesItsInputSettings() throws {
         var row = try defaultRow("blinkLeft", of: .blendShape)
         row.setInputRange(min: 0.1, max: 0.5, for: .blendShape)
+        row.setFilter(.none, for: .blendShape)
         row.restrict(to: nil)
         let object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? NSDictionary)
-        #expect(object["inputs"] == nil)
+        #expect(object["source"] as? NSDictionary == ["type": "tracking", "input": "blinkLeft"])
     }
 }

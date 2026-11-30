@@ -21,7 +21,7 @@ public final class ModelManager {
 
     public private(set) var modelItems: [ModelItem] = []
     public private(set) var lastLoadedModelId: UUID?
-    /// What the saved list holds besides the models shown, such as models and items of a newer version, written back as it was
+    /// What the saved list holds besides the models shown, the models this version cannot read, written back as they were
     private var savedMeta = Models.empty
     /// The saved list was written by a newer version that a write by this one would misread, so it is only read
     private var isMetaReadOnly = false
@@ -88,16 +88,14 @@ public final class ModelManager {
         return try await saveModel(
             from: contents.modelURL, name: name ?? Self.receivedName(contents.name),
             sourceName: source.deletingPathExtension().lastPathComponent, setupURL: contents.setupURL, thumbnail: thumbnail,
-            lineageId: contents.lineageId, movesFiles: true)
+            movesFiles: true)
     }
 
     /// - Parameters:
     ///   - sourceName: The name when neither `name` nor the model's metadata gives one. Nil names it after `source`
-    ///   - lineageId: The ID that the package of the model carries, or nil to make one when the model is first exported
     ///   - movesFiles: Whether the model and setup are moved rather than copied, as they are when extracted for this import
     private func saveModel(
-        from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?,
-        lineageId: UUID? = nil, movesFiles: Bool = false
+        from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?, movesFiles: Bool = false
     ) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
@@ -127,11 +125,6 @@ public final class ModelManager {
                 } else {
                     try FileManager.default.copyItem(at: setupURL, to: destination)
                 }
-            }
-            if let lineageId {
-                var details = ModelDetails()
-                details.lineageId = lineageId
-                try details.write(to: staging)
             }
             let fallbackName = sourceName ?? (variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent)
             modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? fallbackName
@@ -242,25 +235,6 @@ public final class ModelManager {
         return try? ModelMetaLoader.load(from: destinationURL)
     }
 
-    /// The ID every export of the model carries, made on the first export. A duplicate gets its own,
-    /// as it is set up apart from the original. A file of a newer version is never written, and its export carries none
-    nonisolated static func lineageId(of model: Models.Model) throws -> UUID? {
-        var details: ModelDetails
-        do {
-            details = try ModelDetails.read(in: model.rootURL) ?? ModelDetails()
-        } catch {
-            Logger.error(error)
-            return nil
-        }
-        if let lineageId = details.lineageId {
-            return lineageId
-        }
-        let lineageId = UUID()
-        details.lineageId = lineageId
-        try details.write(to: model.rootURL)
-        return lineageId
-    }
-
 #if FEATURE_3
     /// The engine reads the whole model on every restore, so a file that isn't a GLB or was cut off
     /// mid-download is refused when it is added, and one added before this check is refused before it is loaded.
@@ -334,8 +308,7 @@ public final class ModelManager {
             modelURL: item.model.modelURL,
             name: item.model.localizedName,
             thumbnailURL: thumbnail == nil ? nil : thumbnailURL,
-            setupURL: setup,
-            lineageId: try Self.lineageId(of: item.model))
+            setupURL: setup)
         try await format.package(contents, to: destination)
     }
 
@@ -499,8 +472,10 @@ public final class ModelManager {
         guard FileManager.default.fileExists(at: Models.metaURL) else { return }
         do {
             let data = try Data(contentsOf: Models.metaURL)
-            if let error = try JSONDecoder().decode(SetupFileHeader.self, from: data).error(currentVersion: Models.currentVersion) {
-                Logger.log("The model list is only read: \(error)")
+            // Read before the rest, so that a list of a newer version is never taken for a broken one
+            let version = try JSONDecoder().decode(SetupFileHeader.self, from: data).version
+            if version > Models.currentVersion {
+                Logger.log("The model list of version \(version) is only read")
                 isMetaReadOnly = true
             }
             let meta = try JSONDecoder().decode(Models.self, from: data)
@@ -570,15 +545,13 @@ public enum ModelManagerError: Error {
     /// Written by a newer version of the app, or holding a kind of model this one cannot read
     case packageFromNewerApp
     case modelTooLarge
-    /// The setup and its assets are more than an avatar file can carry
-    case setupTooLarge
     /// A newer version of the app saved the model list, which this one only reads
     case modelListFromNewerApp
 
     /// The file the user picked is the cause, not a bug
     public var isCausedByFile: Bool {
         switch self {
-        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge, .setupTooLarge: true
+        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge: true
         case .modelURLNotFound, .invalidImage, .invalidModelDirectory, .modelListFromNewerApp: false
         }
     }

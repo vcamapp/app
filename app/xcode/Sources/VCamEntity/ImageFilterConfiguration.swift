@@ -13,20 +13,10 @@ import Foundation
 
 public struct ImageFilterConfiguration: Codable, Sendable {
     public init(filters: [ImageFilterConfiguration.Filter]) {
-        filterItems = SetupArray(filters)
+        self.filters = filters
     }
 
-    /// A filter of a kind a newer version added is skipped and written back in its place, so the image still shows
-    private var filterItems: SetupArray<Filter>
-
-    public var filters: [Filter] {
-        get { filterItems.elements }
-        set { filterItems.elements = newValue }
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case filterItems = "filters"
-    }
+    public let filters: [Filter]
 
     public struct Filter: Codable, Identifiable, Hashable, Equatable, Sendable {
         public init(id: UUID = UUID(), type: FilterType) {

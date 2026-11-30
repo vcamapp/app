@@ -3,9 +3,9 @@ import VCamEntity
 import VCamBridge
 import VCamLogger
 
-public enum SceneSaveError: Error {
-    /// A newer version wrote the scene, and writing it in this version's form would make that version misread it
-    case writtenByNewerVersion
+public enum SceneFileError: Error, Equatable {
+    /// Written by a newer version, which this one would misread, or make the newer one misread by writing it in its own form
+    case writtenByNewerVersion(Int)
 }
 
 public struct VCamSceneDataStore {
@@ -27,6 +27,9 @@ public struct VCamSceneDataStore {
         let data = try Data(contentsOf: sceneURL)
         let decoder = JSONDecoder()
         var scene = try decoder.decode(VCamScene.self, from: data)
+        if let version = scene.version, version > VCamScene.currentVersion {
+            throw SceneFileError.writtenByNewerVersion(version)
+        }
         scene.migrateToCurrentVersion()
         return scene
     }
@@ -41,11 +44,6 @@ public struct VCamSceneDataStore {
 
     private func save(_ scene: VCamScene, registeringSceneID: Bool) throws {
         let url = sceneURL
-        // The file is checked too, as a newer version may have written it since the scene was read
-        if scene.isWrittenByNewerVersion || Self.isWrittenByNewerVersion(at: url) {
-            throw SceneSaveError.writtenByNewerVersion
-        }
-
         let encoder = JSONEncoder()
         let data = try encoder.encode(scene)
         // A scene whose registration failed, such as while a newer version's list is only read, is registered on its
@@ -59,12 +57,6 @@ public struct VCamSceneDataStore {
         try FileManager.default.createDirectoryIfNeeded(at: sceneRootURL)
         try data.write(to: url, options: .atomic)
         uniDebugLog("scene saved: " + url.path(percentEncoded: false))
-    }
-
-    private static func isWrittenByNewerVersion(at url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url),
-              let header = try? JSONDecoder().decode(SetupFileHeader.self, from: data) else { return false }
-        return header.error(currentVersion: VCamScene.currentVersion) != nil
     }
 
     public func copyData(fromURL url: URL, newUUID: String = UUID().uuidString) throws -> URL {
@@ -87,7 +79,7 @@ public struct VCamSceneDataStore {
         url.pathExtension.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(url.pathExtension)"
     }
 
-    /// Copies every file of the scene but the scene itself, also the ones of objects this version cannot read
+    /// Copies every file of the scene but the scene itself
     public func copyAllData(to destination: VCamSceneDataStore) throws {
         guard FileManager.default.fileExists(at: sceneRootURL) else { return }
         try FileManager.default.createDirectoryIfNeeded(at: destination.sceneRootURL)

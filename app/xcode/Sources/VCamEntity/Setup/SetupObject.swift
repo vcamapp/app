@@ -51,35 +51,33 @@ public struct SetupField<Root> {
         }
     }
 
-    /// A number beyond `Float` reads as its largest value instead of making the whole value unreadable, as a setting
-    /// can come from someone else
     public init(_ key: String, _ keyPath: WritableKeyPath<Root, Float>) {
         self.key = key
         decode = { container, root in
-            if let value = try container.decodeIfPresent(Double.self, forKey: SetupKey(key)) {
-                root[keyPath: keyPath] = Float(setupValue: value)
+            if let value = try container.decodeIfPresent(Float.self, forKey: SetupKey(key)) {
+                root[keyPath: keyPath] = value
             }
         }
         encode = { root, container in
-            try container.encode(Float(setupValue: Double(root[keyPath: keyPath])), forKey: SetupKey(key))
+            try container.encode(root[keyPath: keyPath].finiteSetupValue, forKey: SetupKey(key))
         }
     }
 
     public init(_ key: String, _ keyPath: WritableKeyPath<Root, Float?>) {
         self.key = key
         decode = { container, root in
-            root[keyPath: keyPath] = try container.decodeIfPresent(Double.self, forKey: SetupKey(key)).map(Float.init(setupValue:))
+            root[keyPath: keyPath] = try container.decodeIfPresent(Float.self, forKey: SetupKey(key))
         }
         encode = { root, container in
-            try container.encodeIfPresent(root[keyPath: keyPath].map { Float(setupValue: Double($0)) }, forKey: SetupKey(key))
+            try container.encodeIfPresent(root[keyPath: keyPath]?.finiteSetupValue, forKey: SetupKey(key))
         }
     }
 }
 
-extension Float {
+private extension Float {
     /// The nearest finite value, as JSON has no infinity and one infinite value would stop the whole file being written
-    init(setupValue value: Double) {
-        self = value.isNaN ? 0 : Float(min(max(value, -Double(Float.greatestFiniteMagnitude)), Double(Float.greatestFiniteMagnitude)))
+    var finiteSetupValue: Float {
+        isNaN ? 0 : min(max(self, -.greatestFiniteMagnitude), .greatestFiniteMagnitude)
     }
 }
 
@@ -124,17 +122,10 @@ public enum SetupExtras {
     /// The names of the features a value needs to be read right. This version knows none, so any name stops the value
     static let requiresKey = "requires"
 
-    /// - Parameters:
-    ///   - checksRequirements: False for a value whose `requires` the caller has checked on its own
-    ///   - isFile: True for the top of a file, whose `generator` is written anew (``SetupGenerator``)
-    public static func decode(
-        from decoder: any Decoder, known: some Sequence<String>, checksRequirements: Bool = true, isFile: Bool = false
-    ) throws -> [String: SetupJSON] {
+    static func decode(from decoder: any Decoder, known: some Sequence<String>) throws -> [String: SetupJSON] {
         let container = try decoder.container(keyedBy: SetupKey.self)
-        if checksRequirements {
-            try checkRequirements(in: container)
-        }
-        let known = Set(known).union(isFile ? [requiresKey, SetupGenerator.key] : [requiresKey])
+        try checkRequirements(in: container)
+        let known = Set(known).union([requiresKey])
         var extras: [String: SetupJSON] = [:]
         for key in container.allKeys where !known.contains(key.stringValue) {
             extras[key.stringValue] = try container.decode(SetupJSON.self, forKey: key)
@@ -142,7 +133,7 @@ public enum SetupExtras {
         return extras
     }
 
-    public static func encode(_ extras: [String: SetupJSON], to encoder: any Encoder) throws {
+    static func encode(_ extras: [String: SetupJSON], to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: SetupKey.self)
         for (key, value) in extras {
             try container.encode(value, forKey: SetupKey(key))
@@ -150,9 +141,9 @@ public enum SetupExtras {
     }
 
     /// The features named in `requires`, or an empty list when there are none
-    public static func requirements(in decoder: any Decoder) -> [String] {
+    public static func requirements(in decoder: any Decoder) throws -> [String] {
         guard let container = try? decoder.container(keyedBy: SetupKey.self) else { return [] }
-        return (try? requirements(in: container)) ?? []
+        return try requirements(in: container)
     }
 
     private static func checkRequirements(in container: KeyedDecodingContainer<SetupKey>) throws {
@@ -162,11 +153,7 @@ public enum SetupExtras {
 
     private static func requirements(in container: KeyedDecodingContainer<SetupKey>) throws -> [String] {
         guard container.contains(SetupKey(requiresKey)) else { return [] }
-        // A value that is not a list of names still asks for something this version cannot tell
-        guard let features = try? container.decode([String].self, forKey: SetupKey(requiresKey)) else {
-            return [String(describing: try container.decode(SetupJSON.self, forKey: SetupKey(requiresKey)))]
-        }
-        return features
+        return try container.decode([String].self, forKey: SetupKey(requiresKey))
     }
 }
 
@@ -186,7 +173,7 @@ public enum SetupTyped {
 }
 
 /// The elements that could be read, and the ones that could not. One element that cannot be read leaves the others
-/// usable, and is written back where it was: the order can mean something, such as which object is drawn in front
+/// usable, and is written back where it was, as the order can mean something
 public struct SetupArray<Element: Codable & Sendable & Identifiable>: Codable, Sendable where Element.ID: Sendable {
     public var elements: [Element] = []
     private var unreadable: [Unreadable] = []
@@ -250,7 +237,8 @@ public struct SetupArray<Element: Codable & Sendable & Identifiable>: Codable, S
 
         init(from decoder: any Decoder) throws {
             // A plain `Codable` element skips `requires` like any unknown item, so it is checked here
-            if SetupExtras.requirements(in: decoder).isEmpty, let element = try? Element(from: decoder) {
+            if let features = try? SetupExtras.requirements(in: decoder), features.isEmpty,
+               let element = try? Element(from: decoder) {
                 self = .element(element)
             } else {
                 self = .unknown(try SetupJSON(from: decoder))
@@ -295,6 +283,16 @@ public enum SetupJSON: Codable, Sendable, Hashable {
         case .array(let value): try container.encode(value)
         case .object(let value): try container.encode(value)
         }
+    }
+}
+
+public extension SetupJSON {
+    init(encoding value: some Encodable) throws {
+        self = try JSONDecoder().decode(SetupJSON.self, from: JSONEncoder().encode(value))
+    }
+
+    func decoded<Value: Decodable>(as type: Value.Type) throws -> Value {
+        try JSONDecoder().decode(type, from: JSONEncoder().encode(self))
     }
 }
 

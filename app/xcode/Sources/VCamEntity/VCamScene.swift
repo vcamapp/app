@@ -5,88 +5,31 @@ public struct VCamScene: Codable, Identifiable, Sendable {
     public init(id: Int32, name: String, objects: [VCamScene.Object], aspectRatio: Float, lighting: Lighting? = nil, version: Int = VCamScene.currentVersion) {
         self.id = id
         self.name = name
-        self.aspectRatio = aspectRatio
-        self.version = version
         self.objects = objects
+        self.aspectRatio = aspectRatio
         self.lighting = lighting
+        self.version = version
     }
 
     public var id: Int32
     public var name: String
+    public var objects: [Object]
     public var aspectRatio: Float?
+    public var lighting: Lighting? // [Added 0.15.7] nil = the renderer's default light
     public var version: Int? // [Added 0.14.8] nil = version 1. See VCamScene.currentVersion for the format history.
-    /// A newer version wrote the scene in a form this one would misread if it wrote it, so it is shown as far as it
-    /// can be read and never written (``SetupFileHeader``)
-    public private(set) var isWrittenByNewerVersion = false
-    /// Objects this version cannot read, such as of a kind a newer version added, stay where they were
-    private var objectItems = SetupArray<SetupPreserved<Object>>()
-    private var lightingItem: SetupPreserved<Lighting>?
-    /// A light this version cannot read, which is written back as it was until the user chooses another
-    private var unreadableLighting: SetupJSON?
-    private var extras: [String: SetupJSON] = [:]
 
-    public var objects: [Object] {
-        get { objectItems.elements.map(\.value) }
-        set {
-            // An object keeps the items of a newer version while it is edited
-            var items = Dictionary(objectItems.elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            objectItems.elements = newValue.map { object in
-                var item = items.removeValue(forKey: object.id) ?? SetupPreserved(object)
-                item.value = object
-                return item
-            }
-        }
-    }
-
-    public var lighting: Lighting? { // [Added 0.15.7] nil = the renderer's default light
-        get { lightingItem?.value }
-        set {
-            unreadableLighting = nil
-            guard let newValue else {
-                lightingItem = nil
-                return
-            }
-            var item = lightingItem ?? SetupPreserved(newValue)
-            item.value = newValue
-            lightingItem = item
-        }
-    }
-
-    private enum CodingKeys: String, CodingKey, CaseIterable {
+    private enum CodingKeys: String, CodingKey {
         case id, name, objects, aspectRatio, lighting, version
     }
 
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(Int32.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
-        objectItems = try container.decode(SetupArray<SetupPreserved<Object>>.self, forKey: .objects)
-        aspectRatio = try container.decodeIfPresent(Float.self, forKey: .aspectRatio)
-        if container.contains(.lighting) {
-            do {
-                lightingItem = try container.decodeIfPresent(SetupPreserved<Lighting>.self, forKey: .lighting)
-            } catch {
-                unreadableLighting = try container.decode(SetupJSON.self, forKey: .lighting)
-            }
-        }
-        version = try container.decodeIfPresent(Int.self, forKey: .version)
-        isWrittenByNewerVersion = try SetupFileHeader(from: decoder).error(currentVersion: Self.currentVersion) != nil
-        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false, isFile: true)
-    }
-
     public func encode(to encoder: any Encoder) throws {
-        try SetupExtras.encode(extras, to: encoder)
         try SetupGenerator.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)
-        try container.encode(objectItems, forKey: .objects)
+        try container.encode(objects, forKey: .objects)
         try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
-        if let unreadableLighting {
-            try container.encode(unreadableLighting, forKey: .lighting)
-        } else {
-            try container.encodeIfPresent(lightingItem, forKey: .lighting)
-        }
+        try container.encodeIfPresent(lighting, forKey: .lighting)
         try container.encodeIfPresent(version, forKey: .version)
     }
 }
@@ -278,79 +221,17 @@ public extension VCamScene {
     /// renderer's default, so a later default still reaches it. The renderer names the kinds, the ways of sitting, the
     /// chairs and their colors, so a value it does not know falls back to its default
     struct Posture: Codable, Equatable, Sendable {
-        private var values = Values()
-        /// A posture this version cannot read, such as one needing a newer feature, is taken for standing and written
-        /// back as it was until the user chooses another
-        private var unreadable: SetupJSON?
-
         public init() {}
 
         /// `standing` or `seated`
-        public var kind: String? {
-            get { values.kind }
-            set { update { $0.kind = newValue } }
-        }
-
+        public var kind: String?
         /// The way of sitting and the chair stay while standing, so sitting down again brings them back
-        public var sittingStyle: String? {
-            get { values.sittingStyle }
-            set { update { $0.sittingStyle = newValue } }
-        }
-
+        public var sittingStyle: String?
         /// The chair, which may be one the renderer draws as nothing
-        public var seat: String? {
-            get { values.seat }
-            set { update { $0.seat = newValue } }
-        }
-
+        public var seat: String?
         /// nil = the chair's first color
-        public var seatColor: String? {
-            get { values.seatColor }
-            set { update { $0.seatColor = newValue } }
-        }
-
-        public var showsCushions: Bool? {
-            get { values.showsCushions }
-            set { update { $0.showsCushions = newValue } }
-        }
-
-        private mutating func update(_ change: (inout Values) -> Void) {
-            if unreadable != nil {
-                values = Values()
-                unreadable = nil
-            }
-            change(&values)
-        }
-
-        public init(from decoder: any Decoder) throws {
-            do {
-                values = try Values(from: decoder)
-            } catch {
-                unreadable = try SetupJSON(from: decoder)
-            }
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            if let unreadable {
-                try unreadable.encode(to: encoder)
-            } else {
-                try values.encode(to: encoder)
-            }
-        }
-
-        private struct Values: SetupObject, Equatable, Sendable {
-            var kind: String?
-            var sittingStyle: String?
-            var seat: String?
-            var seatColor: String?
-            var showsCushions: Bool?
-            var extras: [String: SetupJSON] = [:]
-
-            static var fields: [SetupField<Values>] {
-                [.init("kind", \.kind), .init("sittingStyle", \.sittingStyle), .init("seat", \.seat),
-                 .init("seatColor", \.seatColor), .init("showsCushions", \.showsCushions)]
-            }
-        }
+        public var seatColor: String?
+        public var showsCushions: Bool?
     }
 
     /// The light that falls on the avatars, fixed to the background so it keeps matching it: a 2D background

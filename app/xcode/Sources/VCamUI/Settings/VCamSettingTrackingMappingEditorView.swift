@@ -43,9 +43,6 @@ public struct VCamSettingTrackingMappingEditorView: View {
         .onChange(of: uniState.hasPerfectSyncBlendShape) { _, isSupported in
             store.updatePerfectSyncSupport(isSupported)
         }
-        .onChange(of: AvatarTrackingMappings.shared.mappings.map(\.id), initial: true) {
-            store.separateRowIDs()
-        }
         .onChange(of: AvatarTrackingMappings.shared.requestedID, initial: true) { _, id in
             guard let id else { return }
             AvatarTrackingMappings.shared.requestedID = nil
@@ -242,17 +239,9 @@ final class MappingDataStore {
         TrackingMappingEntry.availableInputKeys(for: selectedMode).map(\.key)
     }
 
-    /// The mappings kept with the avatar come first, as the user's own can fill several screens. The rows are told apart
-    /// by their IDs, so a user's row that shares one with the avatar's stays out until ``separateRowIDs()`` gives it another
+    /// The mappings kept with the avatar come first, as the user's own can fill several screens
     var mappings: [TrackingMapping] {
-        let avatarRows = avatarMappings.mappings.filter { $0.entry(for: selectedMode) != nil }
-        let avatarIDs = Set(avatarRows.map(\.id))
-        return avatarRows + tracking.mappings[selectedMode].filter { !avatarIDs.contains($0.id) }
-    }
-
-    /// A user's row can share its ID with the avatar's, such as when the two files were not both saved or were copied by hand
-    func separateRowIDs() {
-        tracking.separateIDs(from: Set(avatarMappings.mappings.map(\.id)))
+        avatarMappings.mappings.filter { $0.entry(for: selectedMode) != nil } + tracking.mappings[selectedMode]
     }
 
     func isKeptWithAvatar(_ id: UUID) -> Bool {

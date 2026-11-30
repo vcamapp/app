@@ -75,8 +75,7 @@ public enum SetupFileLimit {
 /// What decides whether a file can be read at all, read before the rest, so that a file of a newer version is never
 /// taken for a broken one whatever the rest of it looks like
 public struct SetupFileHeader: Decodable, Sendable {
-    /// A file without `version`, such as one written by hand, reads as the first version. `version` is an integer in
-    /// every version, so a file with another kind of `version` is broken
+    /// A file without `version` reads as the first version
     public let version: Int
     public let requirements: [String]
 
@@ -86,7 +85,7 @@ public struct SetupFileHeader: Decodable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         version = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Int.self, forKey: .version) ?? 1
-        requirements = SetupExtras.requirements(in: decoder)
+        requirements = try SetupExtras.requirements(in: decoder)
     }
 
     /// Why this version cannot read the file, or nil when it can

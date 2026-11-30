@@ -188,7 +188,6 @@ public extension TrackingMappingEntry.DefaultMappingDefinition {
     static let mouth = Self(id: "mouthOpen", key: "_mouth", bounds: 0...1)
     /// Kept out of the mode definitions: the vowel is a mouth shape index, not a channel to scale
     static let vowel = Self(key: "_vowel", bounds: 0...4)
-    static let iPhonePosZ = Self(id: "positionZ", key: "_posZ", bounds: -1...1, rangeMin: -1, rangeMax: 0, outputRangeMin: 0, outputRangeMax: 0)
     static let iPhoneEyeX = Self(id: "eyeX", key: "_eyeX", bounds: -1...1)
     static let iPhoneEyeY = Self(id: "eyeY", key: "_eyeY", bounds: -1...1)
 
@@ -302,7 +301,7 @@ public extension TrackingMappingEntry {
     }
 
     private static let perfectSyncMappingDefinitions: [DefaultMappingDefinition] = [
-        .posX, .posY, .iPhonePosZ,
+        .posX, .posY, .posZ,
         .headX, .headY, .headZ,
         .iPhoneEyeX, .iPhoneEyeY,
     ] + DefaultMappingDefinition.perfectSyncFacialDefinitions

@@ -34,7 +34,8 @@ public final class Tracking {
     @ObservationIgnored public var onInputCalibrationChange: (TrackingInputCalibration) -> Void = { _ in }
     /// Where the changes are saved, or nil while they are not. A file that could not be read is kept as it is
     @ObservationIgnored private let mappingsDirectory: URL?
-    /// The saved changes could not be read, such as ones a newer version wrote, so the edits of this run are not saved
+    /// The saved changes could not be read, such as ones holding what this version cannot use, so the edits of this run
+    /// are not saved
     public let isMappingsFileUnreadable: Bool
     /// A slider changes the mappings on each move, so the file is written once the edits settle
     @ObservationIgnored private var saveMappingsTask: Task<Void, Never>?
@@ -156,24 +157,10 @@ public final class Tracking {
 
     public func setMappings(_ rows: [TrackingMapping], for mode: TrackingMode) {
         guard rows != mappings[mode] else { return }
-        let previousRows = mappings[mode]
         mappings[mode] = rows
         mappingChanges.update(rows, for: mode)
         saveMappings()
         applyMappingsToEngine(for: mode)
-        // A row without a mode is listed in the table of each mode it works in, so the other table takes the edit too
-        for other in [TrackingMode.blendShape, .perfectSync] where other != mode && !mappings[other].isEmpty
-            && (previousRows + rows).contains(where: { $0.applies(in: other) }) {
-            mappings[other] = mappingChanges.mappings(for: other)
-            applyMappingsToEngine(for: other)
-        }
-    }
-
-    /// Gives the rows that share an ID with `ids` another one, as the mapping editor tells the rows apart by it
-    public func separateIDs(from ids: Set<UUID>) {
-        for mode in [TrackingMode.blendShape, .perfectSync] where mappings[mode].contains(where: { ids.contains($0.id) }) {
-            setMappings(mappings[mode].map { ids.contains($0.id) ? $0.duplicate() : $0 }, for: mode)
-        }
     }
 
     public func deleteMappings(at indices: IndexSet, for mode: TrackingMode) {
@@ -190,7 +177,7 @@ public final class Tracking {
         if mode == .perfectSync, !supportsPerfectSyncMapping {
             return
         }
-        setMappings(mappingChanges.defaultMappings(for: mode), for: mode)
+        setMappings(TrackingMapping.defaultMappings(for: mode), for: mode)
     }
 
     private func updateInputCalibration() {

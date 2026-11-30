@@ -31,22 +31,6 @@ struct RecoverablePersistenceTests {
     }
 
     @Test
-    func sceneMetadataKeepsWhatANewerVersionAdded() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let metadataURL = directory.appending(path: "metadata.json")
-        try Data(#"{"version":1,"sceneIds":[1,2],"folders":[{"name":"Talk"}]}"#.utf8).write(to: metadataURL)
-        var metadata = try VCamSceneMetadata.loadOrCreate(from: metadataURL)
-        metadata.sceneIds = [2, 1]
-        try metadata.save(to: metadataURL)
-
-        let written = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: metadataURL)) as? NSDictionary)
-        #expect(written["sceneIds"] as? [Int] == [2, 1])
-        #expect(written["folders"] as? [NSDictionary] == [["name": "Talk"]])
-    }
-
-    @Test
     func sceneMetadataOfANewerVersionIsNeverWritten() throws {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -58,10 +42,28 @@ struct RecoverablePersistenceTests {
         #expect(metadata.isWrittenByNewerVersion)
         #expect(metadata.sceneIds == [1, 2])
 
-        #expect(throws: SceneSaveError.self) {
+        #expect(throws: SceneFileError.writtenByNewerVersion(2)) {
             try metadata.save(to: metadataURL)
         }
         #expect(try Data(contentsOf: metadataURL) == newer)
+    }
+
+    @Test
+    func aSceneOfANewerVersionIsNotLoadedAndStaysInTheOrder() throws {
+        let store = VCamSceneDataStore(sceneId: .random(in: 1_000_000..<Int32.max))
+        defer { try? store.delete() }
+        let url = URL.scene(sceneId: store.sceneId)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let newer = Data(#"{"id":1,"name":"Talk","version":3,"objects":[]}"#.utf8)
+        try newer.write(to: url)
+
+        #expect(throws: SceneFileError.writtenByNewerVersion(3)) {
+            try store.load()
+        }
+        let repaired = try VCamSceneDataStore.loadAndRepair(metadata: .init(sceneIds: [store.sceneId]))
+        #expect(repaired.scenes.isEmpty)
+        #expect(repaired.metadata.sceneIds == [store.sceneId])
+        #expect(try Data(contentsOf: url) == newer)
     }
 
     @Test

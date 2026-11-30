@@ -498,7 +498,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func cameraReset() async throws -> Bool {
-        CameraControl.resetCamera()
+        await CameraControl.resetCamera(animation: nil)
         return true
     }
 

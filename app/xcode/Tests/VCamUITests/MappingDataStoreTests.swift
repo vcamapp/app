@@ -55,18 +55,6 @@ struct MappingDataStoreTests {
     }
 
     @Test
-    func aUserRowSharingTheAvatarRowIDGetsAnotherOne() throws {
-        // Such as a row copied by hand between the files
-        let file = #"{"id":"\#(avatarMapping.id.uuidString)","mode":"blendShape","source":{"type":"tracking","input":"blinkLeft"},"output":{"type":"expression","name":"Joy"}}"#
-        tracking.addMapping(try JSONDecoder().decode(TrackingMapping.self, from: Data(file.utf8)), for: .blendShape)
-        #expect(store.mappings.filter { $0.id == avatarMapping.id }.count == 1)
-
-        store.separateRowIDs()
-        #expect(!tracking.mappings.blendShape.contains { $0.id == avatarMapping.id })
-        #expect(tracking.mappings.blendShape.contains { $0.outputKey == "Joy" })
-    }
-
-    @Test
     func anEditThatChangesNothingIsNotPassedOn() {
         var saved: [TrackingMapping] = []
         avatarMappings.save = { saved += $0 }
@@ -158,7 +146,7 @@ struct MappingDataStoreTests {
         store.updateMappings(ids: [blink.id]) { mapping, _ in mapping.setOutput(earKey) }
         let moved = try #require(saved.first)
         let object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(moved)) as? NSDictionary)
-        #expect(object["inputs"] == nil)
+        #expect(object["source"] as? NSDictionary == ["type": "tracking", "input": "blinkLeft"])
     }
 
     @Test

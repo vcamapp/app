@@ -129,7 +129,6 @@ public final class SceneManager {
 
     @discardableResult
     public func duplicate(_ scene: VCamScene) async throws -> VCamScene {
-        guard !scene.isWrittenByNewerVersion else { throw SceneSaveError.writtenByNewerVersion }
         var duplicatedScene = scene
         duplicatedScene.id = Int32.random(in: 0..<Int32.max)
         let sourceSceneID = scene.id
@@ -209,11 +208,7 @@ public final class SceneManager {
         // Abort the switch when saving fails so the current scene's edits are not lost.
         // The current scene no longer exists right after its removal; nothing to save then.
         if selectedSceneId != id, scenes.find(byId: selectedSceneId) != nil {
-            do {
-                try saveCurrentSceneAndObjects()
-            } catch SceneSaveError.writtenByNewerVersion {
-                // Such a scene is never saved and the list says so, so it must not keep the user in it
-            }
+            try saveCurrentSceneAndObjects()
         }
         let scene = try scenes.find(byId: id).orThrow(NSError.vcam(message: "invalid scene id: \(id)"))
         uniDebugLog("\(scene.id) \(scene.objects.count)")

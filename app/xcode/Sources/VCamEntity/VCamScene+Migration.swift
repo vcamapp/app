@@ -10,8 +10,6 @@ public extension VCamScene {
 
     /// Migrates in memory; the migrated form reaches the disk only through the next regular save.
     mutating func migrateToCurrentVersion() {
-        // Taking a newer version for this one would let the scene be written in this version's form
-        guard !isWrittenByNewerVersion else { return }
         if version == nil {
             migrateCropToUnitRect()
         }

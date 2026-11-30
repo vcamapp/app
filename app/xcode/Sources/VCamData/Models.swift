@@ -3,13 +3,12 @@ import VCamEntity
 import VCamTrackingCore
 
 public struct Models: Codable, Sendable {
-    /// Raised only for a change that skipping the unknown items would misread, as in the setup files
+    /// Raised for a change that an older version would misread, or lose by writing the list in its own form
     static let currentVersion = 1
     /// Models that a newer version added and this one cannot read, such as of a newer type, stay out of the list and
     /// are written back where they were, so that going back to an older version loses neither them nor the others
     private var modelArray = SetupArray<Model>()
     var lastModelId: UUID?
-    var extras: [String: SetupJSON] = [:]
 
     var models: [Model] {
         get { modelArray.elements }
@@ -25,21 +24,18 @@ public struct Models: Codable, Sendable {
         self.lastModelId = lastModelId
     }
 
-    private enum CodingKeys: String, CodingKey, CaseIterable {
+    private enum CodingKeys: String, CodingKey {
         case version, models, lastModelId
     }
 
-    /// `version` and `requires` are checked apart (``SetupFileHeader``), so that the list of a newer version is still
-    /// shown, though never written
+    /// `version` is checked apart, so that the list of a newer version is still shown, though never written
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         modelArray = try container.decode(SetupArray<Model>.self, forKey: .models)
         lastModelId = try container.decodeIfPresent(UUID.self, forKey: .lastModelId)
-        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false, isFile: true)
     }
 
     public func encode(to encoder: any Encoder) throws {
-        try SetupExtras.encode(extras, to: encoder)
         try SetupGenerator.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.currentVersion, forKey: .version)
@@ -98,9 +94,6 @@ public struct Models: Codable, Sendable {
         public let type: ModelType
         public let createdAt: Date
 
-        /// Items a newer version added, written back as they were
-        var extras: [String: SetupJSON] = [:]
-
         public init(
             id: UUID = UUID(),
             name: String,
@@ -113,30 +106,6 @@ public struct Models: Codable, Sendable {
             self.displayName = displayName
             self.type = type
             self.createdAt = createdAt
-        }
-
-        private enum CodingKeys: String, CodingKey, CaseIterable {
-            case id, name, displayName, type, createdAt
-        }
-
-        public init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            id = try container.decode(UUID.self, forKey: .id)
-            name = try container.decode(String.self, forKey: .name)
-            displayName = try container.decodeIfPresent(String.self, forKey: .displayName)
-            type = try container.decode(ModelType.self, forKey: .type)
-            createdAt = try container.decode(Date.self, forKey: .createdAt)
-            extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try SetupExtras.encode(extras, to: encoder)
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(id, forKey: .id)
-            try container.encode(name, forKey: .name)
-            try container.encodeIfPresent(displayName, forKey: .displayName)
-            try container.encode(type, forKey: .type)
-            try container.encode(createdAt, forKey: .createdAt)
         }
 
         public var localizedName: String {

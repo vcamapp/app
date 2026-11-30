@@ -26,10 +26,7 @@ public struct ImageFilterView: View {
             dismiss()
         } done: {
             dismiss()
-            // Edits the read configuration, which keeps the filters this version cannot show where they were
-            var edited = configuration ?? .init(filters: [])
-            edited.filters = filters
-            completion(ImageFilter(configuration: edited))
+            completion(ImageFilter(configuration: .init(filters: filters)))
         } content: {
             HStack {
                 ImageFilterListPane(filters: $filters, selectedFilterId: $selectedFilterId)

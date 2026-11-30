@@ -7453,29 +7453,6 @@
         }
       }
     },
-    "sceneWrittenByNewerVersion": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This scene was saved by a newer version of the app, so changes aren’t saved. Update the app to edit it."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新しい版のアプリで保存されたシーンのため、変更は保存されません。編集するにはアプリを更新してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 버전의 앱에서 저장한 씬이므로 변경 사항이 저장되지 않습니다. 편집하려면 앱을 업데이트해 주세요."
-          }
-        }
-      }
-    },
     "screen": {
       "extractionState": "manual",
       "localizations": {
@@ -7725,29 +7702,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "설정"
-          }
-        }
-      }
-    },
-    "setupTooLargeToExport": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model’s setup and its files are larger than 1 GB, so they can’t be exported."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "モデルの設定と素材が 1 GB より大きいため、書き出せません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모델의 설정과 소재가 1GB보다 커서 내보낼 수 없습니다."
           }
         }
       }
