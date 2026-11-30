@@ -3,6 +3,10 @@ import VCamEntity
 import VCamBridge
 import VCamLogger
 
+public enum SceneSaveError: Error {
+    case writtenByNewerVersion(SetupFileError)
+}
+
 public struct VCamSceneDataStore {
     public init(sceneId: Int32) {
         self.sceneId = sceneId
@@ -35,9 +39,15 @@ public struct VCamSceneDataStore {
     }
 
     private func save(_ scene: VCamScene, registeringSceneID: Bool) throws {
+        let url = sceneURL
+        // A scene a newer version wrote is shown as far as it can be read, but writing it in this version's form would
+        // make that version misread it
+        if let data = try? Data(contentsOf: url),
+           let error = try? JSONDecoder().decode(SetupFileHeader.self, from: data).error(currentVersion: VCamScene.currentVersion) {
+            throw SceneSaveError.writtenByNewerVersion(error)
+        }
         try FileManager.default.createDirectoryIfNeeded(at: sceneRootURL)
 
-        let url = sceneURL
         let encoder = JSONEncoder()
         let data = try encoder.encode(scene)
         if registeringSceneID {

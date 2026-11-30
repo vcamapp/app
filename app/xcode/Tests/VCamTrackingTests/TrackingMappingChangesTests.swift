@@ -64,7 +64,10 @@ struct TrackingMappingChangesTests {
         var changes = TrackingMappingChanges()
         changes.update(rows, for: .perfectSync)
 
-        #expect((try json(changes))["removedDefaults"] as? NSDictionary == ["perfectSync": ["TongueOut"]])
+        let removed: NSDictionary = ["perfectSync": [
+            ["source": ["type": "tracking", "input": "TongueOut"], "output": ["type": "expression", "name": "TongueOut"]],
+        ]]
+        #expect((try json(changes))["removedDefaults"] as? NSDictionary == removed)
         let read = try readBack(changes)
         #expect(read.mappings(for: .perfectSync) == rows)
         #expect(read.mappings(for: .blendShape) == TrackingMapping.defaultMappings(for: .blendShape))
@@ -85,7 +88,11 @@ struct TrackingMappingChangesTests {
     @Test
     func whatANewerVersionWroteIsKept() throws {
         let file = """
-        {"version":1,"theme":"dark","removedDefaults":{"blendShape":["newInput","eyeX"]},"mappings":[
+        {"version":1,"theme":"dark","removedDefaults":{"blendShape":[
+        {"source":{"type":"tracking","input":"newInput"},"output":{"type":"standard","name":"newOutput"}},
+        {"source":{"type":"tracking","input":"eyeX"},"output":{"type":"standard","name":"eyeX"}},
+        {"source":{"type":"tracking","input":"eyeY"},"output":{"type":"standard","name":"eyeY"},"requires":["condition"]}
+        ]},"mappings":[
         {"mode":"blendShape","source":{"type":"shortcut"},"output":{"type":"standard","name":"headX"}},
         {"mode":"fullBody","source":{"type":"tracking","input":"headX"},"output":{"type":"standard","name":"headX"}},
         5]}
@@ -98,7 +105,8 @@ struct TrackingMappingChangesTests {
 
         let written = try json(changes)
         #expect(written["theme"] as? String == "dark")
-        #expect(written["removedDefaults"] as? NSDictionary == ["blendShape": ["newInput"]])
+        let removed = try #require((written["removedDefaults"] as? NSDictionary)?["blendShape"] as? [NSDictionary])
+        #expect(removed.map { ($0["source"] as? NSDictionary)?["input"] as? String } == ["newInput", "eyeY"])
         #expect((written["mappings"] as? [Any])?.count == 3)
     }
 

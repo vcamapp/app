@@ -3,6 +3,7 @@ import FoundationEssentials
 #else
 import Foundation
 #endif
+import VCamEntity
 
 /// A mapping from a tracking input to an output, in the form it is saved. The app keeps its own as the changes from
 /// the default mappings (``TrackingMappingChanges``), and an avatar can carry the ones to the outputs only it has

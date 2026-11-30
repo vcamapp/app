@@ -29,7 +29,9 @@ public struct VCamSettingTrackingMappingEditorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 Divider()
-                MappingEditorFooterView(activeMode: activeMode, showsModeInUse: supportsPerfectSyncMode)
+                MappingEditorFooterView(
+                    activeMode: activeMode, showsModeInUse: supportsPerfectSyncMode,
+                    isSavingDisabled: Tracking.shared.isMappingsFileUnreadable)
             }
         }
         .task {
@@ -170,9 +172,13 @@ private struct MappingEditorFooterView: View {
     let activeMode: TrackingMode?
     /// The mode in use is only worth stating while both mapping sets are reachable
     let showsModeInUse: Bool
+    let isSavingDisabled: Bool
 
     var body: some View {
         HStack(spacing: 8) {
+            if isSavingDisabled {
+                Label(.trackingMappingSavedFileUnreadable, systemImage: "exclamationmark.triangle")
+            }
             Spacer()
             if showsModeInUse {
                 if let activeMode {

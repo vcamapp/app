@@ -21,7 +21,10 @@ public final class ModelManager {
 
     public private(set) var modelItems: [ModelItem] = []
     public private(set) var lastLoadedModelId: UUID?
-    private var unreadableModels: [SetupJSON] = []
+    /// What the saved list holds besides the models shown, such as models and items of a newer version, written back as it was
+    private var savedMeta = Models.empty
+    /// The saved list was written by a newer version that a write by this one would misread, so it is only read
+    private var isMetaReadOnly = false
 
     private init() {
         try? FileManager.default.createDirectoryIfNeeded(at: Models.modelsDirectory)
@@ -142,6 +145,15 @@ public final class ModelManager {
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
               (1...maximumReceivedImageSide).contains(width), (1...maximumReceivedImageSide).contains(height) else { return nil }
+        return thumbnail(of: source)
+    }
+
+    /// A thumbnail of the image the user picked. A photo at full size would make an avatar file too large to add again
+    private nonisolated static func thumbnail(ofImageAt url: URL) -> Data? {
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(thumbnail(of:))
+    }
+
+    private nonisolated static func thumbnail(of source: CGImageSource) -> Data? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: thumbnailSide,
@@ -245,10 +257,15 @@ public final class ModelManager {
             throw ModelManagerError.modelURLNotFound
         }
         Self.writePendingSetup()
+        // A thumbnail picked by an earlier version is kept at the size of the image
+        let thumbnailURL = URL.temporaryDirectory.appending(path: "thumbnail-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: thumbnailURL) }
+        let thumbnail = Self.existing(item.model.thumbnailURL).flatMap(Self.thumbnail(ofImageAt:))
+        try thumbnail?.write(to: thumbnailURL)
         let contents = ModelPackageFormat.Contents(
             modelURL: item.model.modelURL,
             name: item.model.localizedName,
-            thumbnailURL: Self.existing(item.model.thumbnailURL),
+            thumbnailURL: thumbnail == nil ? nil : thumbnailURL,
             setupURL: Self.existing(item.model.setupURL))
         try await format.package(contents, to: destination)
     }
@@ -301,7 +318,7 @@ public final class ModelManager {
     }
 
     public func setThumbnail(for item: ModelItem, from imageURL: URL) throws {
-        guard let image = NSImage(contentsOf: imageURL), let imageData = image.pngData() else {
+        guard let imageData = Self.thumbnail(ofImageAt: imageURL) else {
             throw ModelManagerError.invalidImage
         }
         try saveThumbnail(imageData, for: item.model)
@@ -363,7 +380,7 @@ public final class ModelManager {
                 options: [.skipsHiddenFiles]
             )
 
-            let existingNames = Set(modelItems.map(\.model.name) + Models.directoryNames(of: unreadableModels))
+            let existingNames = Set(modelItems.map(\.model.name) + Models.directoryNames(of: savedMeta.unreadableModels))
 
             for directory in contents {
                 let name = directory.lastPathComponent
@@ -373,7 +390,10 @@ public final class ModelManager {
                 guard FileManager.default.fileExists(at: modelFile) else { continue }
 
                 let createdAt = (try? modelFile.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .now
-                let modelInfo = Models.Model(name: name, type: AppVariant.current.modelType, createdAt: createdAt)
+                // A model of this version is in a directory named after its ID, which the API and the last loaded model
+                // still point at after the list is made again
+                let id = UUID(uuidString: name).flatMap { modelItems.find(byId: $0) == nil ? $0 : nil } ?? UUID()
+                let modelInfo = Models.Model(id: id, name: name, type: AppVariant.current.modelType, createdAt: createdAt)
                 modelItems.append(ModelItem(model: modelInfo, status: .valid, thumbnail: nil))
             }
         } catch {
@@ -394,12 +414,18 @@ public final class ModelManager {
         guard FileManager.default.fileExists(at: Models.metaURL) else { return }
         do {
             let data = try Data(contentsOf: Models.metaURL)
+            if let error = try JSONDecoder().decode(SetupFileHeader.self, from: data).error(currentVersion: Models.currentVersion) {
+                Logger.log("The model list is only read: \(error)")
+                isMetaReadOnly = true
+            }
             let meta = try JSONDecoder().decode(Models.self, from: data)
             modelItems = meta.models.map { ModelItem(model: $0, status: .valid, thumbnail: nil) }
             lastLoadedModelId = meta.lastModelId
-            unreadableModels = meta.unreadableModels
+            savedMeta = meta
         } catch {
             Logger.error(error)
+            // A list of a newer version stays as it is, for the version that wrote it
+            guard !isMetaReadOnly else { return }
             // The next save would overwrite the unreadable file and destroy the display names
             // and ordering it still contains, so keep it recoverable as a backup
             let backupURL = Models.metaURL.appendingPathExtension("corrupted")
@@ -419,8 +445,11 @@ public final class ModelManager {
     }
 
     private func saveMeta(models: [Models.Model], lastModelId: UUID?) throws {
+        guard !isMetaReadOnly else { return }
         try FileManager.default.createDirectoryIfNeeded(at: Models.modelsDirectory)
-        let meta = Models(models: models, lastModelId: lastModelId, unreadableModels: unreadableModels)
+        var meta = savedMeta
+        meta.models = models
+        meta.lastModelId = lastModelId
         let data = try JSONEncoder().encode(meta)
         try data.write(to: Models.metaURL, options: .atomic)
     }
@@ -439,11 +468,13 @@ public enum ModelManagerError: Error {
     /// Written by a newer version of the app, or holding a kind of model this one cannot read
     case packageFromNewerApp
     case modelTooLarge
+    /// The setup and its assets are more than an avatar file can carry
+    case setupTooLarge
 
     /// The file the user picked is the cause, not a bug
     public var isCausedByFile: Bool {
         switch self {
-        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge: true
+        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge, .setupTooLarge: true
         case .modelURLNotFound, .invalidImage, .invalidModelDirectory: false
         }
     }

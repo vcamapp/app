@@ -16,6 +16,8 @@ public protocol SetupFile: SetupObject, Sendable, Equatable {
 public enum SetupFileError: Error, Sendable, Equatable {
     /// A newer version of the app wrote it
     case unsupportedVersion(Int)
+    /// A newer version of the app wrote it with features this one does not know (``SetupRequirementError``)
+    case unsupportedFeatures([String])
     case invalidFile(String)
 }
 
@@ -26,9 +28,8 @@ public extension SetupFile {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         do {
             let data = try Data(contentsOf: url)
-            // A file without `version`, such as one written by hand, reads as the first version
-            let version = try JSONDecoder().decode(FileHeader.self, from: data).version ?? 1
-            guard version <= currentVersion else { throw SetupFileError.unsupportedVersion(version) }
+            let header = try JSONDecoder().decode(SetupFileHeader.self, from: data)
+            if let error = header.error(currentVersion: currentVersion) { throw error }
             return try JSONDecoder().decode(Self.self, from: data)
         } catch let error as SetupFileError {
             throw error
@@ -56,6 +57,26 @@ public extension SetupFile {
     }
 }
 
-private struct FileHeader: Codable {
-    var version: Int?
+/// What decides whether a file can be read at all, read before the rest, so that a file of a newer version is never
+/// taken for a broken one whatever the rest of it looks like
+public struct SetupFileHeader: Decodable, Sendable {
+    /// A file without `version`, such as one written by hand, reads as the first version
+    public let version: Int
+    public let requirements: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+    }
+
+    public init(from decoder: any Decoder) throws {
+        version = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Int.self, forKey: .version)) ?? 1
+        requirements = SetupExtras.requirements(in: decoder)
+    }
+
+    /// Why this version cannot read the file, or nil when it can
+    public func error(currentVersion: Int) -> SetupFileError? {
+        if version > currentVersion { return .unsupportedVersion(version) }
+        if !requirements.isEmpty { return .unsupportedFeatures(requirements) }
+        return nil
+    }
 }

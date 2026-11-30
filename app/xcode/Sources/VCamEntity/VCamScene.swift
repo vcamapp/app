@@ -17,6 +17,42 @@ public struct VCamScene: Codable, Identifiable, Sendable {
     public var aspectRatio: Float?
     public var lighting: Lighting? // [Added 0.15.7] nil = the renderer's default light
     public var version: Int? // [Added 0.14.8] nil = version 1. See VCamScene.currentVersion for the format history.
+    /// Objects this version cannot read, such as of a kind a newer version added. They are written back after the others
+    private var unreadableObjects: [SetupJSON] = []
+    private var extras: [String: SetupJSON] = [:]
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, name, objects, aspectRatio, lighting, version
+    }
+
+    /// `version` and `requires` are checked apart (``SetupFileHeader``), so that a scene of a newer version is still
+    /// shown, though never written
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int32.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        let objects = try container.decode(SetupArray<Object>.self, forKey: .objects)
+        self.objects = objects.elements
+        unreadableObjects = objects.unknown
+        aspectRatio = try container.decodeIfPresent(Float.self, forKey: .aspectRatio)
+        lighting = try container.decodeIfPresent(Lighting.self, forKey: .lighting)
+        version = try container.decodeIfPresent(Int.self, forKey: .version)
+        extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try SetupExtras.encode(extras, to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        var objects = SetupArray<Object>()
+        objects.elements = self.objects
+        objects.unknown = unreadableObjects
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(objects, forKey: .objects)
+        try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
+        try container.encodeIfPresent(lighting, forKey: .lighting)
+        try container.encodeIfPresent(version, forKey: .version)
+    }
 }
 
 extension VCamScene: CustomStringConvertible {
@@ -43,7 +79,7 @@ public extension VCamScene {
     }
 
     enum ObjectType: Codable, Sendable {
-        case avatar(state: Solid, zoom: Float?, posture: Posture?) // zoom: [Added 0.15.5] nil = 1, posture: [Added 0.16.1] nil = standing
+        case avatar(state: Solid, zoom: Float?, posture: Posture?) // zoom: [Added 0.15.5] nil = 1, posture: [Added 0.16.1] nil = the renderer's default (standing)
         case image(id: String, state: Image)
         case video(id: String, state: Video) // id includes the file extension
         case screen(id: String, state: ScreenCapture)
@@ -202,25 +238,83 @@ public extension VCamScene {
 }
 
 public extension VCamScene {
-    /// How the avatar holds its body. The renderer names the ways of sitting, the chairs and their colors,
-    /// so a value it does not know falls back to its default
+    /// How the avatar holds its body. Only the items the user chose are written, and each item left out reads as the
+    /// renderer's default, so a later default still reaches it. The renderer names the kinds, the ways of sitting, the
+    /// chairs and their colors, so a value it does not know falls back to its default
     struct Posture: Codable, Equatable, Sendable {
-        public init(isSeated: Bool, sittingStyle: String, seat: String, seatColor: String?, showsCushions: Bool) {
-            self.isSeated = isSeated
-            self.sittingStyle = sittingStyle
-            self.seat = seat
-            self.seatColor = seatColor
-            self.showsCushions = showsCushions
+        private var values = Values()
+        /// A posture this version cannot read, such as one needing a newer feature, is taken for standing and written
+        /// back as it was until the user chooses another
+        private var unreadable: SetupJSON?
+
+        public init() {}
+
+        /// `standing` or `seated`
+        public var kind: String? {
+            get { values.kind }
+            set { update { $0.kind = newValue } }
         }
 
-        /// The ways of sitting and the chair stay while standing, so sitting down again brings them back
-        public var isSeated: Bool
-        public var sittingStyle: String
+        /// The way of sitting and the chair stay while standing, so sitting down again brings them back
+        public var sittingStyle: String? {
+            get { values.sittingStyle }
+            set { update { $0.sittingStyle = newValue } }
+        }
+
         /// The chair, which may be one the renderer draws as nothing
-        public var seat: String
+        public var seat: String? {
+            get { values.seat }
+            set { update { $0.seat = newValue } }
+        }
+
         /// nil = the chair's first color
-        public var seatColor: String?
-        public var showsCushions: Bool
+        public var seatColor: String? {
+            get { values.seatColor }
+            set { update { $0.seatColor = newValue } }
+        }
+
+        public var showsCushions: Bool? {
+            get { values.showsCushions }
+            set { update { $0.showsCushions = newValue } }
+        }
+
+        private mutating func update(_ change: (inout Values) -> Void) {
+            if unreadable != nil {
+                values = Values()
+                unreadable = nil
+            }
+            change(&values)
+        }
+
+        public init(from decoder: any Decoder) throws {
+            do {
+                values = try Values(from: decoder)
+            } catch {
+                unreadable = try SetupJSON(from: decoder)
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            if let unreadable {
+                try unreadable.encode(to: encoder)
+            } else {
+                try values.encode(to: encoder)
+            }
+        }
+
+        private struct Values: SetupObject, Equatable, Sendable {
+            var kind: String?
+            var sittingStyle: String?
+            var seat: String?
+            var seatColor: String?
+            var showsCushions: Bool?
+            var extras: [String: SetupJSON] = [:]
+
+            static var fields: [SetupField<Values>] {
+                [.init("kind", \.kind), .init("sittingStyle", \.sittingStyle), .init("seat", \.seat),
+                 .init("seatColor", \.seatColor), .init("showsCushions", \.showsCushions)]
+            }
+        }
     }
 
     /// The light that falls on the avatars, fixed to the background so it keeps matching it: a 2D background

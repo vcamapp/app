@@ -28,6 +28,8 @@ public final class Tracking {
     @ObservationIgnored private var mappingChanges: TrackingMappingChanges
     /// Where the changes are saved, or nil while they are not. A file that could not be read is kept as it is
     @ObservationIgnored private let mappingsDirectory: URL?
+    /// The saved changes could not be read, such as ones a newer version wrote, so the edits of this run are not saved
+    public let isMappingsFileUnreadable: Bool
     /// A slider changes the mappings on each move, so the file is written once the edits settle
     @ObservationIgnored private var saveMappingsTask: Task<Void, Never>?
     private static let saveMappingsDelay = Duration.milliseconds(500)
@@ -42,17 +44,18 @@ public final class Tracking {
 
     public init(mappingsDirectory: URL? = nil) {
         var mappingChanges = TrackingMappingChanges()
-        var savesMappings = mappingsDirectory != nil
+        var isMappingsFileUnreadable = false
         if let mappingsDirectory {
             do {
                 mappingChanges = try TrackingMappingChanges.read(in: mappingsDirectory) ?? mappingChanges
             } catch {
                 Logger.error(error)
-                savesMappings = false
+                isMappingsFileUnreadable = true
             }
         }
         self.mappingChanges = mappingChanges
-        self.mappingsDirectory = savesMappings ? mappingsDirectory : nil
+        self.isMappingsFileUnreadable = isMappingsFileUnreadable
+        self.mappingsDirectory = isMappingsFileUnreadable ? nil : mappingsDirectory
         mappings = TrackingMappings(blendShape: mappingChanges.mappings(for: .blendShape))
 
         let smoothing = TrackingSmoothing(value: UserDefaults.standard.value(for: .mocapNetworkInterpolation))

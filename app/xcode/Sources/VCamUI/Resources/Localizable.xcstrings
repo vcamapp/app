@@ -7683,6 +7683,29 @@
         }
       }
     },
+    "setupTooLargeToExport": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model’s setup and its files are larger than 1 GB, so they can’t be exported."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルの設定と素材が 1 GB より大きいため、書き出せません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델의 설정과 소재가 1GB보다 커서 내보낼 수 없습니다."
+          }
+        }
+      }
+    },
     "shortcutKey": {
       "extractionState": "manual",
       "localizations": {
@@ -9082,6 +9105,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "출력"
+          }
+        }
+      }
+    },
+    "trackingMappingSavedFileUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved adjustments can’t be read, so changes aren’t saved."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存した調整を読めないため、変更は保存されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장한 조정을 읽을 수 없어 변경 사항이 저장되지 않습니다."
           }
         }
       }

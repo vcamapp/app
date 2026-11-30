@@ -64,25 +64,76 @@ public protocol SetupObject: Codable {
 public extension SetupObject {
     init(from decoder: any Decoder) throws {
         self.init()
-        let container = try decoder.container(keyedBy: SetupKey.self)
         let fields = Self.fields
+        let container = try decoder.container(keyedBy: SetupKey.self)
         for field in fields {
             try field.decode(container, &self)
         }
-        let known = Set(fields.map(\.key) + [SetupTyped.key])
-        for key in container.allKeys where !known.contains(key.stringValue) {
-            extras[key.stringValue] = try container.decode(SetupJSON.self, forKey: key)
-        }
+        extras = try SetupExtras.decode(from: decoder, known: fields.map(\.key) + [SetupTyped.key])
     }
 
     func encode(to encoder: any Encoder) throws {
+        try SetupExtras.encode(extras, to: encoder)
+        var container = encoder.container(keyedBy: SetupKey.self)
+        for field in Self.fields {
+            try field.encode(self, &container)
+        }
+    }
+}
+
+/// A value that names in `requires` a feature this version does not know. Skipping the unknown items of such a value
+/// would misread it, so it is not used, and the nearest part that can be kept unread (an element of a list, a value
+/// told apart by its `type`, or the whole file) is written back as it was
+public struct SetupRequirementError: Error, Sendable, Equatable {
+    public let features: [String]
+}
+
+/// The items of a value that this version does not read, kept to be written back
+public enum SetupExtras {
+    /// The names of the features a value needs to be read right. This version knows none, so any name stops the value
+    static let requiresKey = "requires"
+
+    /// - Parameter checksRequirements: False for a value whose `requires` the caller has checked on its own
+    public static func decode(
+        from decoder: any Decoder, known: some Sequence<String>, checksRequirements: Bool = true
+    ) throws -> [String: SetupJSON] {
+        let container = try decoder.container(keyedBy: SetupKey.self)
+        if checksRequirements {
+            try checkRequirements(in: container)
+        }
+        let known = Set(known).union([requiresKey])
+        var extras: [String: SetupJSON] = [:]
+        for key in container.allKeys where !known.contains(key.stringValue) {
+            extras[key.stringValue] = try container.decode(SetupJSON.self, forKey: key)
+        }
+        return extras
+    }
+
+    public static func encode(_ extras: [String: SetupJSON], to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: SetupKey.self)
         for (key, value) in extras {
             try container.encode(value, forKey: SetupKey(key))
         }
-        for field in Self.fields {
-            try field.encode(self, &container)
+    }
+
+    /// The features named in `requires`, or an empty list when there are none
+    public static func requirements(in decoder: any Decoder) -> [String] {
+        guard let container = try? decoder.container(keyedBy: SetupKey.self) else { return [] }
+        return (try? requirements(in: container)) ?? []
+    }
+
+    private static func checkRequirements(in container: KeyedDecodingContainer<SetupKey>) throws {
+        let features = try requirements(in: container)
+        guard features.isEmpty else { throw SetupRequirementError(features: features) }
+    }
+
+    private static func requirements(in container: KeyedDecodingContainer<SetupKey>) throws -> [String] {
+        guard container.contains(SetupKey(requiresKey)) else { return [] }
+        // A value that is not a list of names still asks for something this version cannot tell
+        guard let features = try? container.decode([String].self, forKey: SetupKey(requiresKey)) else {
+            return [String(describing: try container.decode(SetupJSON.self, forKey: SetupKey(requiresKey)))]
         }
+        return features
     }
 }
 
@@ -102,7 +153,7 @@ public enum SetupTyped {
 }
 
 /// The elements that could be read, and the ones that could not. One element that cannot be read leaves the others usable
-public struct SetupArray<Element: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
+public struct SetupArray<Element: Codable & Sendable>: Codable, Sendable {
     public var elements: [Element] = []
     public var unknown: [SetupJSON] = []
 
@@ -178,3 +229,5 @@ public enum SetupJSON: Codable, Sendable, Hashable {
         }
     }
 }
+
+extension SetupArray: Equatable where Element: Equatable {}
