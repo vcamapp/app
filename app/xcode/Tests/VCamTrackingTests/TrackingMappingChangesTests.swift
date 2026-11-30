@@ -160,6 +160,76 @@ struct TrackingMappingChangesTests {
     }
 
     @Test
+    func aRowThatCannotBeReadStillHidesTheDefaultRowItChanges() throws {
+        let file = """
+        {"version":1,"mappings":[
+        {"default":"eyeX","mode":"blendShape","inputs":{"blendShape":{"requires":["deadZone"],"deadZone":0.1}}}]}
+        """
+        var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
+        #expect(!changes.mappings(for: .blendShape).contains { $0.defaultID == "eyeX" })
+        #expect(!changes.defaultMappings(for: .blendShape).contains { $0.defaultID == "eyeX" })
+
+        var rows = changes.defaultMappings(for: .blendShape)
+        rows[0].isEnabled = false
+        changes.update(rows, for: .blendShape)
+        let written = try json(changes)
+        #expect(written["removedDefaults"] == nil)
+        let mappings = try #require(written["mappings"] as? [NSDictionary])
+        #expect(mappings.filter { $0["default"] as? String == "eyeX" }.count == 1)
+    }
+
+    @Test
+    func aSourceAndOutputWrittenOutStayWrittenWhenTheyEqualTheDefault() throws {
+        // A later version whose default row takes another input writes the input the user chose, which can be the
+        // input of this version's default
+        let file = """
+        {"version":1,"mappings":[{"default":"eyeX","mode":"blendShape",
+         "source":{"type":"tracking","input":"eyeX"},"output":{"type":"standard","name":"eyeX"}}]}
+        """
+        var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
+        changes.update(changes.mappings(for: .blendShape), for: .blendShape)
+
+        let expected: NSDictionary = ["default": "eyeX", "mode": "blendShape",
+                                      "source": ["type": "tracking", "input": "eyeX"], "output": ["type": "standard", "name": "eyeX"]]
+        #expect((try json(changes))["mappings"] as? [NSDictionary] == [expected])
+    }
+
+    @Test
+    func resettingLeavesOutTheDefaultRowsWhoseChangesCannotBeUsed() throws {
+        let file = """
+        {"version":1,"mappings":[{"default":"headX","mode":"blendShape","source":{"type":"shortcut"}}],
+         "removedDefaults":{"blendShape":["eyeY"]}}
+        """
+        var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
+        let rows = changes.defaultMappings(for: .blendShape)
+        #expect(rows.compactMap(\.defaultID) == TrackingMapping.defaultMappings(for: .blendShape).compactMap(\.defaultID).filter { $0 != "headX" })
+
+        changes.update(rows, for: .blendShape)
+        let written = try json(changes)
+        #expect(written["removedDefaults"] == nil)
+        #expect((written["mappings"] as? [NSDictionary])?.count == 1)
+    }
+
+    @Test
+    func theIDsOfTheDefaultRowsNeverChange() {
+        // Saved changes point at the default rows by these IDs, so a later version keeps them whatever the rows become
+        #expect(TrackingMapping.defaultMappings(for: .blendShape).compactMap(\.defaultID) == [
+            "positionX", "positionY", "positionZ", "headX", "headY", "headZ", "blinkLeft", "blinkRight", "mouthOpen", "eyeX", "eyeY",
+        ])
+        #expect(TrackingMapping.defaultMappings(for: .perfectSync).compactMap(\.defaultID) == [
+            "positionX", "positionY", "positionZ", "headX", "headY", "headZ", "eyeX", "eyeY",
+            "BrowDownLeft", "BrowDownRight", "BrowInnerUp", "BrowOuterUpLeft", "BrowOuterUpRight", "CheekPuff", "CheekSquintLeft",
+            "CheekSquintRight", "blinkLeft", "blinkRight", "EyeLookDownLeft", "EyeLookDownRight", "EyeLookInLeft", "EyeLookInRight",
+            "EyeLookOutLeft", "EyeLookOutRight", "EyeLookUpLeft", "EyeLookUpRight", "EyeSquintLeft", "EyeSquintRight", "EyeWideLeft",
+            "EyeWideRight", "JawForward", "JawLeft", "mouthOpen", "JawRight", "MouthClose", "MouthDimpleLeft", "MouthDimpleRight",
+            "MouthFrownLeft", "MouthFrownRight", "MouthFunnel", "MouthLeft", "MouthLowerDownLeft", "MouthLowerDownRight",
+            "MouthPressLeft", "MouthPressRight", "MouthPucker", "MouthRight", "MouthRollLower", "MouthRollUpper", "MouthShrugLower",
+            "MouthShrugUpper", "MouthSmileLeft", "MouthSmileRight", "MouthStretchLeft", "MouthStretchRight", "MouthUpperUpLeft",
+            "MouthUpperUpRight", "NoseSneerLeft", "NoseSneerRight", "TongueOut",
+        ])
+    }
+
+    @Test
     func editingTheSmoothingKeepsWhatANewerVersionAddedToIt() throws {
         let file = """
         {"version":1,"mappings":[{"default":"headX","mode":"blendShape",

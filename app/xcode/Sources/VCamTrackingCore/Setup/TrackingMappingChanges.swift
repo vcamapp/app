@@ -33,7 +33,7 @@ public struct TrackingMappingChanges: SetupFile {
     /// The default rows of `mode` with the changes, then the rows added. A default row changed in a way this version
     /// cannot use, such as by a newer version, is left out
     public func mappings(for mode: TrackingMode) -> [TrackingMapping] {
-        let removed = Set(removedDefaults[mode.setupKey] ?? [])
+        let removed = Set(removedDefaults[mode.setupKey] ?? []).union(unreadableDefaultIDs(for: mode))
         let saved = mappings.elements.filter { $0.isOnly(in: mode) }
         let rows = TrackingMapping.defaultMappings(for: mode).compactMap { row -> TrackingMapping? in
             guard let id = row.defaultID, !removed.contains(id) else { return nil }
@@ -41,6 +41,28 @@ public struct TrackingMappingChanges: SetupFile {
             return Self.usable(change, inheriting: row, in: mode)
         }
         return rows + saved.filter { $0.defaultID == nil && $0.entry(for: mode) != nil }
+    }
+
+    /// The default rows that resetting `mode` brings back. The ones whose changes this version cannot use stay out,
+    /// as in ``mappings(for:)``, so that the default never runs in place of the change
+    public func defaultMappings(for mode: TrackingMode) -> [TrackingMapping] {
+        let unreadable = unreadableDefaultIDs(for: mode)
+        let saved = mappings.elements.filter { $0.isOnly(in: mode) }
+        return TrackingMapping.defaultMappings(for: mode).filter { row in
+            guard let id = row.defaultID, !unreadable.contains(id) else { return false }
+            guard let change = saved.first(where: { $0.defaultID == id }) else { return true }
+            return Self.usable(change, inheriting: row, in: mode) != nil
+        }
+    }
+
+    /// The default rows of `mode` changed by rows this version cannot read at all, such as ones whose input settings
+    /// need an unknown feature. Such a row still names the default row it changes
+    private func unreadableDefaultIDs(for mode: TrackingMode) -> Set<String> {
+        Set(mappings.unreadableElements.compactMap { json in
+            guard case .object(let fields) = json, case .string(let id)? = fields["default"],
+                  case .string(let modeName)? = fields["mode"], modeName == mode.setupKey else { return nil }
+            return id
+        })
     }
 
     /// Keeps the changes that make the default rows of `mode` into `rows`
@@ -59,7 +81,7 @@ public struct TrackingMappingChanges: SetupFile {
 
         // The default rows of another version that this one does not have stay removed
         let defaultIDs = defaults.compactMap(\.defaultID)
-        let presentIDs = Set((rows + kept).compactMap(\.defaultID))
+        let presentIDs = Set((rows + kept).compactMap(\.defaultID)).union(unreadableDefaultIDs(for: mode))
         let removed = defaultIDs.filter { !presentIDs.contains($0) }
             + (removedDefaults[mode.setupKey] ?? []).filter { !defaultIDs.contains($0) }
         removedDefaults[mode.setupKey] = removed.isEmpty ? nil : removed

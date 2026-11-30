@@ -15,6 +15,7 @@ public extension VCamSceneMetadata {
     }
 
     func save(to url: URL = .sceneMetadata) throws {
+        guard !isWrittenByNewerVersion else { throw SceneSaveError.writtenByNewerVersion }
         let data = try JSONEncoder().encode(self)
         try FileManager.default.createDirectoryIfNeeded(at: url.deletingLastPathComponent())
         try data.write(to: url, options: .atomic)

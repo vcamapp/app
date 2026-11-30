@@ -18,9 +18,13 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     }
     /// The items of the source that a newer version added, written back as they were
     private var sourceExtras: [String: SetupJSON] = [:]
-    /// The source was left out of a default row, which then takes the default's
+    /// The source was left out of a default row, which then takes the default's. Whether it is left out is decided
+    /// when the row is edited, not by comparing it with this version's default: a source written by a later version
+    /// whose default differs has to stay written even when it equals the default here
     private var inheritsSource = false
     public var output = Output()
+    /// The output's destination was left out of a default row, which then takes the default's (as ``inheritsSource``)
+    private var inheritsDestination = false
     public var isEnabled = true
     /// The only mode the mapping applies in. Without one, it applies in each mode that has its input
     private var modeName: String?
@@ -40,10 +44,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     /// A default row leaves out the input and the output while they are the default's, so that a later change to the
     /// default still reaches it
     private var savedSource: SavedSource? {
-        get {
-            let isDefault = inheritsSource || defaultRow.map { $0.source == source && sourceExtras.isEmpty } ?? false
-            return isDefault ? nil : SavedSource(source: source, extras: sourceExtras)
-        }
+        get { inheritsSource && defaultID != nil ? nil : SavedSource(source: source, extras: sourceExtras) }
         set {
             source = newValue?.source ?? .tracking("")
             sourceExtras = newValue?.extras ?? [:]
@@ -54,12 +55,15 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     private var savedOutput: Output? {
         get {
             var saved = output
-            if defaultRow.map({ $0.output.destination == output.destination }) ?? false {
+            if inheritsDestination && defaultID != nil {
                 saved.leaveOutDestination()
             }
             return saved.isEmpty ? nil : saved
         }
-        set { output = newValue ?? Output() }
+        set {
+            output = newValue ?? Output()
+            inheritsDestination = output.hasNoDestination
+        }
     }
 
     /// Values at their defaults are left out, so that a changed default row keeps only what changed
@@ -87,7 +91,8 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.defaultID == rhs.defaultID && lhs.source == rhs.source && lhs.sourceExtras == rhs.sourceExtras
-            && lhs.inheritsSource == rhs.inheritsSource && lhs.output == rhs.output && lhs.isEnabled == rhs.isEnabled
+            && lhs.inheritsSource == rhs.inheritsSource && lhs.output == rhs.output
+            && lhs.inheritsDestination == rhs.inheritsDestination && lhs.isEnabled == rhs.isEnabled
             && lhs.modeName == rhs.modeName && lhs.adjustments == rhs.adjustments && lhs.inputBounds == rhs.inputBounds
             && lhs.outputBounds == rhs.outputBounds && lhs.extras == rhs.extras
     }
@@ -98,24 +103,21 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
         TrackingMappingEntry.defaultMappings(for: mode).map {
             var mapping = TrackingMapping(inputKey: $0.input.key, outputKey: $0.outputKey.key, mode: mode)
             mapping.defaultID = mapping.inputName
+            mapping.inheritsSource = true
+            mapping.inheritsDestination = true
             return mapping
         }
     }
 
-    /// The default row of this version that this row is, or nil for a row added or a default of another version
-    private var defaultRow: TrackingMapping? {
-        guard let defaultID, let mode = modeName.flatMap(TrackingMode.init(setupKey:)) else { return nil }
-        return Self.defaultMappings(for: mode).first { $0.defaultID == defaultID }
-    }
-
-    /// Fills in what a saved default row left out
+    /// Fills in what a saved default row left out. What was left out stays left out when the row is written again
     mutating func inherit(from defaultRow: TrackingMapping) {
         if inheritsSource {
             source = defaultRow.source
-            inheritsSource = false
+            inheritsSource = true
         }
         if output.hasNoDestination {
             output.destination = defaultRow.output.destination
+            inheritsDestination = true
         }
     }
 
@@ -123,8 +125,14 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     public func duplicate() -> TrackingMapping {
         var mapping = self
         mapping.id = UUID()
-        mapping.defaultID = nil
+        mapping.leaveDefaultRow()
         return mapping
+    }
+
+    private mutating func leaveDefaultRow() {
+        defaultID = nil
+        inheritsSource = false
+        inheritsDestination = false
     }
 
     // MARK: - Mode
@@ -142,7 +150,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     public mutating func restrict(to mode: TrackingMode?) {
         modeName = mode?.setupKey
         if mode == nil {
-            defaultID = nil
+            leaveDefaultRow()
         }
         if let mode {
             adjustments = adjustments.filter { $0.key == mode.setupKey }
@@ -250,6 +258,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     /// Points the mapping at another output, with the default range of that output
     public mutating func setOutput(_ key: String) {
         output.destination = .init(key: key)
+        inheritsDestination = false
         output.rangeMin = nil
         output.rangeMax = nil
         outputBounds = nil
@@ -258,6 +267,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     /// Renames the output and keeps the range, for a key that is being typed
     public mutating func renameOutput(_ key: String) {
         output.destination = .init(key: key)
+        inheritsDestination = false
     }
 
     public mutating func setOutputRange(min: Float, max: Float, for mode: TrackingMode) {

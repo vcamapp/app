@@ -169,7 +169,7 @@ public final class Tracking {
         if mode == .perfectSync, !supportsPerfectSyncMapping {
             return
         }
-        setMappings(TrackingMapping.defaultMappings(for: mode), for: mode)
+        setMappings(mappingChanges.defaultMappings(for: mode), for: mode)
     }
 
     private func saveMappings() {

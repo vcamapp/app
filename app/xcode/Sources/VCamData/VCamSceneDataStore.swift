@@ -120,6 +120,8 @@ public struct VCamSceneDataStore {
 extension VCamSceneDataStore {
     public static func saveSceneOrder(_ loadedSceneIds: [Int32]) throws {
         var metadata = try VCamSceneMetadata.loadOrCreate()
+        // The order of a list a newer version wrote changes only while the app runs
+        guard !metadata.isWrittenByNewerVersion else { return }
         // Tells a scene the app registered without saving it apart from one whose data was removed later
         let unsavedSceneIds = loadedSceneIds.filter {
             !FileManager.default.fileExists(at: URL.scene(sceneId: $0))
@@ -226,7 +228,9 @@ extension VCamSceneDataStore {
         // Compare as ordered arrays so duplicate IDs (e.g. [1, 1]) are also repaired
         if validIds != metadata.sceneIds {
             metadata.sceneIds = validIds
-            try metadata.save()
+            if !metadata.isWrittenByNewerVersion {
+                try metadata.save()
+            }
         }
         return (scenes, metadata)
     }
