@@ -5,17 +5,23 @@ import VCamTrackingCore
 public struct Models: Codable, Sendable {
     /// Raised only for a change that skipping the unknown items would misread, as in the setup files
     static let currentVersion = 1
-    var models: [Model]
+    /// Models that a newer version added and this one cannot read, such as of a newer type, stay out of the list and
+    /// are written back where they were, so that going back to an older version loses neither them nor the others
+    private var modelArray = SetupArray<Model>()
     var lastModelId: UUID?
-    /// Models that a newer version added and this one cannot read, such as of a newer type. They stay out of the list
-    /// and are written back as they were, so that going back to an older version loses neither them nor the others
-    var unreadableModels: [SetupJSON] = []
     var extras: [String: SetupJSON] = [:]
+
+    var models: [Model] {
+        get { modelArray.elements }
+        set { modelArray.elements = newValue }
+    }
+
+    var unreadableModels: [SetupJSON] { modelArray.unreadableElements }
 
     static let empty = Models(models: [], lastModelId: nil)
 
     init(models: [Model], lastModelId: UUID?) {
-        self.models = models
+        modelArray = SetupArray(models)
         self.lastModelId = lastModelId
     }
 
@@ -27,9 +33,7 @@ public struct Models: Codable, Sendable {
     /// shown, though never written
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let models = try container.decode(SetupArray<Model>.self, forKey: .models)
-        self.models = models.elements
-        unreadableModels = models.unknown
+        modelArray = try container.decode(SetupArray<Model>.self, forKey: .models)
         lastModelId = try container.decodeIfPresent(UUID.self, forKey: .lastModelId)
         extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false)
     }
@@ -37,11 +41,8 @@ public struct Models: Codable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         try SetupExtras.encode(extras, to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
-        var array = SetupArray<Model>()
-        array.elements = models
-        array.unknown = unreadableModels
         try container.encode(Self.currentVersion, forKey: .version)
-        try container.encode(array, forKey: .models)
+        try container.encode(modelArray, forKey: .models)
         try container.encodeIfPresent(lastModelId, forKey: .lastModelId)
     }
 

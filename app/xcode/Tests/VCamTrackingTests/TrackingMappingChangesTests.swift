@@ -29,10 +29,7 @@ struct TrackingMappingChangesTests {
         changes.update(rows, for: .blendShape)
 
         let written = try json(changes)
-        let expected: NSDictionary = [
-            "mode": "blendShape", "isEnabled": false,
-            "source": ["type": "tracking", "input": "eyeX"], "output": ["type": "standard", "name": "eyeX"],
-        ]
+        let expected: NSDictionary = ["default": "eyeX", "mode": "blendShape", "isEnabled": false]
         #expect(written["mappings"] as? [NSDictionary] == [expected])
         #expect(written["removedDefaults"] == nil)
         #expect(try readBack(changes).mappings(for: .blendShape) == rows)
@@ -64,9 +61,7 @@ struct TrackingMappingChangesTests {
         var changes = TrackingMappingChanges()
         changes.update(rows, for: .perfectSync)
 
-        let removed: NSDictionary = ["perfectSync": [
-            ["source": ["type": "tracking", "input": "TongueOut"], "output": ["type": "expression", "name": "TongueOut"]],
-        ]]
+        let removed: NSDictionary = ["perfectSync": ["TongueOut"]]
         #expect((try json(changes))["removedDefaults"] as? NSDictionary == removed)
         let read = try readBack(changes)
         #expect(read.mappings(for: .perfectSync) == rows)
@@ -86,28 +81,100 @@ struct TrackingMappingChangesTests {
     }
 
     @Test
+    func aDefaultRowWhoseInputOrOutputChangedStaysTheDefaultRow() throws {
+        var rows = TrackingMapping.defaultMappings(for: .blendShape)
+        let index = try #require(rows.firstIndex { $0.inputName == "mouthOpen" })
+        rows[index].setOutput("Joy")
+        var changes = TrackingMappingChanges()
+        changes.update(rows, for: .blendShape)
+
+        let written = try json(changes)
+        let expected: NSDictionary = ["default": "mouthOpen", "mode": "blendShape", "output": ["type": "expression", "name": "Joy"]]
+        #expect(written["mappings"] as? [NSDictionary] == [expected])
+        #expect(written["removedDefaults"] == nil)
+        #expect(try readBack(changes).mappings(for: .blendShape) == rows)
+    }
+
+    @Test
+    func aChangedDefaultRowTakesWhatItLeavesOutFromTheDefault() throws {
+        // A later version can change the default's input or output, and the user's change follows it
+        let file = """
+        {"version":1,"mappings":[{"default":"blinkLeft","mode":"blendShape","isEnabled":false}]}
+        """
+        let rows = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8)).mappings(for: .blendShape)
+        let row = try #require(rows.first { $0.defaultID == "blinkLeft" })
+        #expect(!row.isEnabled)
+        #expect(row.inputName == "blinkLeft" && row.outputKey == "_blinkL")
+    }
+
+    @Test
     func whatANewerVersionWroteIsKept() throws {
         let file = """
-        {"version":1,"theme":"dark","removedDefaults":{"blendShape":[
-        {"source":{"type":"tracking","input":"newInput"},"output":{"type":"standard","name":"newOutput"}},
-        {"source":{"type":"tracking","input":"eyeX"},"output":{"type":"standard","name":"eyeX"}},
-        {"source":{"type":"tracking","input":"eyeY"},"output":{"type":"standard","name":"eyeY"},"requires":["condition"]}
-        ]},"mappings":[
-        {"mode":"blendShape","source":{"type":"shortcut"},"output":{"type":"standard","name":"headX"}},
+        {"version":1,"theme":"dark","removedDefaults":{"blendShape":["newDefault","eyeX"]},"mappings":[
+        {"default":"headX","mode":"blendShape","source":{"type":"shortcut"}},
+        {"default":"headY","mode":"blendShape","source":{"type":"tracking","input":"headY","delay":0.1},"isEnabled":false},
         {"mode":"fullBody","source":{"type":"tracking","input":"headX"},"output":{"type":"standard","name":"headX"}},
-        5]}
+        5,
+        {"default":"newDefault","mode":"blendShape","isEnabled":false}]}
         """
         var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
         let defaults = TrackingMapping.defaultMappings(for: .blendShape)
-        #expect(changes.mappings(for: .blendShape) == defaults.filter { $0.inputName != "eyeX" })
+        var rows = changes.mappings(for: .blendShape)
+        // A change this version cannot use leaves the default row out instead of moving the output in another way
+        #expect(rows.compactMap(\.defaultID) == defaults.compactMap(\.defaultID).filter { $0 != "eyeX" && $0 != "headX" })
 
-        changes.update(defaults, for: .blendShape)
+        let index = try #require(rows.firstIndex { $0.defaultID == "headY" })
+        rows[index].isEnabled = true
+        rows[index].setInputRange(min: -30, max: 30, for: .blendShape)
+        changes.update(rows, for: .blendShape)
 
         let written = try json(changes)
         #expect(written["theme"] as? String == "dark")
-        let removed = try #require((written["removedDefaults"] as? NSDictionary)?["blendShape"] as? [NSDictionary])
-        #expect(removed.map { ($0["source"] as? NSDictionary)?["input"] as? String } == ["newInput", "eyeY"])
-        #expect((written["mappings"] as? [Any])?.count == 3)
+        #expect((written["removedDefaults"] as? NSDictionary)?["blendShape"] as? [String] == ["eyeX", "newDefault"])
+        let mappings = try #require(written["mappings"] as? [Any])
+        #expect(mappings.count == 5)
+        let headY = try #require(mappings.compactMap { $0 as? NSDictionary }.first { $0["default"] as? String == "headY" })
+        #expect(headY["source"] as? NSDictionary == ["type": "tracking", "input": "headY", "delay": 0.1])
+        #expect(headY["isEnabled"] == nil)
+        #expect(mappings.contains { ($0 as? NSDictionary)?["default"] as? String == "headX" })
+        #expect(mappings.contains { ($0 as? NSDictionary)?["default"] as? String == "newDefault" })
+    }
+
+    @Test
+    func aValueThatNeedsAnUnknownFeatureIsLeftUnusedAndKept() throws {
+        let file = """
+        {"version":1,"mappings":[
+        {"default":"headX","mode":"blendShape","source":{"type":"tracking","input":"headX","requires":["condition"]}},
+        {"default":"headY","mode":"blendShape","inputs":{"blendShape":{"smoothing":{"type":"oneEuro","minCutoff":0.5,"beta":0.5,"requires":["adaptive"]}}}}]}
+        """
+        var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
+        let rows = changes.mappings(for: .blendShape)
+        #expect(!rows.contains { $0.defaultID == "headX" })
+        let headY = try #require(rows.first { $0.defaultID == "headY" })
+        #expect(headY.filter(for: .blendShape) == TrackingMappingEntry.DefaultMappingDefinition.headY.filter)
+
+        changes.update(rows, for: .blendShape)
+        let written = try #require((try json(changes))["mappings"] as? [NSDictionary])
+        #expect(written.count == 2)
+        #expect(written.contains { (($0["source"] as? NSDictionary)?["requires"] as? [String]) == ["condition"] })
+    }
+
+    @Test
+    func editingTheSmoothingKeepsWhatANewerVersionAddedToIt() throws {
+        let file = """
+        {"version":1,"mappings":[{"default":"headX","mode":"blendShape",
+         "inputs":{"blendShape":{"smoothing":{"type":"oneEuro","minCutoff":0.5,"beta":0.5,"derivativeCutoff":0.7}}}}]}
+        """
+        var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
+        var rows = changes.mappings(for: .blendShape)
+        let index = try #require(rows.firstIndex { $0.defaultID == "headX" })
+        rows[index].setFilter(.oneEuro(minCutoff: 0.4, beta: 0.5), for: .blendShape)
+        changes.update(rows, for: .blendShape)
+
+        let written = try #require((try json(changes))["mappings"] as? [NSDictionary])
+        let expected: NSDictionary = ["default": "headX", "mode": "blendShape", "inputs": [
+            "blendShape": ["smoothing": ["type": "oneEuro", "minCutoff": 0.4, "beta": 0.5, "derivativeCutoff": 0.7]]]]
+        #expect(written == [expected])
     }
 
     @Test
@@ -129,10 +196,8 @@ struct TrackingMappingChangesTests {
     func aLeftOutSmoothingReadsAsTheDefaultOfTheMode() throws {
         let file = """
         {"version":1,"mappings":[
-        {"mode":"blendShape","source":{"type":"tracking","input":"headX"},"output":{"type":"standard","name":"headX"},
-         "inputs":{"blendShape":{"rangeMax":0.5}}},
-        {"mode":"blendShape","source":{"type":"tracking","input":"headY"},"output":{"type":"standard","name":"headY"},
-         "inputs":{"blendShape":{"smoothing":{"type":"none"}}}}]}
+        {"default":"headX","mode":"blendShape","inputs":{"blendShape":{"rangeMax":0.5}}},
+        {"default":"headY","mode":"blendShape","inputs":{"blendShape":{"smoothing":{"type":"none"}}}}]}
         """
         let rows = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8)).mappings(for: .blendShape)
         let headX = try #require(rows.first { $0.inputName == "headX" })
@@ -146,7 +211,7 @@ struct TrackingMappingChangesTests {
     func editingARowKeepsWhatANewerVersionWrote() throws {
         let file = """
         {"version":1,"mappings":[
-        {"mode":"blendShape","source":{"type":"tracking","input":"headX"},"output":{"type":"standard","name":"headX"},
+        {"default":"headX","mode":"blendShape",
          "inputs":{"blendShape":{"deadZone":0.1,"smoothing":{"type":"kalman","noise":0.2}},"fullBody":{"rangeMin":0.3}}}]}
         """
         let changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))

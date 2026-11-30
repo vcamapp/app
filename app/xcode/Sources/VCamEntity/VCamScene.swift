@@ -5,52 +5,87 @@ public struct VCamScene: Codable, Identifiable, Sendable {
     public init(id: Int32, name: String, objects: [VCamScene.Object], aspectRatio: Float, lighting: Lighting? = nil, version: Int = VCamScene.currentVersion) {
         self.id = id
         self.name = name
-        self.objects = objects
         self.aspectRatio = aspectRatio
-        self.lighting = lighting
         self.version = version
+        self.objects = objects
+        self.lighting = lighting
     }
 
     public var id: Int32
     public var name: String
-    public var objects: [Object]
     public var aspectRatio: Float?
-    public var lighting: Lighting? // [Added 0.15.7] nil = the renderer's default light
     public var version: Int? // [Added 0.14.8] nil = version 1. See VCamScene.currentVersion for the format history.
-    /// Objects this version cannot read, such as of a kind a newer version added. They are written back after the others
-    private var unreadableObjects: [SetupJSON] = []
+    /// A newer version wrote the scene in a form this one would misread if it wrote it, so it is shown as far as it
+    /// can be read and never written (``SetupFileHeader``)
+    public private(set) var isWrittenByNewerVersion = false
+    /// Objects this version cannot read, such as of a kind a newer version added, stay where they were
+    private var objectItems = SetupArray<SetupPreserved<Object>>()
+    private var lightingItem: SetupPreserved<Lighting>?
+    /// A light this version cannot read, which is written back as it was until the user chooses another
+    private var unreadableLighting: SetupJSON?
     private var extras: [String: SetupJSON] = [:]
+
+    public var objects: [Object] {
+        get { objectItems.elements.map(\.value) }
+        set {
+            // An object keeps the items of a newer version while it is edited
+            var items = Dictionary(objectItems.elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            objectItems.elements = newValue.map { object in
+                var item = items.removeValue(forKey: object.id) ?? SetupPreserved(object)
+                item.value = object
+                return item
+            }
+        }
+    }
+
+    public var lighting: Lighting? { // [Added 0.15.7] nil = the renderer's default light
+        get { lightingItem?.value }
+        set {
+            unreadableLighting = nil
+            guard let newValue else {
+                lightingItem = nil
+                return
+            }
+            var item = lightingItem ?? SetupPreserved(newValue)
+            item.value = newValue
+            lightingItem = item
+        }
+    }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case id, name, objects, aspectRatio, lighting, version
     }
 
-    /// `version` and `requires` are checked apart (``SetupFileHeader``), so that a scene of a newer version is still
-    /// shown, though never written
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int32.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
-        let objects = try container.decode(SetupArray<Object>.self, forKey: .objects)
-        self.objects = objects.elements
-        unreadableObjects = objects.unknown
+        objectItems = try container.decode(SetupArray<SetupPreserved<Object>>.self, forKey: .objects)
         aspectRatio = try container.decodeIfPresent(Float.self, forKey: .aspectRatio)
-        lighting = try container.decodeIfPresent(Lighting.self, forKey: .lighting)
+        if container.contains(.lighting) {
+            do {
+                lightingItem = try container.decodeIfPresent(SetupPreserved<Lighting>.self, forKey: .lighting)
+            } catch {
+                unreadableLighting = try container.decode(SetupJSON.self, forKey: .lighting)
+            }
+        }
         version = try container.decodeIfPresent(Int.self, forKey: .version)
+        isWrittenByNewerVersion = try SetupFileHeader(from: decoder).error(currentVersion: Self.currentVersion) != nil
         extras = try SetupExtras.decode(from: decoder, known: CodingKeys.allCases.map(\.stringValue), checksRequirements: false)
     }
 
     public func encode(to encoder: any Encoder) throws {
         try SetupExtras.encode(extras, to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
-        var objects = SetupArray<Object>()
-        objects.elements = self.objects
-        objects.unknown = unreadableObjects
         try container.encode(id, forKey: .id)
         try container.encode(name, forKey: .name)
-        try container.encode(objects, forKey: .objects)
+        try container.encode(objectItems, forKey: .objects)
         try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
-        try container.encodeIfPresent(lighting, forKey: .lighting)
+        if let unreadableLighting {
+            try container.encode(unreadableLighting, forKey: .lighting)
+        } else {
+            try container.encodeIfPresent(lightingItem, forKey: .lighting)
+        }
         try container.encodeIfPresent(version, forKey: .version)
     }
 }

@@ -15,14 +15,22 @@ public struct VCamSceneListView: View {
         GroupBox {
             List(selection: $selectedId) {
                 ForEach($sceneManager.scenes) { $scene in
-                    TextFieldListRow(
-                        id: scene.id,
-                        text: $scene.name,
-                        placeholder: String(localized: .scene),
-                        editingId: $editingId,
-                        selectedId: selectedId
-                    ) {
-                        try? SceneManager.shared.saveCurrentSceneAndObjects()
+                    HStack(spacing: 4) {
+                        TextFieldListRow(
+                            id: scene.id,
+                            text: $scene.name,
+                            placeholder: String(localized: .scene),
+                            editingId: $editingId,
+                            selectedId: selectedId
+                        ) {
+                            try? SceneManager.shared.saveCurrentSceneAndObjects()
+                        }
+                        if scene.isWrittenByNewerVersion {
+                            Image(systemName: "lock")
+                                .foregroundStyle(.secondary)
+                                .help(Text(.sceneWrittenByNewerVersion))
+                                .accessibilityLabel(Text(.sceneWrittenByNewerVersion))
+                        }
                     }
                     .modifier(EditSceneViewModifier(scene: scene))
                     .tag(scene.id)
@@ -107,6 +115,7 @@ private struct EditSceneViewModifier: ViewModifier {
                         }
                     }
                 }
+                .disabled(scene.isWrittenByNewerVersion)
                 Divider()
                 DeleteMenuButton(isDisabled: SceneManager.shared.scenes.count <= 1) {
                     Task {

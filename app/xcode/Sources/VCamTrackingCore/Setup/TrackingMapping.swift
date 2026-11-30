@@ -10,7 +10,16 @@ import VCamEntity
 public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     /// Tells the rows apart in the mapping editor, and is not saved
     public private(set) var id = UUID()
-    public var source = Source.tracking("")
+    /// The default row this row is, which the row keeps following when a later version changes the default's input
+    /// or output. Only the app's rows have one
+    public private(set) var defaultID: String?
+    public var source = Source.tracking("") {
+        didSet { inheritsSource = false }
+    }
+    /// The items of the source that a newer version added, written back as they were
+    private var sourceExtras: [String: SetupJSON] = [:]
+    /// The source was left out of a default row, which then takes the default's
+    private var inheritsSource = false
     public var output = Output()
     public var isEnabled = true
     /// The only mode the mapping applies in. Without one, it applies in each mode that has its input
@@ -24,8 +33,33 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     public var extras: [String: SetupJSON] = [:]
 
     public static var fields: [SetupField<TrackingMapping>] {
-        [.init("source", \.source), .init("output", \.output), .init("mode", \.modeName),
+        [.init("default", \.defaultID), .init("source", \.savedSource), .init("output", \.savedOutput), .init("mode", \.modeName),
          .init("isEnabled", \.savedIsEnabled), .init("inputs", \.savedAdjustments)]
+    }
+
+    /// A default row leaves out the input and the output while they are the default's, so that a later change to the
+    /// default still reaches it
+    private var savedSource: SavedSource? {
+        get {
+            let isDefault = inheritsSource || defaultRow.map { $0.source == source && sourceExtras.isEmpty } ?? false
+            return isDefault ? nil : SavedSource(source: source, extras: sourceExtras)
+        }
+        set {
+            source = newValue?.source ?? .tracking("")
+            sourceExtras = newValue?.extras ?? [:]
+            inheritsSource = newValue == nil
+        }
+    }
+
+    private var savedOutput: Output? {
+        get {
+            var saved = output
+            if defaultRow.map({ $0.output.destination == output.destination }) ?? false {
+                saved.leaveOutDestination()
+            }
+            return saved.isEmpty ? nil : saved
+        }
+        set { output = newValue ?? Output() }
     }
 
     /// Values at their defaults are left out, so that a changed default row keeps only what changed
@@ -52,19 +86,44 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.source == rhs.source && lhs.output == rhs.output && lhs.isEnabled == rhs.isEnabled && lhs.modeName == rhs.modeName
-            && lhs.adjustments == rhs.adjustments && lhs.inputBounds == rhs.inputBounds && lhs.outputBounds == rhs.outputBounds
-            && lhs.extras == rhs.extras
+        lhs.defaultID == rhs.defaultID && lhs.source == rhs.source && lhs.sourceExtras == rhs.sourceExtras
+            && lhs.inheritsSource == rhs.inheritsSource && lhs.output == rhs.output && lhs.isEnabled == rhs.isEnabled
+            && lhs.modeName == rhs.modeName && lhs.adjustments == rhs.adjustments && lhs.inputBounds == rhs.inputBounds
+            && lhs.outputBounds == rhs.outputBounds && lhs.extras == rhs.extras
     }
 
+    /// Each default row is named by the input it had when it was added. The name stays when a later version changes
+    /// the row, and a row added for an input that already has one gets a name of its own
     public static func defaultMappings(for mode: TrackingMode) -> [TrackingMapping] {
-        TrackingMappingEntry.defaultMappings(for: mode).map { .init(inputKey: $0.input.key, outputKey: $0.outputKey.key, mode: mode) }
+        TrackingMappingEntry.defaultMappings(for: mode).map {
+            var mapping = TrackingMapping(inputKey: $0.input.key, outputKey: $0.outputKey.key, mode: mode)
+            mapping.defaultID = mapping.inputName
+            return mapping
+        }
     }
 
-    /// The same mapping as another row
+    /// The default row of this version that this row is, or nil for a row added or a default of another version
+    private var defaultRow: TrackingMapping? {
+        guard let defaultID, let mode = modeName.flatMap(TrackingMode.init(setupKey:)) else { return nil }
+        return Self.defaultMappings(for: mode).first { $0.defaultID == defaultID }
+    }
+
+    /// Fills in what a saved default row left out
+    mutating func inherit(from defaultRow: TrackingMapping) {
+        if inheritsSource {
+            source = defaultRow.source
+            inheritsSource = false
+        }
+        if output.hasNoDestination {
+            output.destination = defaultRow.output.destination
+        }
+    }
+
+    /// The same mapping as another row, which is not a default row
     public func duplicate() -> TrackingMapping {
         var mapping = self
         mapping.id = UUID()
+        mapping.defaultID = nil
         return mapping
     }
 
@@ -78,9 +137,13 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
         modeName == mode.setupKey
     }
 
-    /// Limits the mapping to `mode`, or lets it apply in every mode with nil
+    /// Limits the mapping to `mode`, or lets it apply in every mode with nil. A mapping of every mode is the avatar's,
+    /// which is never a default row
     public mutating func restrict(to mode: TrackingMode?) {
         modeName = mode?.setupKey
+        if mode == nil {
+            defaultID = nil
+        }
         if let mode {
             adjustments = adjustments.filter { $0.key == mode.setupKey }
         }
@@ -129,7 +192,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
         }
         adjust(for: mode) { adjustment, definition in
             guard !(adjustment.smoothing?.isUnknown ?? false) else { return }
-            adjustment.smoothing = Self.changed(filter, from: definition.filter).map(Smoothing.init)
+            adjustment.setSmoothing(Self.changed(filter, from: definition.filter))
         }
     }
 
@@ -142,7 +205,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
 
     public mutating func setFilter(_ filter: TrackingFilter, for mode: TrackingMode) {
         adjust(for: mode) { adjustment, definition in
-            adjustment.smoothing = Self.changed(filter, from: definition.filter).map(Smoothing.init)
+            adjustment.setSmoothing(Self.changed(filter, from: definition.filter))
         }
     }
 
@@ -260,14 +323,9 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
 
     // MARK: - Changes from the defaults
 
-    /// Whether the two are the same row of the defaults: the same input to the same output in the same mode
-    func isSameRow(as other: TrackingMapping) -> Bool {
-        modeName == other.modeName && source == other.source && output.destination == other.output.destination
-    }
-
+    /// Whether this default row differs from the default, and so is saved
     var hasChanges: Bool {
-        !isEnabled || !adjustments.isEmpty || output.rangeMin != nil || output.rangeMax != nil
-            || !extras.isEmpty || !output.extras.isEmpty
+        savedSource != nil || savedOutput != nil || !isEnabled || !adjustments.isEmpty || !extras.isEmpty
     }
 
     /// Each value is saved only while it differs from its default, so that a later change to the default still reaches it
@@ -282,39 +340,17 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
 
 public extension TrackingMapping {
     /// What moves the output
-    enum Source: Codable, Sendable, Equatable {
+    enum Source: Sendable, Equatable {
         /// The name of the input, which does not depend on the mode (``InputName``)
         case tracking(String)
+        /// A kind of a newer version, or one that needs a feature this version does not know. The mapping is left
+        /// unused and written back as it was
         case unknown(SetupJSON)
-
-        private struct Tracking: SetupObject {
-            var input = ""
-            var extras: [String: SetupJSON] = [:]
-            static var fields: [SetupField<Tracking>] { [.init("input", \.input)] }
-        }
-
-        public init(from decoder: any Decoder) throws {
-            // An unknown item may change what the input means, such as a condition, so the mapping is left unused
-            if SetupTyped.type(of: decoder) == "tracking", let tracking = try? Tracking(from: decoder), tracking.extras.isEmpty {
-                self = .tracking(tracking.input)
-            } else {
-                self = .unknown(try SetupJSON(from: decoder))
-            }
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            switch self {
-            case .tracking(let input):
-                var tracking = Tracking()
-                tracking.input = input
-                try SetupTyped.encode(tracking, type: "tracking", to: encoder)
-            case .unknown(let json): try json.encode(to: encoder)
-            }
-        }
     }
 
     struct Output: SetupObject, Sendable, Equatable {
-        private var type = ""
+        /// Nil while a default row leaves its destination to the default
+        private var type: String?
         private var id: String?
         private var name: String?
         /// Without a value, the default range of the row
@@ -328,6 +364,14 @@ public extension TrackingMapping {
         }
 
         public init() {}
+
+        var isEmpty: Bool { type == nil && rangeMin == nil && rangeMax == nil && extras.isEmpty }
+
+        var hasNoDestination: Bool { type == nil }
+
+        mutating func leaveOutDestination() {
+            (type, id, name) = (nil, nil, nil)
+        }
 
         public var destination: Destination {
             get {
@@ -465,12 +509,17 @@ private extension TrackingMapping {
             rangeMin = nil
             rangeMax = nil
         }
+
+        /// Nil brings back the default smoothing of the mode
+        mutating func setSmoothing(_ filter: TrackingFilter?) {
+            smoothing = filter.map { Smoothing($0, replacing: smoothing) }
+        }
     }
 
+    /// How the input is smoothed. A kind of a newer version, or one that needs a feature this version does not know,
+    /// is left unused (the mode's default smoothing applies) and written back as it was
     enum Smoothing: Codable, Sendable, Equatable {
-        case none
-        case oneEuro(minCutoff: Float, beta: Float)
-        /// A kind of a newer version, which is left unused and written back as it was
+        case known(TrackingFilter, extras: [String: SetupJSON])
         case unknown(SetupJSON)
 
         private struct OneEuro: SetupObject {
@@ -490,36 +539,42 @@ private extension TrackingMapping {
             static var fields: [SetupField<Empty>] { [] }
         }
 
-        init(_ filter: TrackingFilter) {
-            switch filter {
-            case .none: self = .none
-            case .oneEuro(let minCutoff, let beta): self = .oneEuro(minCutoff: minCutoff, beta: beta)
+        /// Keeps the items of a newer version that `previous` has while the kind stays
+        init(_ filter: TrackingFilter, replacing previous: Smoothing? = nil) {
+            if case .known(let previousFilter, let extras)? = previous, previousFilter.typeId == filter.typeId {
+                self = .known(filter, extras: extras)
+            } else {
+                self = .known(filter, extras: [:])
             }
         }
 
         init(from decoder: any Decoder) throws {
-            // An unknown item may change how the input is smoothed, so the smoothing is left unused
             switch SetupTyped.type(of: decoder) {
-            case "none" where (try? Empty(from: decoder))?.extras.isEmpty == true:
-                self = .none
+            case "none":
+                if let empty = try? Empty(from: decoder) {
+                    self = .known(.none, extras: empty.extras)
+                    return
+                }
             case "oneEuro":
-                if let oneEuro = try? OneEuro(from: decoder), oneEuro.extras.isEmpty {
-                    self = .oneEuro(minCutoff: oneEuro.minCutoff, beta: oneEuro.beta)
-                } else {
-                    self = .unknown(try SetupJSON(from: decoder))
+                if let oneEuro = try? OneEuro(from: decoder) {
+                    self = .known(.oneEuro(minCutoff: oneEuro.minCutoff, beta: oneEuro.beta), extras: oneEuro.extras)
+                    return
                 }
             default:
-                self = .unknown(try SetupJSON(from: decoder))
+                break
             }
+            self = .unknown(try SetupJSON(from: decoder))
         }
 
         func encode(to encoder: any Encoder) throws {
             switch self {
-            case .none:
-                try SetupTyped.encode(Empty(), type: "none", to: encoder)
-            case .oneEuro(let minCutoff, let beta):
+            case .known(.none, let extras):
+                var empty = Empty()
+                empty.extras = extras
+                try SetupTyped.encode(empty, type: "none", to: encoder)
+            case .known(.oneEuro(let minCutoff, let beta), let extras):
                 var oneEuro = OneEuro()
-                (oneEuro.minCutoff, oneEuro.beta) = (minCutoff, beta)
+                (oneEuro.minCutoff, oneEuro.beta, oneEuro.extras) = (minCutoff, beta, extras)
                 try SetupTyped.encode(oneEuro, type: "oneEuro", to: encoder)
             case .unknown(let json):
                 try json.encode(to: encoder)
@@ -534,9 +589,47 @@ private extension TrackingMapping {
         /// what the smoothing takes
         var filter: TrackingFilter? {
             switch self {
-            case .none: TrackingFilter.none
-            case .oneEuro(let minCutoff, let beta): .oneEuro(minCutoff: min(max(minCutoff, 0), 1), beta: min(max(beta, 0), 1))
+            case .known(.none, _): TrackingFilter.none
+            case .known(.oneEuro(let minCutoff, let beta), _): .oneEuro(minCutoff: min(max(minCutoff, 0), 1), beta: min(max(beta, 0), 1))
             case .unknown: nil
+            }
+        }
+    }
+
+    /// The source as saved, with the items a newer version added
+    struct SavedSource: Codable, Sendable {
+        var source: Source
+        var extras: [String: SetupJSON] = [:]
+
+        private struct Tracking: SetupObject {
+            var input = ""
+            var extras: [String: SetupJSON] = [:]
+            static var fields: [SetupField<Tracking>] { [.init("input", \.input)] }
+        }
+
+        init(source: Source, extras: [String: SetupJSON]) {
+            self.source = source
+            self.extras = extras
+        }
+
+        init(from decoder: any Decoder) throws {
+            if SetupTyped.type(of: decoder) == "tracking", let tracking = try? Tracking(from: decoder) {
+                source = .tracking(tracking.input)
+                extras = tracking.extras
+            } else {
+                source = .unknown(try SetupJSON(from: decoder))
+            }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            switch source {
+            case .tracking(let input):
+                var tracking = Tracking()
+                tracking.input = input
+                tracking.extras = extras
+                try SetupTyped.encode(tracking, type: "tracking", to: encoder)
+            case .unknown(let json):
+                try json.encode(to: encoder)
             }
         }
     }
@@ -549,5 +642,10 @@ extension TrackingMode {
         case .blendShape: "blendShape"
         case .perfectSync: "perfectSync"
         }
+    }
+
+    init?(setupKey: String) {
+        guard let mode = [Self.blendShape, .perfectSync].first(where: { $0.setupKey == setupKey }) else { return nil }
+        self = mode
     }
 }

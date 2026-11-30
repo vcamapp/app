@@ -6,22 +6,22 @@ import Foundation
 import VCamEntity
 
 /// The app's own mappings, kept as the changes from the default mappings so that later improvements to the defaults,
-/// and the defaults a renderer overrides, still reach the user: the default rows changed, the rows added, and the
-/// default rows removed. Each row belongs to one mode, as the default rows differ between the modes
+/// and the defaults a renderer overrides, still reach the user: the default rows changed, by their ID, the rows added,
+/// and the IDs of the default rows removed. Each row belongs to one mode, as the default rows differ between the modes
 public struct TrackingMappingChanges: SetupFile {
-    public static let fileName = "tracking-mappings.json"
+    public static let fileName = "tracking-mapping-changes.json"
     public static let currentVersion = 1
     public var version = Self.currentVersion
     private var mappings = SetupArray<TrackingMapping>()
-    /// The default rows removed, per mode, by their input and output
-    private var removedDefaults: [String: SetupArray<DefaultRow>] = [:]
+    /// The IDs of the default rows removed, per mode
+    private var removedDefaults: [String: [String]] = [:]
     public var extras: [String: SetupJSON] = [:]
 
     public static var fields: [SetupField<TrackingMappingChanges>] {
         [.init("version", \.version), .init("mappings", \.mappings), .init("removedDefaults", \.savedRemovedDefaults)]
     }
 
-    private var savedRemovedDefaults: [String: SetupArray<DefaultRow>]? {
+    private var savedRemovedDefaults: [String: [String]]? {
         get { removedDefaults.isEmpty ? nil : removedDefaults }
         set { removedDefaults = newValue ?? [:] }
     }
@@ -30,65 +30,44 @@ public struct TrackingMappingChanges: SetupFile {
 
     public var isEmpty: Bool { mappings.isEmpty && removedDefaults.isEmpty && extras.isEmpty }
 
-    /// The default rows of `mode` with the changes, then the rows added
+    /// The default rows of `mode` with the changes, then the rows added. A default row changed in a way this version
+    /// cannot use, such as by a newer version, is left out
     public func mappings(for mode: TrackingMode) -> [TrackingMapping] {
-        let removed = removedDefaults[mode.setupKey]?.elements ?? []
-        var saved = mappings.elements.filter { $0.isOnly(in: mode) }
-        var rows: [TrackingMapping] = []
-        for row in TrackingMapping.defaultMappings(for: mode) where !removed.contains(where: { $0.matches(row) }) {
-            if let index = saved.firstIndex(where: row.isSameRow) {
-                rows.append(saved.remove(at: index))
-            } else {
-                rows.append(row)
-            }
+        let removed = Set(removedDefaults[mode.setupKey] ?? [])
+        let saved = mappings.elements.filter { $0.isOnly(in: mode) }
+        let rows = TrackingMapping.defaultMappings(for: mode).compactMap { row -> TrackingMapping? in
+            guard let id = row.defaultID, !removed.contains(id) else { return nil }
+            guard let change = saved.first(where: { $0.defaultID == id }) else { return row }
+            return Self.usable(change, inheriting: row, in: mode)
         }
-        return rows + saved.filter { $0.entry(for: mode) != nil }
+        return rows + saved.filter { $0.defaultID == nil && $0.entry(for: mode) != nil }
     }
 
     /// Keeps the changes that make the default rows of `mode` into `rows`
     public mutating func update(_ rows: [TrackingMapping], for mode: TrackingMode) {
         let defaults = TrackingMapping.defaultMappings(for: mode)
-        var unmatched = defaults
-        let isDefaultRow = rows.map { row in
-            guard let index = unmatched.firstIndex(where: row.isSameRow) else { return false }
-            unmatched.remove(at: index)
-            return true
+        let changed = rows.filter { $0.defaultID == nil || $0.hasChanges }
+        // Rows not in the table are kept as they were: the rows this version cannot use, and the changes to the default
+        // rows it does not have or cannot use
+        let kept = mappings.elements.filter { mapping in
+            guard mapping.isOnly(in: mode) else { return false }
+            guard let id = mapping.defaultID else { return mapping.entry(for: mode) == nil }
+            guard let row = defaults.first(where: { $0.defaultID == id }) else { return true }
+            return Self.usable(mapping, inheriting: row, in: mode) == nil
         }
-        let changed = rows.indices.filter { index in
-            guard isDefaultRow[index] else { return true }
-            // Read back, the first row of a pair takes the place of the default row, so an unchanged one is still
-            // written ahead of a row added with the same input and output
-            return rows[index].hasChanges || rows[(index + 1)...].contains(where: rows[index].isSameRow)
-        }.map { rows[$0] }
-        // Rows of a newer version are not in the table, and are kept as they were
-        let unresolved = mappings.elements.filter { $0.isOnly(in: mode) && $0.entry(for: mode) == nil }
-        mappings.elements = mappings.elements.filter { !$0.isOnly(in: mode) } + changed + unresolved
+        mappings.elements = mappings.elements.filter { !$0.isOnly(in: mode) } + changed + kept
 
-        // Default rows of another version that this one does not have are kept, as are the entries it cannot read
-        let saved = removedDefaults[mode.setupKey] ?? SetupArray()
-        var removed = SetupArray<DefaultRow>()
-        removed.elements = unmatched.map(DefaultRow.init) + saved.elements.filter { row in !defaults.contains(where: row.matches) }
-        removed.unknown = saved.unknown
+        // The default rows of another version that this one does not have stay removed
+        let defaultIDs = defaults.compactMap(\.defaultID)
+        let presentIDs = Set((rows + kept).compactMap(\.defaultID))
+        let removed = defaultIDs.filter { !presentIDs.contains($0) }
+            + (removedDefaults[mode.setupKey] ?? []).filter { !defaultIDs.contains($0) }
         removedDefaults[mode.setupKey] = removed.isEmpty ? nil : removed
     }
 
-    /// A default row, told apart by its input and output, as one input may have several default rows in a later version
-    struct DefaultRow: SetupObject, Sendable, Equatable {
-        var source = TrackingMapping.Source.tracking("")
-        var output = TrackingMapping.Output()
-        var extras: [String: SetupJSON] = [:]
-
-        static var fields: [SetupField<DefaultRow>] { [.init("source", \.source), .init("output", \.output)] }
-
-        init() {}
-
-        init(_ mapping: TrackingMapping) {
-            source = mapping.source
-            output.destination = mapping.output.destination
-        }
-
-        func matches(_ mapping: TrackingMapping) -> Bool {
-            source == mapping.source && output.destination == mapping.output.destination
-        }
+    private static func usable(_ change: TrackingMapping, inheriting row: TrackingMapping, in mode: TrackingMode) -> TrackingMapping? {
+        var change = change
+        change.inherit(from: row)
+        return change.entry(for: mode) == nil ? nil : change
     }
 }

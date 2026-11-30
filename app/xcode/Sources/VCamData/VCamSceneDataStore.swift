@@ -4,7 +4,8 @@ import VCamBridge
 import VCamLogger
 
 public enum SceneSaveError: Error {
-    case writtenByNewerVersion(SetupFileError)
+    /// A newer version wrote the scene, and writing it in this version's form would make that version misread it
+    case writtenByNewerVersion
 }
 
 public struct VCamSceneDataStore {
@@ -40,11 +41,9 @@ public struct VCamSceneDataStore {
 
     private func save(_ scene: VCamScene, registeringSceneID: Bool) throws {
         let url = sceneURL
-        // A scene a newer version wrote is shown as far as it can be read, but writing it in this version's form would
-        // make that version misread it
-        if let data = try? Data(contentsOf: url),
-           let error = try? JSONDecoder().decode(SetupFileHeader.self, from: data).error(currentVersion: VCamScene.currentVersion) {
-            throw SceneSaveError.writtenByNewerVersion(error)
+        // The file is checked too, as a newer version may have written it since the scene was read
+        if scene.isWrittenByNewerVersion || Self.isWrittenByNewerVersion(at: url) {
+            throw SceneSaveError.writtenByNewerVersion
         }
         try FileManager.default.createDirectoryIfNeeded(at: sceneRootURL)
 
@@ -58,6 +57,12 @@ public struct VCamSceneDataStore {
         }
         try data.write(to: url, options: .atomic)
         uniDebugLog("scene saved: " + url.path(percentEncoded: false))
+    }
+
+    private static func isWrittenByNewerVersion(at url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let header = try? JSONDecoder().decode(SetupFileHeader.self, from: data) else { return false }
+        return header.error(currentVersion: VCamScene.currentVersion) != nil
     }
 
     public func copyData(fromURL url: URL, newUUID: String = UUID().uuidString) throws -> URL {

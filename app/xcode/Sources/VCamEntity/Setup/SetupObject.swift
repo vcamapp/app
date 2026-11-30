@@ -152,29 +152,63 @@ public enum SetupTyped {
     }
 }
 
-/// The elements that could be read, and the ones that could not. One element that cannot be read leaves the others usable
-public struct SetupArray<Element: Codable & Sendable>: Codable, Sendable {
+/// The elements that could be read, and the ones that could not. One element that cannot be read leaves the others
+/// usable, and is written back where it was: the order can mean something, such as which object is drawn in front
+public struct SetupArray<Element: Codable & Sendable & Identifiable>: Codable, Sendable where Element.ID: Sendable {
     public var elements: [Element] = []
-    public var unknown: [SetupJSON] = []
+    private var unreadable: [Unreadable] = []
 
-    public var isEmpty: Bool { elements.isEmpty && unknown.isEmpty }
+    /// An element this version cannot read, with the IDs of the elements read before it, nearest first, so that it
+    /// stays after the nearest of them that is still there however the others are moved or removed
+    private struct Unreadable: Sendable {
+        let precedingIDs: [Element.ID]
+        let json: SetupJSON
+    }
 
-    public init() {}
+    public var unreadableElements: [SetupJSON] { unreadable.map(\.json) }
+
+    public var isEmpty: Bool { elements.isEmpty && unreadable.isEmpty }
+
+    public init(_ elements: [Element] = []) {
+        self.elements = elements
+    }
 
     public init(from decoder: any Decoder) throws {
-        let items = try [Item](from: decoder)
-        elements = items.compactMap { if case .element(let element) = $0 { element } else { nil } }
-        unknown = items.compactMap { if case .unknown(let json) = $0 { json } else { nil } }
+        for item in try [Item](from: decoder) {
+            switch item {
+            case .element(let element):
+                elements.append(element)
+            case .unknown(let json):
+                unreadable.append(.init(precedingIDs: elements.reversed().map(\.id), json: json))
+            }
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
+        let placements = unreadablePlacements
         var container = encoder.unkeyedContainer()
-        for element in elements {
-            try container.encode(element)
-        }
-        for json in unknown {
+        for json in placements[nil] ?? [] {
             try container.encode(json)
         }
+        for (index, element) in elements.enumerated() {
+            try container.encode(element)
+            for json in placements[index] ?? [] {
+                try container.encode(json)
+            }
+        }
+    }
+
+    /// The unreadable elements by the index of the element they follow, or nil for the ones at the start
+    private var unreadablePlacements: [Int?: [SetupJSON]] {
+        var indices: [Element.ID: Int] = [:]
+        for (index, element) in elements.enumerated() where indices[element.id] == nil {
+            indices[element.id] = index
+        }
+        var placements: [Int?: [SetupJSON]] = [:]
+        for item in unreadable {
+            placements[item.precedingIDs.lazy.compactMap { indices[$0] }.first, default: []].append(item.json)
+        }
+        return placements
     }
 
     private enum Item: Decodable {
@@ -230,4 +264,9 @@ public enum SetupJSON: Codable, Sendable, Hashable {
     }
 }
 
-extension SetupArray: Equatable where Element: Equatable {}
+extension SetupArray: Equatable where Element: Equatable {
+    /// Compares where the unreadable elements are written, as the IDs they are kept by may be made anew on each read
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.elements == rhs.elements && lhs.unreadablePlacements == rhs.unreadablePlacements
+    }
+}

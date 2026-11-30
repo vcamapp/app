@@ -129,6 +129,7 @@ public final class SceneManager {
 
     @discardableResult
     public func duplicate(_ scene: VCamScene) async throws -> VCamScene {
+        guard !scene.isWrittenByNewerVersion else { throw SceneSaveError.writtenByNewerVersion }
         var duplicatedScene = scene
         duplicatedScene.id = Int32.random(in: 0..<Int32.max)
         let sourceSceneID = scene.id
