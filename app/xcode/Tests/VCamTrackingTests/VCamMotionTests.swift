@@ -20,35 +20,38 @@ struct VCamMotionTests {
         #expect(testRawData == decodedData)
     }
 
+    /// The default row of `_posX` in the standard mode, which takes the whole of -1...1 on both sides
+    private func positionX() -> TrackingMapping {
+        TrackingMapping(inputKey: "_posX", outputKey: "_posX", mode: .blendShape)
+    }
+
     @Test
-    func reverseDirectionFlipsOnlyTheGivenSide() {
-        var entry = TrackingMappingEntry(
-            input: .init(key: "_posY", bounds: -1...1, rangeMin: -1, rangeMax: 1),
-            outputKey: .init(key: "_posY", bounds: -1...1, rangeMin: -1, rangeMax: 1)
-        )
+    func reverseDirectionFlipsOnlyTheGivenSide() throws {
+        var mapping = positionX()
 
-        entry.reverseDirection(.input)
+        mapping.reverseDirection(.input, for: .blendShape)
 
+        var entry = try #require(mapping.entry(for: .blendShape))
         #expect(entry.input.rangeMin == 1)
         #expect(entry.input.rangeMax == -1)
         #expect(entry.outputKey.rangeMin == -1)
         #expect(entry.outputKey.rangeMax == 1)
 
-        entry.reverseDirection(.output)
+        mapping.reverseDirection(.output, for: .blendShape)
 
+        entry = try #require(mapping.entry(for: .blendShape))
         #expect(entry.outputKey.rangeMin == 1)
         #expect(entry.outputKey.rangeMax == -1)
     }
 
     @Test
-    func updateBoundsKeepsInvertedRange() {
-        var entry = TrackingMappingEntry(
-            input: .init(key: "_posY", bounds: -1...1, rangeMin: 1, rangeMax: -1),
-            outputKey: .init(key: "_posY", bounds: -1...1, rangeMin: -1, rangeMax: 1)
-        )
+    func updateBoundsKeepsInvertedRange() throws {
+        var mapping = positionX()
+        mapping.reverseDirection(.input, for: .blendShape)
 
-        entry.updateBounds(-0.5...0.5, for: .input)
+        mapping.updateBounds(-0.5...0.5, for: .input, mode: .blendShape)
 
+        let entry = try #require(mapping.entry(for: .blendShape))
         #expect(entry.input.bounds == -0.5...0.5)
         #expect(entry.input.rangeMin == 0.5)
         #expect(entry.input.rangeMax == -0.5)
@@ -56,28 +59,25 @@ struct VCamMotionTests {
     }
 
     @Test
-    func updateBoundsKeepsCollapsedRangeDisabled() {
-        var entry = TrackingMappingEntry(
-            input: .init(key: "_posY", bounds: -1...1),
-            outputKey: .init(key: "_posY", bounds: -1...1, rangeMin: 0, rangeMax: 0)
-        )
+    func updateBoundsKeepsCollapsedRangeDisabled() throws {
+        var mapping = TrackingMapping(inputKey: "_posY", outputKey: "_posY", mode: .blendShape)
 
-        entry.updateBounds(-0.5...0.5, for: .output)
+        mapping.updateBounds(-0.5...0.5, for: .output, mode: .blendShape)
 
+        let entry = try #require(mapping.entry(for: .blendShape))
         #expect(entry.outputKey.bounds == -0.5...0.5)
         #expect(entry.outputKey.rangeMin == 0)
         #expect(entry.outputKey.rangeMax == 0)
     }
 
     @Test
-    func updateBoundsKeepsInvertedDirectionWhenClamped() {
-        var entry = TrackingMappingEntry(
-            input: .init(key: "_posY", bounds: -1...1, rangeMin: 1, rangeMax: -1),
-            outputKey: .init(key: "_posY", bounds: -1...1)
-        )
+    func updateBoundsKeepsInvertedDirectionWhenClamped() throws {
+        var mapping = positionX()
+        mapping.reverseDirection(.input, for: .blendShape)
 
-        entry.updateBounds(2...3, for: .input)
+        mapping.updateBounds(2...3, for: .input, mode: .blendShape)
 
+        let entry = try #require(mapping.entry(for: .blendShape))
         #expect(entry.input.rangeMin == 3)
         #expect(entry.input.rangeMax == 2)
     }
@@ -94,14 +94,14 @@ struct VCamMotionTests {
     }
 
     @Test
-    func resetToDefaultDisablesPositionYAndZOutputRange() {
-        var entry = TrackingMappingEntry(
-            input: .init(key: "_posY", bounds: -1...1, rangeMin: -0.5, rangeMax: 0.5),
-            outputKey: .init(key: "_posY", bounds: -1...1, rangeMin: -1, rangeMax: 1)
-        )
+    func resetToDefaultDisablesPositionYAndZOutputRange() throws {
+        var mapping = TrackingMapping(inputKey: "_posY", outputKey: "_posY", mode: .perfectSync)
+        mapping.setInputRange(min: -0.5, max: 0.5, for: .perfectSync)
+        mapping.setOutputRange(min: -1, max: 1, for: .perfectSync)
 
-        entry.resetToDefault(for: .perfectSync)
+        mapping.resetToDefault(for: .perfectSync)
 
+        let entry = try #require(mapping.entry(for: .perfectSync))
         #expect(entry.outputKey.rangeMin == 0)
         #expect(entry.outputKey.rangeMax == 0)
     }

@@ -10,54 +10,52 @@ struct MappingDataStoreTests {
     private let tracking = Tracking()
     private let avatarMappings = AvatarTrackingMappings()
     private let store: MappingDataStore
-    private let avatarEntry = TrackingMappingEntry(
-        input: TrackingMappingEntry.DefaultMappingDefinition.blinkL.inputKey,
-        outputKey: .init(key: "Ear", bounds: 0...1)
-    )
+    private let earKey = TrackingMapping.Output.Destination.partKey(of: "ear")
+    private let avatarMapping = TrackingMapping(input: TrackingMapping.InputName.blinkLeft, output: .part("ear"))
 
     init() {
         store = MappingDataStore(tracking: tracking, avatarMappings: avatarMappings)
-        avatarMappings.update(
-            outputs: [.init(key: "Ear", title: "Left Ear")],
-            mappings: TrackingMappings(blendShape: [avatarEntry], perfectSync: [avatarEntry])
-        )
+        avatarMappings.update(outputs: [.init(key: earKey, title: "Left Ear")], mappings: [avatarMapping])
     }
 
     @Test
     func theMappingsOfTheAvatarComeFirst() {
-        #expect(store.mappings == [avatarEntry] + tracking.mappings.blendShape)
-        #expect(store.isKeptWithAvatar(avatarEntry.id))
+        #expect(store.mappings.map(\.id) == [avatarMapping.id] + tracking.mappings.blendShape.map(\.id))
+        #expect(store.isKeptWithAvatar(avatarMapping.id))
         #expect(!store.isKeptWithAvatar(store.mappings[1].id))
     }
 
     @Test
-    func aMappingPointedAtAnAvatarOutputMovesToTheAvatar() throws {
-        var saved: [TrackingMappingEntry] = []
-        avatarMappings.save = { entries, _ in saved += entries }
+    func aMappingPointedAtAnAvatarOutputMovesToTheAvatarAndAppliesInBothModes() throws {
+        var saved: [TrackingMapping] = []
+        avatarMappings.save = { saved += $0 }
         let own = try #require(tracking.mappings.blendShape.first)
-        store.updateMappings(ids: [own.id]) { $0.outputKey = .init(key: "Ear", bounds: 0...1) }
+        store.updateMappings(ids: [own.id]) { mapping, _ in mapping.setOutput(earKey) }
         #expect(saved.map(\.id) == [own.id])
+        #expect(saved.first?.applies(in: .perfectSync) == true)
         #expect(!tracking.mappings.blendShape.contains { $0.id == own.id })
     }
 
     @Test
-    func aMappingPointedAwayFromTheAvatarBecomesTheUsersOwn() {
+    func aMappingPointedAwayFromTheAvatarBecomesTheUsersOwnInTheMode() {
         var removed: Set<UUID> = []
         avatarMappings.remove = { removed = $0 }
-        store.updateMappings(ids: [avatarEntry.id]) { $0.outputKey = .init(key: "_mouth") }
-        #expect(removed == [avatarEntry.id])
-        #expect(tracking.mappings.blendShape.last?.outputKey.key == "_mouth")
+        store.updateMappings(ids: [avatarMapping.id]) { mapping, _ in mapping.setOutput("_mouth") }
+        #expect(removed == [avatarMapping.id])
+        let own = tracking.mappings.blendShape.last
+        #expect(own?.outputKey == "_mouth")
+        #expect(own?.applies(in: .perfectSync) == false)
     }
 
     @Test
     func editingEachKindLeavesTheOtherAlone() throws {
-        var saved: [TrackingMappingEntry] = []
-        avatarMappings.save = { entries, _ in saved += entries }
-        store.updateMappings(ids: [avatarEntry.id]) { $0.isEnabled = false }
+        var saved: [TrackingMapping] = []
+        avatarMappings.save = { saved += $0 }
+        store.updateMappings(ids: [avatarMapping.id]) { mapping, _ in mapping.isEnabled = false }
         #expect(saved.map(\.isEnabled) == [false])
 
         let own = try #require(tracking.mappings.blendShape.first)
-        store.updateMappings(ids: [own.id]) { $0.isEnabled = false }
+        store.updateMappings(ids: [own.id]) { mapping, _ in mapping.isEnabled = false }
         #expect(tracking.mappings.blendShape.first?.isEnabled == false)
         #expect(saved.count == 1)
     }
@@ -68,25 +66,28 @@ struct MappingDataStoreTests {
         avatarMappings.remove = { removed = $0 }
         let own = tracking.mappings.blendShape
         store.deleteMapping(at: [0, 1])
-        #expect(removed == [avatarEntry.id])
+        #expect(removed == [avatarMapping.id])
         #expect(tracking.mappings.blendShape == Array(own.dropFirst()))
     }
 
     @Test
     func resettingRestoresTheSmoothingAndTheAvatarOutputRange() throws {
-        var saved: TrackingMappingEntry?
-        avatarMappings.save = { entries, _ in saved = entries.first }
+        var edited = avatarMapping
+        edited.setFilter(.none, for: .blendShape)
+        edited.setOutputRange(min: 0.2, max: 0.6, for: .blendShape)
+        avatarMappings.update(outputs: avatarMappings.outputs, mappings: [edited])
+        var saved: TrackingMapping?
+        avatarMappings.save = { saved = $0.first }
         store.resetToDefault(at: [0])
-        #expect(saved?.filter == TrackingMappingEntry.DefaultMappingDefinition.blinkL.filter)
-        #expect(saved?.outputKey.bounds == 0...1)
+        #expect(saved?.filter(for: .blendShape) == TrackingMappingEntry.DefaultMappingDefinition.blinkL.filter)
+        let output = try #require(saved?.output(for: .blendShape))
+        #expect(output.bounds == 0...1 && output.rangeMin == 0 && output.rangeMax == 1)
     }
 
     @Test
     func revealingAMappingThatTheOtherModeHasSwitchesTheMode() {
-        let perfectSyncOnly = TrackingMappingEntry(
-            input: TrackingMappingEntry.DefaultMappingDefinition.browInnerUp.inputKey, outputKey: .init(key: "Ear", bounds: 0...1))
-        avatarMappings.update(
-            outputs: [.init(key: "Ear", title: "Left Ear")], mappings: TrackingMappings(blendShape: [], perfectSync: [perfectSyncOnly]))
+        let perfectSyncOnly = TrackingMapping(input: "BrowInnerUp", output: .part("ear"))
+        avatarMappings.update(outputs: avatarMappings.outputs, mappings: [perfectSyncOnly])
         store.reveal(perfectSyncOnly.id)
         #expect(store.selectedMode == .perfectSync)
         #expect(store.revealedID == perfectSyncOnly.id)

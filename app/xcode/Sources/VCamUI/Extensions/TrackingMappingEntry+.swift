@@ -2,8 +2,8 @@ import Foundation
 import VCamBridge
 import VCamTrackingCore
 
-public extension TrackingMappingEntry.Key {
-    var localizedTitle: String {
+public extension TrackingMappingEntry {
+    static func localizedTitle(of key: String) -> String {
         guard key.hasPrefix("_") else {
             return key
         }

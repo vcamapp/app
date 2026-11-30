@@ -1,0 +1,180 @@
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
+
+struct SetupKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+
+    init(_ key: String) {
+        stringValue = key
+    }
+
+    init?(stringValue: String) {
+        self.init(stringValue)
+    }
+
+    init?(intValue: Int) {
+        nil
+    }
+}
+
+/// How one item of a setting is read and written
+public struct SetupField<Root> {
+    let key: String
+    let decode: (KeyedDecodingContainer<SetupKey>, inout Root) throws -> Void
+    let encode: (Root, inout KeyedEncodingContainer<SetupKey>) throws -> Void
+
+    /// Keeps the initial value of `Root` when the item is missing
+    public init<Value: Codable>(_ key: String, _ keyPath: WritableKeyPath<Root, Value>) {
+        self.key = key
+        decode = { container, root in
+            if let value = try container.decodeIfPresent(Value.self, forKey: SetupKey(key)) {
+                root[keyPath: keyPath] = value
+            }
+        }
+        encode = { root, container in
+            try container.encode(root[keyPath: keyPath], forKey: SetupKey(key))
+        }
+    }
+
+    /// Leaves the item out while it has no value
+    public init<Value: Codable>(_ key: String, _ keyPath: WritableKeyPath<Root, Value?>) {
+        self.key = key
+        decode = { container, root in
+            root[keyPath: keyPath] = try container.decodeIfPresent(Value.self, forKey: SetupKey(key))
+        }
+        encode = { root, container in
+            try container.encodeIfPresent(root[keyPath: keyPath], forKey: SetupKey(key))
+        }
+    }
+}
+
+/// A value of a setting. A missing item reads as its initial value and an unknown item is written back as it was, so
+/// an item added later neither breaks an older version nor gets lost when the older version saves the setting again
+public protocol SetupObject: Codable {
+    init()
+    /// `type` is read and written by the side that tells the kinds apart
+    static var fields: [SetupField<Self>] { get }
+    var extras: [String: SetupJSON] { get set }
+}
+
+public extension SetupObject {
+    init(from decoder: any Decoder) throws {
+        self.init()
+        let container = try decoder.container(keyedBy: SetupKey.self)
+        let fields = Self.fields
+        for field in fields {
+            try field.decode(container, &self)
+        }
+        let known = Set(fields.map(\.key) + [SetupTyped.key])
+        for key in container.allKeys where !known.contains(key.stringValue) {
+            extras[key.stringValue] = try container.decode(SetupJSON.self, forKey: key)
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: SetupKey.self)
+        for (key, value) in extras {
+            try container.encode(value, forKey: SetupKey(key))
+        }
+        for field in Self.fields {
+            try field.encode(self, &container)
+        }
+    }
+}
+
+/// Reads and writes values told apart by their `type`
+public enum SetupTyped {
+    static let key = "type"
+
+    public static func type(of decoder: any Decoder) -> String? {
+        try? decoder.container(keyedBy: SetupKey.self).decode(String.self, forKey: SetupKey(key))
+    }
+
+    public static func encode(_ value: some SetupObject, type: String, to encoder: any Encoder) throws {
+        try value.encode(to: encoder)
+        var container = encoder.container(keyedBy: SetupKey.self)
+        try container.encode(type, forKey: SetupKey(key))
+    }
+}
+
+/// The elements that could be read, and the ones that could not. One element that cannot be read leaves the others usable
+public struct SetupArray<Element: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
+    public var elements: [Element] = []
+    public var unknown: [SetupJSON] = []
+
+    public var isEmpty: Bool { elements.isEmpty && unknown.isEmpty }
+
+    public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let items = try [Item](from: decoder)
+        elements = items.compactMap { if case .element(let element) = $0 { element } else { nil } }
+        unknown = items.compactMap { if case .unknown(let json) = $0 { json } else { nil } }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.unkeyedContainer()
+        for element in elements {
+            try container.encode(element)
+        }
+        for json in unknown {
+            try container.encode(json)
+        }
+    }
+
+    private enum Item: Decodable {
+        case element(Element)
+        case unknown(SetupJSON)
+
+        init(from decoder: any Decoder) throws {
+            if let element = try? Element(from: decoder) {
+                self = .element(element)
+            } else {
+                self = .unknown(try SetupJSON(from: decoder))
+            }
+        }
+    }
+}
+
+/// A part of a setting kept as it was read
+public enum SetupJSON: Codable, Sendable, Hashable {
+    case null
+    case bool(Bool)
+    case number(Double)
+    case string(String)
+    case array([SetupJSON])
+    case object([String: SetupJSON])
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([SetupJSON].self) {
+            self = .array(value)
+        } else {
+            self = .object(try container.decode([String: SetupJSON].self))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .null: try container.encodeNil()
+        case .bool(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .string(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        }
+    }
+}

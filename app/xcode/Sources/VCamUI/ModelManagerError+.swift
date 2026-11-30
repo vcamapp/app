@@ -5,6 +5,9 @@ extension ModelManagerError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidModelFile: String(localized: .modelFileIsBroken)
+        case .invalidPackageFile: String(localized: .avatarFileIsBroken)
+        case .packageFromNewerApp: String(localized: .avatarFileNeedsNewerApp)
+        case .modelTooLarge: String(localized: .modelTooLargeToExport)
         case .modelURLNotFound, .invalidImage, .invalidModelDirectory: nil
         }
     }

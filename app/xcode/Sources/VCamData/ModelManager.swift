@@ -1,7 +1,10 @@
 import VCamLogger
 import AppKit
+import ImageIO
 import Observation
+import UniformTypeIdentifiers
 import VCamEntity
+import VCamTrackingCore
 
 @MainActor
 @Observable
@@ -18,9 +21,11 @@ public final class ModelManager {
 
     public private(set) var modelItems: [ModelItem] = []
     public private(set) var lastLoadedModelId: UUID?
+    private var unreadableModels: [SetupJSON] = []
 
     private init() {
         try? FileManager.default.createDirectoryIfNeeded(at: Models.modelsDirectory)
+        Self.removeLeftoverStaging()
         loadMeta()
         validateModels()
     }
@@ -69,38 +74,91 @@ public final class ModelManager {
         defer { try? FileManager.default.removeItem(at: directory) }
         let contents = try await format.contents(of: source, extractedTo: directory)
         // The thumbnail may be one the user picked for the model, so it comes before the model's own
-        let thumbnail = contents.thumbnailURL.flatMap(NSImage.init(contentsOf:))?.pngData()
-        return try await saveModel(from: contents.modelURL, name: name ?? contents.name, setupURL: contents.setupURL, thumbnail: thumbnail)
+        var thumbnail: Data?
+        if let thumbnailURL = contents.thumbnailURL {
+            thumbnail = await Self.thumbnail(fromReceivedImageAt: thumbnailURL)
+        }
+        return try await saveModel(
+            from: contents.modelURL, name: name ?? Self.receivedName(contents.name),
+            sourceName: source.deletingPathExtension().lastPathComponent, setupURL: contents.setupURL, thumbnail: thumbnail)
     }
 
-    private func saveModel(from source: URL, name: String?, setupURL: URL?, thumbnail: Data?) async throws -> ModelItem {
+    /// - Parameter sourceName: The name when neither `name` nor the model's metadata gives one. Nil names it after `source`
+    private func saveModel(from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
         let id = UUID()
         var modelInfo = Models.Model(id: id, name: id.uuidString, type: AppVariant.current.modelType)
-        let modelDirectory = modelInfo.rootURL
+        // Put together apart from the library and moved in at once, so that a crash midway leaves no model half made
+        let staging = Models.makeStagingURL()
+        var image = thumbnail
         do {
             // The copy is what the user waits for, so keep it and the metadata parse off
             // the main actor and let them run against the source at the same time.
             // The parse is unstructured so that a failed copy doesn't wait for it
             let metadata = Task { await Self.loadMeta(from: source) }
-            try await Self.copyModel(from: source, to: modelInfo.modelURL, in: modelDirectory)
+            let variant = AppVariant.current
+            try await Self.copyModel(from: source, to: staging.appending(path: variant.modelFileName), in: staging)
             if let setupURL {
-                try FileManager.default.copyItem(at: setupURL, to: modelInfo.setupURL)
+                try FileManager.default.copyItem(at: setupURL, to: staging.appending(path: Models.setupDirectoryName))
             }
             let meta = await metadata.value
-            let variant = AppVariant.current
-            let sourceName = variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
-            modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? sourceName
-            let image = thumbnail ?? meta?.image
+            let fallbackName = sourceName ?? (variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent)
+            modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? fallbackName
+            image = image ?? meta?.image
             if let image {
-                try? saveThumbnail(image, for: modelInfo)
+                try? image.write(to: staging.appending(path: Models.Model.thumbnailFileName))
             }
+            try FileManager.default.moveItem(at: staging, to: modelInfo.rootURL)
+        } catch {
+            try? FileManager.default.removeItem(at: staging)
+            throw error
+        }
+        do {
             return try addModel(modelInfo, thumbnail: image)
         } catch {
             // The directory was created solely for this import, so don't leave it behind
-            try? FileManager.default.removeItem(at: modelDirectory)
+            try? FileManager.default.removeItem(at: modelInfo.rootURL)
             throw error
+        }
+    }
+
+    private static let maximumReceivedNameLength = 100
+    /// A received image is decoded only up to this size, as a small PNG can claim a huge one
+    private nonisolated static let maximumReceivedImageSide = 8192
+    private nonisolated static let thumbnailSide = 512
+
+    /// The name another person's file gives, or nil when it gives none
+    private static func receivedName(_ name: String?) -> String? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return String(name.prefix(maximumReceivedNameLength))
+    }
+
+    /// A thumbnail from another person's file: only a PNG of a size that is safe to decode, shrunk to a thumbnail
+    @concurrent
+    private nonisolated static func thumbnail(fromReceivedImageAt url: URL) async -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetType(source) as String? == UTType.png.identifier,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              (1...maximumReceivedImageSide).contains(width), (1...maximumReceivedImageSide).contains(height) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: thumbnailSide,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    /// Removes models a crash left half made, and replacements of model files that never finished
+    private static func removeLeftoverStaging() {
+        let contents = (try? FileManager.default.contentsOfDirectory(at: Models.modelsDirectory, includingPropertiesForKeys: nil)) ?? []
+        for url in contents where url.lastPathComponent.hasPrefix(Models.stagingPrefix) {
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -178,7 +236,8 @@ public final class ModelManager {
             from: item.model.modelURL,
             name: "\(item.model.localizedName)_copy",
             setupURL: Self.existing(item.model.setupURL),
-            thumbnail: item.thumbnail)
+            // The thumbnail in memory is nil while it is still being loaded
+            thumbnail: item.model.loadThumbnailData() ?? item.thumbnail)
     }
 
     public func exportModel(_ item: ModelItem, to destination: URL) async throws {
@@ -198,19 +257,21 @@ public final class ModelManager {
         FileManager.default.fileExists(at: url) ? url : nil
     }
 
-    /// Swaps the model file, such as for one edited in another app, keeping its name and setup
+    /// Swaps the model file, such as for one edited in another app, keeping its name, thumbnail and setup.
+    /// The thumbnail may be one the user picked, so the new file's own is used only when the model has none
     public func replaceModel(_ item: ModelItem, with source: URL) async throws {
         let model = item.model
-        let staged = model.rootURL.appending(path: "replacement-\(UUID().uuidString)")
+        // In the library's directory, so that the swap is a rename on the same volume and a crash leaves nothing behind
+        let staged = Models.makeStagingURL()
         do {
             let metadata = Task { await Self.loadMeta(from: source) }
-            try await Self.copyModel(from: source, to: staged, in: model.rootURL)
+            try await Self.copyModel(from: source, to: staged, in: Models.modelsDirectory)
             if FileManager.default.fileExists(at: model.modelURL) {
                 _ = try FileManager.default.replaceItemAt(model.modelURL, withItemAt: staged)
             } else {
                 try FileManager.default.moveItem(at: staged, to: model.modelURL)
             }
-            if let image = await metadata.value?.image {
+            if !FileManager.default.fileExists(at: model.thumbnailURL), let image = await metadata.value?.image {
                 try? saveThumbnail(image, for: model)
                 updateThumbnail(for: item, image: image)
             }
@@ -302,7 +363,7 @@ public final class ModelManager {
                 options: [.skipsHiddenFiles]
             )
 
-            let existingNames = Set(modelItems.map(\.model.name))
+            let existingNames = Set(modelItems.map(\.model.name) + Models.directoryNames(of: unreadableModels))
 
             for directory in contents {
                 let name = directory.lastPathComponent
@@ -336,6 +397,7 @@ public final class ModelManager {
             let meta = try JSONDecoder().decode(Models.self, from: data)
             modelItems = meta.models.map { ModelItem(model: $0, status: .valid, thumbnail: nil) }
             lastLoadedModelId = meta.lastModelId
+            unreadableModels = meta.unreadableModels
         } catch {
             Logger.error(error)
             // The next save would overwrite the unreadable file and destroy the display names
@@ -358,7 +420,7 @@ public final class ModelManager {
 
     private func saveMeta(models: [Models.Model], lastModelId: UUID?) throws {
         try FileManager.default.createDirectoryIfNeeded(at: Models.modelsDirectory)
-        let meta = Models(models: models, lastModelId: lastModelId)
+        let meta = Models(models: models, lastModelId: lastModelId, unreadableModels: unreadableModels)
         let data = try JSONEncoder().encode(meta)
         try data.write(to: Models.metaURL, options: .atomic)
     }
@@ -373,4 +435,16 @@ public enum ModelManagerError: Error {
     case invalidImage
     case invalidModelDirectory
     case invalidModelFile
+    case invalidPackageFile
+    /// Written by a newer version of the app, or holding a kind of model this one cannot read
+    case packageFromNewerApp
+    case modelTooLarge
+
+    /// The file the user picked is the cause, not a bug
+    public var isCausedByFile: Bool {
+        switch self {
+        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge: true
+        case .modelURLNotFound, .invalidImage, .invalidModelDirectory: false
+        }
+    }
 }

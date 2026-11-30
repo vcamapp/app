@@ -123,6 +123,7 @@ public final class VCamSystem {
     private func stopSubsystems() {
         isStarted = false
         Tracking.shared.stop()
+        Tracking.shared.flushMappings()
         AvatarAudioManager.shared.stop(usage: .all)
         VideoRecorder.shared.stop()
         RenderTextureManager.shared.pause()

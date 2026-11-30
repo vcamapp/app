@@ -93,7 +93,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         private var itemIndexByID: [UUID: Int] = [:]
         private var lastItemIDs: [UUID] = []
         private var lastInputKeyIDs: [String] = []
-        private var outputKeys: [TrackingMappingEntry.OutputKey] = []
+        private var outputKeys: [String] = []
         private var lastHasBlendShapeNames = false
         private var lastMappingsRevision = 0
         private var inputKeyTitles: [String] = []
@@ -110,8 +110,8 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 guard let self else { return NSView() }
                 let index = self.itemIndexByID[itemID] ?? row
                 guard index >= 0, index < self.store.mappings.count else { return NSView() }
-                let entry = self.store.mappings[index]
-                return self.makeCell(tableView: tableView, columnID: tableColumn.identifier, entry: entry, row: index) ?? NSView()
+                let mapping = self.store.mappings[index]
+                return self.makeCell(tableView: tableView, columnID: tableColumn.identifier, mapping: mapping, row: index) ?? NSView()
             }
             self.dataSource = dataSource
             tableView.dataSource = dataSource
@@ -131,7 +131,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             let itemIDs = store.mappings.map(\.id)
             itemIndexByID = Dictionary(uniqueKeysWithValues: itemIDs.enumerated().map { ($0.element, $0.offset) })
 
-            let inputKeyIDs = store.inputKeys.map(\.key)
+            let inputKeyIDs = store.inputKeys
             let outputs = store.outputs
 
             let inputKeysChanged = inputKeyIDs != lastInputKeyIDs
@@ -142,9 +142,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             let needsInitialSnapshot = dataSource.snapshot().sectionIdentifiers.isEmpty
 
             if inputKeysChanged {
-                inputKeyTitles = store.inputKeys.map { key in
-                    key.localizedTitle
-                }
+                inputKeyTitles = inputKeyIDs.map(TrackingMappingEntry.localizedTitle(of:))
             }
             if outputKeysChanged {
                 outputKeys = outputs.map(\.key)
@@ -201,20 +199,22 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: columns)
         }
 
-        private func makeCell(tableView: NSTableView, columnID: NSUserInterfaceItemIdentifier, entry: TrackingMappingEntry, row: Int) -> NSView? {
+        private func makeCell(tableView: NSTableView, columnID: NSUserInterfaceItemIdentifier, mapping: TrackingMapping, row: Int) -> NSView? {
+            let mode = store.selectedMode
+            guard let input = mapping.input(for: mode), let output = mapping.output(for: mode) else { return nil }
             switch columnID {
             case .enabled:
                 let cell = dequeueCell(.checkboxCell, in: tableView) { CheckboxCell() }
-                cell.configure(isEnabled: entry.isEnabled, row: row) { [weak self] row, state in
+                cell.configure(isEnabled: mapping.isEnabled, row: row) { [weak self] row, state in
                     self?.toggleEnabled(row: row, state: state)
                 }
                 return cell
             case .input:
                 let cell = dequeueCell(.inputCell, in: tableView) { InputCell() }
                 cell.configure(
-                    entry: entry,
+                    input: input,
                     row: row,
-                    isEnabled: entry.isEnabled,
+                    isEnabled: mapping.isEnabled,
                     inputKeys: store.inputKeys,
                     inputKeyTitles: inputKeyTitles,
                     onInputKeyChanged: { [weak self] row, newKey in
@@ -227,17 +227,17 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 return cell
             case .arrow:
                 let cell = dequeueCell(.arrowCell, in: tableView) { ArrowCell() }
-                cell.configure(isEnabled: entry.isEnabled)
+                cell.configure(isEnabled: mapping.isEnabled)
                 return cell
             case .output:
                 let cell = makeOutputCell(in: tableView)
                 cell.configure(
-                    entry: entry,
+                    output: output,
                     row: row,
-                    isEnabled: entry.isEnabled,
+                    isEnabled: mapping.isEnabled,
                     outputKeys: outputKeys,
                     outputKeyTitles: outputKeyTitles,
-                    onEditAvatarOutput: store.isKeptWithAvatar(entry.id) ? AvatarTrackingMappings.shared.editOutput : nil,
+                    onEditAvatarOutput: store.isKeptWithAvatar(mapping.id) ? AvatarTrackingMappings.shared.editOutput : nil,
                     onOutputKeyChanged: { [weak self] row, newKey in
                         self?.outputKeyChanged(row: row, key: newKey)
                     },
@@ -252,9 +252,9 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             case .filter:
                 let cell = dequeueCell(.filterCell, in: tableView) { FilterCell() }
                 cell.configure(
-                    filter: entry.filter,
+                    filter: mapping.filter(for: mode),
                     row: row,
-                    isEnabled: entry.isEnabled,
+                    isEnabled: mapping.isEnabled,
                     onFilterChanged: { [weak self] row, newFilter in
                         self?.filterChanged(row: row, filter: newFilter)
                     }
@@ -281,40 +281,34 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         }
 
         private func toggleEnabled(row: Int, state: Bool) {
-            updateMapping(at: row, reload: true) { $0.isEnabled = state }
+            updateMapping(at: row, reload: true) { mapping, _ in mapping.isEnabled = state }
         }
 
-        private func inputKeyChanged(row: Int, key: TrackingMappingEntry.InputKey) {
-            updateMapping(at: row, reload: true) { $0.input = key }
+        private func inputKeyChanged(row: Int, key: String) {
+            updateMapping(at: row, reload: true) { $0.setInput(key, for: $1) }
         }
 
         private func updateInputRange(row: Int, min: Float, max: Float) {
-            updateMapping(at: row) {
-                $0.input.rangeMin = min
-                $0.input.rangeMax = max
-            }
+            updateMapping(at: row) { $0.setInputRange(min: min, max: max, for: $1) }
         }
 
-        private func outputKeyChanged(row: Int, key: TrackingMappingEntry.OutputKey) {
-            updateMapping(at: row, reload: true) { $0.outputKey = key }
+        private func outputKeyChanged(row: Int, key: String) {
+            updateMapping(at: row, reload: true) { mapping, _ in mapping.setOutput(key) }
         }
 
         private func outputTextChanged(row: Int, text: String) {
-            updateMapping(at: row) { $0.outputKey.key = text }
+            updateMapping(at: row) { mapping, _ in mapping.renameOutput(text) }
         }
 
         private func updateOutputRange(row: Int, min: Float, max: Float) {
-            updateMapping(at: row) {
-                $0.outputKey.rangeMin = min
-                $0.outputKey.rangeMax = max
-            }
+            updateMapping(at: row) { $0.setOutputRange(min: min, max: max, for: $1) }
         }
 
         private func filterChanged(row: Int, filter: TrackingFilter) {
-            updateMapping(at: row) { $0.filter = filter }
+            updateMapping(at: row) { $0.setFilter(filter, for: $1) }
         }
 
-        private func updateMapping(at row: Int, reload: Bool = false, _ body: (inout TrackingMappingEntry) -> Void) {
+        private func updateMapping(at row: Int, reload: Bool = false, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
             let mappings = store.mappings
             guard mappings.indices.contains(row) else { return }
             let id = mappings[row].id
@@ -384,8 +378,8 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         private func editBounds(for side: TrackingMappingEntry.Side) {
             guard let tableView else { return }
             let selected = tableView.selectedRowIndexes
-            guard selected.count == 1, let row = selected.first, row < store.mappings.count else { return }
-            guard let bounds = MappingBoundsAlert.run(for: store.mappings[row], side: side) else { return }
+            guard selected.count == 1, let row = selected.first, let current = store.bounds(for: side, at: row),
+                  let bounds = MappingBoundsAlert.run(bounds: current, side: side) else { return }
             store.updateBounds(bounds, for: side, at: row)
         }
 
@@ -433,8 +427,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 enum MappingBoundsAlert {
     /// Returns the new bounds, or nil when the alert is cancelled or the input is invalid.
     @MainActor
-    static func run(for entry: TrackingMappingEntry, side: TrackingMappingEntry.Side) -> ClosedRange<Float>? {
-        let bounds = entry.bounds(for: side)
+    static func run(bounds: ClosedRange<Float>, side: TrackingMappingEntry.Side) -> ClosedRange<Float>? {
         let alert = NSAlert()
         alert.messageText = String(localized: side == .input ? .editInputBounds : .editOutputBounds)
         alert.informativeText = String(localized: side == .input ? .editInputBoundsMessage : .editOutputBoundsMessage)
@@ -751,9 +744,9 @@ private final class InputCell: NSView {
     private let popupButton: MappingPopUpButton
     private let rangeControl: MappingRangeControl
 
-    private var onInputKeyChanged: ((Int, TrackingMappingEntry.InputKey) -> Void)?
+    private var onInputKeyChanged: ((Int, String) -> Void)?
     private var onRangeChanged: ((Int, Float, Float) -> Void)?
-    private var inputKeys: [TrackingMappingEntry.InputKey] = []
+    private var inputKeys: [String] = []
     private var row: Int = 0
 
     init() {
@@ -785,12 +778,12 @@ private final class InputCell: NSView {
     }
 
     func configure(
-        entry: TrackingMappingEntry,
+        input: TrackingMappingEntry.InputKey,
         row: Int,
         isEnabled: Bool,
-        inputKeys: [TrackingMappingEntry.InputKey],
+        inputKeys: [String],
         inputKeyTitles: [String],
-        onInputKeyChanged: @escaping (Int, TrackingMappingEntry.InputKey) -> Void,
+        onInputKeyChanged: @escaping (Int, String) -> Void,
         onRangeChanged: @escaping (Int, Float, Float) -> Void
     ) {
         self.row = row
@@ -798,11 +791,11 @@ private final class InputCell: NSView {
         self.onRangeChanged = onRangeChanged
 
         self.inputKeys = inputKeys
-        popupButton.configure(titles: inputKeyTitles, selectedIndex: inputKeys.firstIndex { $0.key == entry.input.key })
+        popupButton.configure(titles: inputKeyTitles, selectedIndex: inputKeys.firstIndex(of: input.key))
         rangeControl.configure(
-            min: entry.input.rangeMin,
-            max: entry.input.rangeMax,
-            bounds: entry.input.bounds,
+            min: input.rangeMin,
+            max: input.rangeMax,
+            bounds: input.bounds,
             isEnabled: isEnabled
         )
     }
@@ -813,10 +806,10 @@ private final class OutputCell: NSView {
     private let textField: NSTextField?
     private let rangeControl: MappingRangeControl
 
-    private var onOutputKeyChanged: ((Int, TrackingMappingEntry.OutputKey) -> Void)?
+    private var onOutputKeyChanged: ((Int, String) -> Void)?
     private var onOutputTextChanged: ((Int, String) -> Void)?
     private var onRangeChanged: ((Int, Float, Float) -> Void)?
-    private var outputKeys: [TrackingMappingEntry.OutputKey] = []
+    private var outputKeys: [String] = []
     private let hasBlendShapeNames: Bool
     private var row: Int = 0
 
@@ -878,13 +871,13 @@ private final class OutputCell: NSView {
     }
 
     func configure(
-        entry: TrackingMappingEntry,
+        output: TrackingMappingEntry.OutputKey,
         row: Int,
         isEnabled: Bool,
-        outputKeys: [TrackingMappingEntry.OutputKey],
+        outputKeys: [String],
         outputKeyTitles: [String],
         onEditAvatarOutput: ((String) -> Void)?,
-        onOutputKeyChanged: @escaping (Int, TrackingMappingEntry.OutputKey) -> Void,
+        onOutputKeyChanged: @escaping (Int, String) -> Void,
         onOutputTextChanged: @escaping (Int, String) -> Void,
         onRangeChanged: @escaping (Int, Float, Float) -> Void
     ) {
@@ -895,16 +888,16 @@ private final class OutputCell: NSView {
 
         if hasBlendShapeNames, let popupButton {
             self.outputKeys = outputKeys
-            popupButton.configure(titles: outputKeyTitles, selectedIndex: outputKeys.firstIndex { $0.key == entry.outputKey.key })
+            popupButton.configure(titles: outputKeyTitles, selectedIndex: outputKeys.firstIndex(of: output.key))
         } else if let textField, textField.currentEditor() == nil {
-            textField.stringValue = entry.outputKey.key
+            textField.stringValue = output.key
         }
 
-        rangeControl.setIconAction(onEditAvatarOutput.map { edit in { edit(entry.outputKey.key) } })
+        rangeControl.setIconAction(onEditAvatarOutput.map { edit in { edit(output.key) } })
         rangeControl.configure(
-            min: entry.outputKey.rangeMin,
-            max: entry.outputKey.rangeMax,
-            bounds: entry.outputKey.bounds,
+            min: output.rangeMin,
+            max: output.rangeMax,
+            bounds: output.bounds,
             isEnabled: isEnabled
         )
     }

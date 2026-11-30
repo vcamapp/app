@@ -20,49 +20,21 @@ public struct TrackingMappingEntry: Codable, Sendable, Hashable, Identifiable {
         self.outputKey = outputKey
         self.filter = filter
     }
-
-    public mutating func resetToDefault(for mode: TrackingMode) {
-        input.resetToDefault(for: mode)
-        outputKey.resetToDefault(for: mode)
-        filter = Self.defaultMappingDefinition(for: input.key, mode: mode)?.filter ?? .none
-    }
-
-    public func bounds(for side: Side) -> ClosedRange<Float> {
-        switch side {
-        case .input: input.bounds
-        case .output: outputKey.bounds
-        }
-    }
-
-    /// Reverses the mapping direction by swapping the range of the given side
-    public mutating func reverseDirection(_ side: Side) {
-        switch side {
-        case .input: swap(&input.rangeMin, &input.rangeMax)
-        case .output: swap(&outputKey.rangeMin, &outputKey.rangeMax)
-        }
-    }
-
-    public mutating func updateBounds(_ bounds: ClosedRange<Float>, for side: Side) {
-        switch side {
-        case .input: input.updateBounds(bounds)
-        case .output: outputKey.updateBounds(bounds)
-        }
-    }
 }
 
-/// Mapping entries kept per tracking mode
+/// The mappings of each tracking mode
 public struct TrackingMappings: Equatable, Sendable {
-    public var blendShape: [TrackingMappingEntry]
+    public var blendShape: [TrackingMapping]
     /// Filled in once the avatar turns out to support Perfect Sync
-    public var perfectSync: [TrackingMappingEntry]
+    public var perfectSync: [TrackingMapping]
 
-    public init(blendShape: [TrackingMappingEntry] = TrackingMappingEntry.defaultMappings(for: .blendShape),
-                perfectSync: [TrackingMappingEntry] = []) {
+    public init(blendShape: [TrackingMapping] = TrackingMapping.defaultMappings(for: .blendShape),
+                perfectSync: [TrackingMapping] = []) {
         self.blendShape = blendShape
         self.perfectSync = perfectSync
     }
 
-    public subscript(mode: TrackingMode) -> [TrackingMappingEntry] {
+    public subscript(mode: TrackingMode) -> [TrackingMapping] {
         get {
             switch mode {
             case .blendShape: blendShape
@@ -75,6 +47,11 @@ public struct TrackingMappings: Equatable, Sendable {
             case .perfectSync: perfectSync = newValue
             }
         }
+    }
+
+    /// The values the tracking applies in `mode`
+    public func entries(for mode: TrackingMode) -> [TrackingMappingEntry] {
+        self[mode].compactMap { $0.entry(for: mode) }
     }
 }
 
@@ -106,13 +83,6 @@ public extension TrackingMappingEntry {
             self.rangeMin = rangeMin ?? self.bounds.lowerBound
             self.rangeMax = rangeMax ?? self.bounds.upperBound
         }
-
-        public mutating func resetToDefault(for mode: TrackingMode) {
-            guard let definition = TrackingMappingEntry.defaultMappingDefinition(for: key, mode: mode) else { return }
-            bounds = definition.inputKey.bounds
-            rangeMin = definition.inputKey.rangeMin
-            rangeMax = definition.inputKey.rangeMax
-        }
     }
 
     struct OutputKey: Key {
@@ -121,21 +91,13 @@ public extension TrackingMappingEntry {
         public var rangeMin: Float
         public var rangeMax: Float
 
-        public static let empty = OutputKey(key: "", bounds: -1...1)
-
         public init(key: String, bounds: ClosedRange<Float>? = nil, rangeMin: Float? = nil, rangeMax: Float? = nil) {
             self.key = key
             self.bounds = bounds ?? DefaultMappingDefinition.allKeys.first { $0.key == key }?.bounds ?? -1...1
             self.rangeMin = rangeMin ?? self.bounds.lowerBound
             self.rangeMax = rangeMax ?? self.bounds.upperBound
         }
-
-        public mutating func resetToDefault(for mode: TrackingMode) {
-            guard let defaultKey = TrackingMappingEntry.defaultOutputKey(for: key, mode: mode) else { return }
-            self = defaultKey
-        }
     }
-
 
     struct DefaultMappingDefinition: Sendable, Hashable {
         public let inputKey: InputKey
@@ -356,10 +318,6 @@ public extension TrackingMappingEntry {
 
     static func defaultMappingDefinition(for key: String, mode: TrackingMode) -> DefaultMappingDefinition? {
         mappingDefinitions(for: mode).first { $0.key == key }
-    }
-
-    static func defaultOutputKey(for key: String, mode: TrackingMode) -> OutputKey? {
-        defaultMappingDefinition(for: key, mode: mode)?.outputKey
     }
 
     static func defaultMappings(for mode: TrackingMode) -> [TrackingMappingEntry] {

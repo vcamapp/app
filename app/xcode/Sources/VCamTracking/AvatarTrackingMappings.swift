@@ -11,14 +11,14 @@ public final class AvatarTrackingMappings {
 
     /// The outputs only the loaded avatar has. A mapping to one of them is kept with the avatar
     public private(set) var outputs: [Output] = []
-    /// A mapping available in both modes has the same ID in each of them
-    public private(set) var mappings = TrackingMappings(blendShape: [], perfectSync: [])
+    /// Each applies in every mode that has its input
+    public private(set) var mappings: [TrackingMapping] = []
 
     /// The mapping the mapping editor should select and scroll to. The editor clears it
     public var requestedID: UUID?
 
     /// Adds the mappings, or replaces the ones with the same ID
-    @ObservationIgnored public var save: (_ entries: [TrackingMappingEntry], _ mode: TrackingMode) -> Void = { _, _ in }
+    @ObservationIgnored public var save: (_ mappings: [TrackingMapping]) -> Void = { _ in }
     @ObservationIgnored public var remove: (_ ids: Set<UUID>) -> Void = { _ in }
     /// Opens the settings of what the output moves
     @ObservationIgnored public var editOutput: (_ outputKey: String) -> Void = { _ in }
@@ -36,7 +36,7 @@ public final class AvatarTrackingMappings {
 
     public init() {}
 
-    public func update(outputs: [Output], mappings: TrackingMappings) {
+    public func update(outputs: [Output], mappings: [TrackingMapping]) {
         // It is also called for edits that change neither, such as while a slider is dragged
         if outputs != self.outputs {
             self.outputs = outputs

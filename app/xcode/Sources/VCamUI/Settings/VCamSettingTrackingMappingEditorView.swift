@@ -160,8 +160,8 @@ private struct MappingActionMenuContent: View {
 
     private func editSelectedBounds(for side: TrackingMappingEntry.Side) {
         guard store.selectedIndices.count == 1, let index = store.selectedIndices.first,
-              index < store.mappings.count else { return }
-        guard let bounds = MappingBoundsAlert.run(for: store.mappings[index], side: side) else { return }
+              let current = store.bounds(for: side, at: index),
+              let bounds = MappingBoundsAlert.run(bounds: current, side: side) else { return }
         store.updateBounds(bounds, for: side, at: index)
     }
 }
@@ -173,14 +173,6 @@ private struct MappingEditorFooterView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack {
-                Image(systemName: "info.circle")
-                if RenderingFeature.supported.contains(.drivenParts) {
-                    Text(.trackingMappingOnlyAvatarSaved)
-                } else {
-                    Text(.trackingMappingSaveComingSoon)
-                }
-            }
             Spacer()
             if showsModeInUse {
                 if let activeMode {
@@ -223,9 +215,8 @@ final class MappingDataStore {
 
     private var blendShapeNames: [String] = []
     /// What a mapping can write to. The titles are not unique, as the user names the avatar's own
-    var outputs: [(key: TrackingMappingEntry.OutputKey, title: String)] {
-        let outputs = blendShapeNames.map { TrackingMappingEntry.OutputKey(key: $0) }.map { ($0, $0.localizedTitle) }
-        return outputs + avatarMappings.outputs.map { (TrackingMappingEntry.OutputKey(key: $0.key, bounds: 0...1), $0.title) }
+    var outputs: [(key: String, title: String)] {
+        blendShapeNames.map { ($0, TrackingMappingEntry.localizedTitle(of: $0)) } + avatarMappings.outputs.map { ($0.key, $0.title) }
     }
     /// The mapping the table should select and scroll to
     private(set) var revealedID: UUID?
@@ -238,17 +229,17 @@ final class MappingDataStore {
         self.avatarMappings = avatarMappings
     }
 
-    var inputKeys: [TrackingMappingEntry.InputKey] {
-        TrackingMappingEntry.availableInputKeys(for: selectedMode)
+    var inputKeys: [String] {
+        TrackingMappingEntry.availableInputKeys(for: selectedMode).map(\.key)
     }
 
     /// The mappings kept with the avatar come first, as the user's own can fill several screens
-    var mappings: [TrackingMappingEntry] {
-        avatarMappings.mappings[selectedMode] + tracking.mappings[selectedMode]
+    var mappings: [TrackingMapping] {
+        avatarMappings.mappings.filter { $0.entry(for: selectedMode) != nil } + tracking.mappings[selectedMode]
     }
 
     func isKeptWithAvatar(_ id: UUID) -> Bool {
-        avatarMappings.mappings[selectedMode].contains { $0.id == id }
+        avatarMappings.mappings.contains { $0.id == id }
     }
 
     func initialize(blendShapeNames: [String], supportsPerfectSyncMode: Bool, activeMode: TrackingMode?) {
@@ -293,8 +284,8 @@ final class MappingDataStore {
     }
 
     func addMapping() {
-        let input = inputKeys.first ?? TrackingMappingEntry.DefaultMappingDefinition.posX.inputKey
-        tracking.addMapping(.init(input: input, outputKey: .empty), for: selectedMode)
+        let input = inputKeys.first ?? TrackingMappingEntry.DefaultMappingDefinition.posX.key
+        tracking.addMapping(.init(inputKey: input, outputKey: "", mode: selectedMode), for: selectedMode)
         mappingsRevision &+= 1
     }
 
@@ -310,25 +301,24 @@ final class MappingDataStore {
         mappingsRevision &+= 1
     }
 
+    func bounds(for side: TrackingMappingEntry.Side, at index: Int) -> ClosedRange<Float>? {
+        let mappings = mappings
+        return mappings.indices.contains(index) ? mappings[index].bounds(for: side, mode: selectedMode) : nil
+    }
+
     func reverseDirection(_ side: TrackingMappingEntry.Side, at indices: IndexSet) {
-        update(at: indices) { $0.reverseDirection(side) }
+        update(at: indices) { $0.reverseDirection(side, for: $1) }
     }
 
     func updateBounds(_ bounds: ClosedRange<Float>, for side: TrackingMappingEntry.Side, at index: Int) {
-        update(at: IndexSet(integer: index)) { $0.updateBounds(bounds, for: side) }
+        update(at: IndexSet(integer: index)) { $0.updateBounds(bounds, for: side, mode: $1) }
     }
 
     func resetToDefault(at indices: IndexSet) {
-        let mode = selectedMode
-        update(at: indices) { [avatarMappings] entry in
-            entry.resetToDefault(for: mode)
-            if avatarMappings.keeps(entry.outputKey.key) {
-                entry.outputKey = .init(key: entry.outputKey.key, bounds: 0...1)
-            }
-        }
+        update(at: indices) { $0.resetToDefault(for: $1) }
     }
 
-    private func update(at indices: IndexSet, _ body: (inout TrackingMappingEntry) -> Void) {
+    private func update(at indices: IndexSet, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
         let ids = mappingIDs(at: indices)
         guard !ids.isEmpty else { return }
         updateMappings(ids: ids, body)
@@ -340,39 +330,40 @@ final class MappingDataStore {
         return Set(indices.filter(mappings.indices.contains).map { mappings[$0].id })
     }
 
-    /// A mapping is kept with the avatar exactly while it writes to an output only the avatar has
-    func updateMappings(ids: Set<UUID>, _ body: (inout TrackingMappingEntry) -> Void) {
-        var own = tracking.mappings[selectedMode]
-        var saved: [TrackingMappingEntry] = []
+    /// A mapping is kept with the avatar exactly while it writes to an output only the avatar has.
+    /// The avatar's mappings apply in every mode, and the user's own in the one they are made in
+    func updateMappings(ids: Set<UUID>, _ body: (inout TrackingMapping, TrackingMode) -> Void) {
+        let mode = selectedMode
+        var own = tracking.mappings[mode]
+        var saved: [TrackingMapping] = []
         var removedIDs: Set<UUID> = []
-        for var entry in mappings where ids.contains(entry.id) {
-            let previousOutput = entry.outputKey.key
-            body(&entry)
+        for var mapping in mappings where ids.contains(mapping.id) {
+            let previousOutput = mapping.outputKey
+            body(&mapping, mode)
 
-            let ownIndex = own.firstIndex { $0.id == entry.id }
-            let isKept = entry.outputKey.key == previousOutput ? ownIndex == nil : avatarMappings.keeps(entry.outputKey.key)
+            let ownIndex = own.firstIndex { $0.id == mapping.id }
+            let isKept = mapping.outputKey == previousOutput ? ownIndex == nil : mapping.outputKey.map(avatarMappings.keeps) ?? false
             switch (ownIndex, isKept) {
             case (let ownIndex?, false):
-                own[ownIndex] = entry
+                own[ownIndex] = mapping
             case (let ownIndex?, true):
                 own.remove(at: ownIndex)
-                saved.append(entry)
+                mapping.restrict(to: nil)
+                saved.append(mapping)
             case (nil, true):
-                saved.append(entry)
+                saved.append(mapping)
             case (nil, false):
-                removedIDs.insert(entry.id)
-                own.append(entry)
+                removedIDs.insert(mapping.id)
+                mapping.restrict(to: mode)
+                own.append(mapping)
             }
         }
         if !removedIDs.isEmpty {
             avatarMappings.remove(removedIDs)
         }
-        if own != tracking.mappings[selectedMode] {
-            tracking.mappings[selectedMode] = own
-            tracking.applyMappings(for: selectedMode)
-        }
+        tracking.setMappings(own, for: mode)
         if !saved.isEmpty {
-            avatarMappings.save(saved, selectedMode)
+            avatarMappings.save(saved)
         }
     }
 
@@ -391,7 +382,7 @@ final class MappingDataStore {
 /// Mocks a loaded model that supports Perfect Sync, which is what makes the mode picker appear
 private struct MappingEditorPreview: View {
     init() {
-        Tracking.shared.mappings.perfectSync = TrackingMappingEntry.defaultMappings(for: .perfectSync)
+        Tracking.shared.setMappings(TrackingMapping.defaultMappings(for: .perfectSync), for: .perfectSync)
     }
 
     var body: some View {

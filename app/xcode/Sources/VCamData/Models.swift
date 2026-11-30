@@ -1,9 +1,47 @@
 import Foundation
 import VCamEntity
+import VCamTrackingCore
 
 public struct Models: Codable, Sendable {
     var models: [Model]
     var lastModelId: UUID?
+    /// Models that a newer version added and this one cannot read, such as of a newer type. They stay out of the list
+    /// and are written back as they were, so that going back to an older version loses neither them nor the others
+    var unreadableModels: [SetupJSON] = []
+
+    init(models: [Model], lastModelId: UUID?, unreadableModels: [SetupJSON]) {
+        self.models = models
+        self.lastModelId = lastModelId
+        self.unreadableModels = unreadableModels
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case models, lastModelId
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let models = try container.decode(SetupArray<Model>.self, forKey: .models)
+        self.models = models.elements
+        unreadableModels = models.unknown
+        lastModelId = try container.decodeIfPresent(UUID.self, forKey: .lastModelId)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        var array = SetupArray<Model>()
+        array.elements = models
+        array.unknown = unreadableModels
+        try container.encode(array, forKey: .models)
+        try container.encodeIfPresent(lastModelId, forKey: .lastModelId)
+    }
+
+    /// The directory names of models that could not be read, which the scan must not take for new models
+    static func directoryNames(of unreadableModels: [SetupJSON]) -> [String] {
+        unreadableModels.compactMap { model in
+            if case .object(let fields) = model, case .string(let name)? = fields["name"] { name } else { nil }
+        }
+    }
 
     public static var modelsDirectory: URL {
         .applicationSupportDirectoryWithBundleID.appending(path: "models")
@@ -29,7 +67,17 @@ public struct Models: Codable, Sendable {
     }
 
     fileprivate static func setupDirectory(ofName name: String) -> URL {
-        modelDirectory(ofName: name).appending(path: "setup")
+        modelDirectory(ofName: name).appending(path: setupDirectoryName)
+    }
+
+    static let setupDirectoryName = "setup"
+
+    /// Hidden, so that a model left half made by a crash is never taken for one by any version's scan
+    static let stagingPrefix = ".staging-"
+
+    /// Where a model is put together before it is moved into the library in one step
+    static func makeStagingURL() -> URL {
+        modelsDirectory.appending(path: stagingPrefix + UUID().uuidString)
     }
 
     public struct Model: Identifiable, Codable, Equatable, Hashable, Sendable {

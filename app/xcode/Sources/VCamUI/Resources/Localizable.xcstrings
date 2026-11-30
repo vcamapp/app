@@ -576,6 +576,52 @@
         }
       }
     },
+    "avatarFileIsBroken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The avatar file is broken or only partly downloaded."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アバターのファイルが壊れているか、途中までしかダウンロードされていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아바타 파일이 손상되었거나 일부만 다운로드되었습니다."
+          }
+        }
+      }
+    },
+    "avatarFileNeedsNewerApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This avatar file was made by a newer version of the app. Update the app, then add it again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい版のアプリで作られたアバターのファイルです。アプリを更新してから、もう一度追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 버전의 앱에서 만든 아바타 파일입니다. 앱을 업데이트한 후 다시 추가해 주세요."
+          }
+        }
+      }
+    },
     "avatarNotLoaded": {
       "extractionState": "manual",
       "localizations": {
@@ -5291,6 +5337,29 @@
         }
       }
     },
+    "modelTooLargeToExport": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is larger than 2 GB, so it can’t be exported."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルが 2 GB より大きいため、書き出せません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모델이 2GB보다 커서 내보낼 수 없습니다."
+          }
+        }
+      }
+    },
     "motion": {
       "extractionState": "manual",
       "localizations": {
@@ -8994,29 +9063,6 @@
         }
       }
     },
-    "trackingMappingOnlyAvatarSaved": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only the mappings to moving parts are saved, together with the avatar."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動かすパーツへのマッピングだけが、アバターと一緒に保存されます"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "움직이는 파츠에 대한 매핑만 아바타와 함께 저장됩니다"
-          }
-        }
-      }
-    },
     "trackingMappingOutput": {
       "extractionState": "manual",
       "localizations": {
@@ -9036,29 +9082,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "출력"
-          }
-        }
-      }
-    },
-    "trackingMappingSaveComingSoon": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save feature will be added in a future update."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "設定の保存機能は今後追加されます"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정 저장 기능은 향후 추가될 예정입니다"
           }
         }
       }

@@ -99,7 +99,7 @@ func loadModel(_ item: ModelItem, modelManager: ModelManager = .shared) async {
 @MainActor
 func showModelSaveFailure(_ error: any Error) {
     // A file that isn't a VRM is the user's file, not a bug
-    if case ModelManagerError.invalidModelFile = error {
+    if let error = error as? ModelManagerError, error.isCausedByFile {
         Logger.log("Model not added: \(error.localizedDescription)")
     } else {
         Logger.error(error)
@@ -274,7 +274,11 @@ private struct ModelListContent: View {
             do {
                 try await modelManager.exportModel(item, to: url)
             } catch {
-                Logger.error(error)
+                if let error = error as? ModelManagerError, error.isCausedByFile {
+                    Logger.log("Model not exported: \(error.localizedDescription)")
+                } else {
+                    Logger.error(error)
+                }
                 VCamAlert.showError(title: String(localized: .failure), message: error.localizedDescription)
             }
         }

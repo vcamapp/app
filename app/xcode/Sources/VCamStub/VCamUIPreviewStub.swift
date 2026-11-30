@@ -21,7 +21,7 @@ public enum VCamUIPreviewStub {
         // Stands in for the model load that fills these from the engine
         UniState.shared.initializeFromEngine()
         UniState.shared.avatarBlendShapeNames = stubBlendShapeNames
-        Tracking.shared.mappings.perfectSync = TrackingMappingEntry.defaultMappings(for: .perfectSync)
+        Tracking.shared.setMappings(TrackingMapping.defaultMappings(for: .perfectSync), for: .perfectSync)
 
         // The app provides this tab, so the preview app opens its windows from a stub of its own
         VCamSettingExperimentView.make = {

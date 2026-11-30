@@ -96,7 +96,7 @@ public final class TrackingDiagnostics {
             trackingSmoothing: defaults.value(for: .trackingSmoothing),
             bodyFollowWeight: Self.bodyFollowWeight,
             mirrorsTracking: defaults.value(for: .mirrorTracking),
-            mappings: .init(blendShape: tracking.mappings.blendShape, perfectSync: tracking.mappings.perfectSync),
+            mappings: .init(blendShape: tracking.mappings.entries(for: .blendShape), perfectSync: tracking.mappings.entries(for: .perfectSync)),
             extra: [
                 "useEyeTracking": "\(tracking.useEyeTracking)",
                 "alternativeFaceTracking": "\(tracking.usesAlternativeFaceTracking)",

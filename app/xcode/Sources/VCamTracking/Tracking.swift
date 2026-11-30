@@ -9,7 +9,7 @@ import VCamTrackingCore
 @Observable
 @MainActor
 public final class Tracking {
-    public static let shared = Tracking()
+    public static let shared = Tracking(mappingsDirectory: .applicationSupportDirectoryWithBundleID)
 
     public private(set) var faceTrackingMethod = TrackingMethod.Face.default
     public private(set) var blinkSource = BlinkSource.both
@@ -24,7 +24,13 @@ public final class Tracking {
     public var usesAlternativeHandTracking: Bool { webCamera.usesAlternativeHandTracking }
     public var usesAlternativeFaceTracking: Bool { webCamera.usesAlternativeFaceTracking }
 
-    public var mappings = TrackingMappings()
+    public private(set) var mappings: TrackingMappings
+    @ObservationIgnored private var mappingChanges: TrackingMappingChanges
+    /// Where the changes are saved, or nil while they are not. A file that could not be read is kept as it is
+    @ObservationIgnored private let mappingsDirectory: URL?
+    /// A slider changes the mappings on each move, so the file is written once the edits settle
+    @ObservationIgnored private var saveMappingsTask: Task<Void, Never>?
+    private static let saveMappingsDelay = Duration.milliseconds(500)
 
     public let webCamera = AvatarWebCamera()
     public let iFacialMocapReceiver: FacialMocapReceiver
@@ -34,7 +40,21 @@ public final class Tracking {
     private let vcamMotionTracking: VCamMotionTracking
     @ObservationIgnored private var cancellables: Set<AnyCancellable> = []
 
-    public init() {
+    public init(mappingsDirectory: URL? = nil) {
+        var mappingChanges = TrackingMappingChanges()
+        var savesMappings = mappingsDirectory != nil
+        if let mappingsDirectory {
+            do {
+                mappingChanges = try TrackingMappingChanges.read(in: mappingsDirectory) ?? mappingChanges
+            } catch {
+                Logger.error(error)
+                savesMappings = false
+            }
+        }
+        self.mappingChanges = mappingChanges
+        self.mappingsDirectory = savesMappings ? mappingsDirectory : nil
+        mappings = TrackingMappings(blendShape: mappingChanges.mappings(for: .blendShape))
+
         let smoothing = TrackingSmoothing(value: UserDefaults.standard.value(for: .mocapNetworkInterpolation))
         iFacialMocapReceiver = FacialMocapReceiver(smoothing: smoothing)
         vcamMotionTracking = VCamMotionTracking(smoothing: smoothing)
@@ -76,7 +96,7 @@ public final class Tracking {
         reconcileLipSyncState()
         if supportsPerfectSyncMapping {
             if mappings.perfectSync.isEmpty {
-                mappings.perfectSync = TrackingMappingEntry.defaultMappings(for: .perfectSync)
+                mappings.perfectSync = mappingChanges.mappings(for: .perfectSync)
             }
         } else {
             mappings.perfectSync = []
@@ -120,12 +140,15 @@ public final class Tracking {
         }
     }
 
-    public func addMapping(_ entry: TrackingMappingEntry, for mode: TrackingMode) {
-        mappings[mode].append(entry)
-        applyMappingsToEngine(for: mode)
+    public func addMapping(_ mapping: TrackingMapping, for mode: TrackingMode) {
+        setMappings(mappings[mode] + [mapping], for: mode)
     }
 
-    public func applyMappings(for mode: TrackingMode) {
+    public func setMappings(_ rows: [TrackingMapping], for mode: TrackingMode) {
+        guard rows != mappings[mode] else { return }
+        mappings[mode] = rows
+        mappingChanges.update(rows, for: mode)
+        saveMappings()
         applyMappingsToEngine(for: mode)
     }
 
@@ -136,22 +159,42 @@ public final class Tracking {
         for index in targets.reversed() {
             updatedMappings.remove(at: index)
         }
-        mappings[mode] = updatedMappings
-        applyMappingsToEngine(for: mode)
+        setMappings(updatedMappings, for: mode)
     }
 
     public func resetMappings(for mode: TrackingMode) {
         if mode == .perfectSync, !supportsPerfectSyncMapping {
             return
         }
-        mappings[mode] = TrackingMappingEntry.defaultMappings(for: mode)
-        applyMappingsToEngine(for: mode)
+        setMappings(TrackingMapping.defaultMappings(for: mode), for: mode)
+    }
+
+    private func saveMappings() {
+        guard mappingsDirectory != nil else { return }
+        saveMappingsTask?.cancel()
+        saveMappingsTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.saveMappingsDelay)
+            guard !Task.isCancelled else { return }
+            self?.flushMappings()
+        }
+    }
+
+    /// Writes the changes still waiting to be saved, such as before the app quits
+    public func flushMappings() {
+        guard let task = saveMappingsTask, let mappingsDirectory else { return }
+        task.cancel()
+        saveMappingsTask = nil
+        do {
+            try mappingChanges.write(to: mappingsDirectory)
+        } catch {
+            Logger.error(error)
+        }
     }
 
     private func applyMappingsToEngine(for mode: TrackingMode) {
         TrackingTraceRecorder.shared.recordEvent("tracking.mappings", ["mode": String(describing: mode), "count": "\(mappings[mode].count)"])
         UniBridge.clearTrackingMapping(mode: mode)
-        var entries = mappings[mode].filter(\.isEnabled)
+        var entries = mappings.entries(for: mode).filter(\.isEnabled)
         if mode == .blendShape {
             entries.append(.vowelPassthrough)
         }
