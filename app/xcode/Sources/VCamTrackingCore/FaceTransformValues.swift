@@ -21,13 +21,14 @@ package enum FaceTransformValues {
     package static func vcamHeadTransform(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>,
                                   blendShape: BlendShape, useEyeTracking: Bool, mirrored: Bool, vowel: Vowel) -> [Float] {
         let blendShape = presentationBlendShape(blendShape, mirrored: mirrored)
+        let gaze = gaze(of: blendShape, useEyeTracking: useEyeTracking)
         var values = headPoseValues(translation: translation, rotationEuler: rotationEuler, mirrored: mirrored)
         values += [
             blendShape.eyeBlinkLeft,
             blendShape.eyeBlinkRight,
             blendShape.jawOpen,
-            useEyeTracking ? blendShape.eyeLookInLeft - blendShape.eyeLookOutLeft : 0,
-            useEyeTracking ? blendShape.eyeLookUpLeft - blendShape.eyeLookDownLeft : 0,
+            gaze.x,
+            gaze.y,
             Float(vowel.rawValue)
         ]
         return values
@@ -36,12 +37,18 @@ package enum FaceTransformValues {
     package static func perfectSync(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>,
                             blendShape: BlendShape, useEyeTracking: Bool, mirrored: Bool) -> [Float] {
         let blendShape = presentationBlendShape(blendShape, mirrored: mirrored)
-        // The gaze drives the eyes through its own channel, so it is gated with the eye block
-        let lookAtPoint = useEyeTracking ? blendShape.lookAtPoint : .zero
+        let gaze = gaze(of: blendShape, useEyeTracking: useEyeTracking)
         var values = headPoseValues(translation: translation, rotationEuler: rotationEuler, mirrored: mirrored)
-        values += [lookAtPoint.x, lookAtPoint.y]
+        values += [gaze.x, gaze.y]
         blendShape.appendWireOrderValues(to: &values, useEyeTracking: useEyeTracking)
         return values
+    }
+
+    /// Both modes take the gaze from `lookAtPoint` rather than the gaze shapes: corrections made upstream
+    /// (holding the gaze through a blink, recentring, the tracking weights) apply to `lookAtPoint` only.
+    /// It drives the eyes through its own channel, so it is gated with the eye block
+    private static func gaze(of blendShape: BlendShape, useEyeTracking: Bool) -> SIMD2<Float> {
+        useEyeTracking ? blendShape.lookAtPoint : .zero
     }
 
     private static func headPoseValues(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>, mirrored: Bool) -> [Float] {

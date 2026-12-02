@@ -64,7 +64,25 @@ struct FaceTransformValuesTests {
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true, vowel: .a
         )
 
-        #expect(values[9] == -0.7)
+        #expect(values[9] == -0.4)
+        #expect(values[10] == -0.6)
+    }
+
+    /// A recentred look at point has to reach a model without Perfect Sync too, so the
+    /// gaze shapes, which keep the offset of looking at the screen, must not drive its eyes.
+    @Test
+    func vcamHeadTransformTakesTheGazeFromTheLookAtPoint() {
+        var blend = BlendShape(lookAtPoint: .zero)
+        blend.eyeLookDownLeft = 0.6
+        blend.eyeLookInLeft = 0.3
+
+        let values = FaceTransformValues.vcamHeadTransform(
+            translation: .zero, rotationEuler: .zero,
+            blendShape: blend, useEyeTracking: true, mirrored: false, vowel: .a
+        )
+
+        #expect(values[9] == 0)
+        #expect(values[10] == 0)
     }
 
     @Test

@@ -17,12 +17,10 @@ struct TrackingValueOrderTests {
 
     @Test
     func blendShapeBuilderFillsTheKeysInOrder() {
-        var blend = BlendShape()
+        var blend = BlendShape(lookAtPoint: .init(0.4, 0.5))
         blend.eyeBlinkLeft = 0.1
         blend.eyeBlinkRight = 0.2
         blend.jawOpen = 0.3
-        blend.eyeLookInLeft = 0.4
-        blend.eyeLookUpLeft = 0.5
 
         let keys = TrackingMappingEntry.trackingValueKeys(for: .blendShape)
         let values = FaceTransformValues.vcamHeadTransform(
