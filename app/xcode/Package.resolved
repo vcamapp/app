@@ -1,5 +1,5 @@
 {
-  "originHash" : "c886f5ae18da9b2833de78b19077e4f5e9b924e6633b6d4732ef00009dcdff39",
+  "originHash" : "cc2cfa6d3dd313424abfe59b16e187f366bfcf1cfa68f0894ff3fd7a6ed44a53",
   "pins" : [
     {
       "identity" : "swift-simd-compat",
@@ -25,7 +25,7 @@
       "location" : "https://github.com/tattn/VRMKit",
       "state" : {
         "branch" : "main",
-        "revision" : "c2f5bd920bf93c9e981d6cb3d993dfd5b4fb7669"
+        "revision" : "0a8ab74f352946635563a712bfac8cc8fc53db43"
       }
     }
   ],
