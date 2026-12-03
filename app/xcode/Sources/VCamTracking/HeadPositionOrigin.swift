@@ -41,6 +41,6 @@ struct HeadPositionOrigin {
         }
         let origin = calibrated?.value(mirrored: mirrored) ?? SIMD3(0, 0, startDepth ?? position.z)
         let rebased = position - origin
-        values.replaceSubrange(0..<3, with: [rebased.x, rebased.y, rebased.z])
+        (values[0], values[1], values[2]) = (rebased.x, rebased.y, rebased.z)
     }
 }

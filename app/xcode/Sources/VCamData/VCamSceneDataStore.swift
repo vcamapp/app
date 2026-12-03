@@ -25,11 +25,12 @@ public struct VCamSceneDataStore {
 
     public func load() throws -> VCamScene {
         let data = try Data(contentsOf: sceneURL)
-        let decoder = JSONDecoder()
-        var scene = try decoder.decode(VCamScene.self, from: data)
-        if let version = scene.version, version > VCamScene.currentVersion {
+        // Read before the rest, so that a scene of a newer version is never taken for a broken one
+        let version = try JSONDecoder().decode(SetupFileHeader.self, from: data).version
+        guard version <= VCamScene.currentVersion else {
             throw SceneFileError.writtenByNewerVersion(version)
         }
+        var scene = try JSONDecoder().decode(VCamScene.self, from: data)
         scene.migrateToCurrentVersion()
         return scene
     }
@@ -44,8 +45,7 @@ public struct VCamSceneDataStore {
 
     private func save(_ scene: VCamScene, registeringSceneID: Bool) throws {
         let url = sceneURL
-        let encoder = JSONEncoder()
-        let data = try encoder.encode(scene)
+        let data = try JSONEncoder().encode(SetupGenerator.Stamped(scene))
         // A scene whose registration failed, such as while a newer version's list is only read, is registered on its
         // first save instead of being written where no launch finds it
         if registeringSceneID || !FileManager.default.fileExists(at: url) {
@@ -59,14 +59,15 @@ public struct VCamSceneDataStore {
         uniDebugLog("scene saved: " + url.path(percentEncoded: false))
     }
 
-    public func copyData(fromURL url: URL, newUUID: String = UUID().uuidString) throws -> URL {
+    public func copyData(fromURL url: URL) throws -> URL {
         guard !contains(url) else { return url }
-        return try copyData(fromURL: url, toId: newUUID)
+        return try copyData(fromURL: url, toId: UUID().uuidString)
     }
 
     /// For a file that can only be opened by its extension, such as a video
     public func copyDataKeepingExtension(fromURL url: URL) throws -> URL {
-        try copyData(fromURL: url, newUUID: Self.dataId(extensionOf: url))
+        guard !contains(url) else { return url }
+        return try copyData(fromURL: url, toId: Self.dataId(extensionOf: url))
     }
 
     /// Copies the data into a file of its own even when it already belongs to the scene, so

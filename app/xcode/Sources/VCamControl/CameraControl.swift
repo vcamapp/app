@@ -102,18 +102,28 @@ public enum CameraControl {
     /// Saves the result in the scene when done. Finishes when the camera is there, or when
     /// another move takes over.
     public static func set(_ view: View, animation: ControlAnimation? = nil) async {
+        await move(animation) {
+            send(view)
+        } steps: {
+            let start = Self.view
+            return { progress in
+                send(start.interpolated(to: view, progress: Float(progress)))
+            }
+        }
+    }
+
+    /// Moves at once, or by the steps that `steps` prepares before the move still running is cancelled, and saves
+    /// the result in the scene unless another move took over
+    private static func move(
+        _ animation: ControlAnimation?, immediately: () -> Void, steps: () -> @MainActor (Double) -> Void
+    ) async {
         guard let animation else {
             animationSlot.cancel()
-            send(view)
+            immediately()
             UniBridge.cameraControl(.commit)
             return
         }
-
-        let start = Self.view
-        let finished = await animationSlot.run(animation) { progress in
-            send(start.interpolated(to: view, progress: Float(progress)))
-        }
-        if finished {
+        if await animationSlot.run(animation, step: steps()) {
             UniBridge.cameraControl(.commit)
         }
     }
@@ -141,45 +151,34 @@ public enum CameraControl {
     /// Goes to the initial position and saves the result in the scene. Finishes when the camera is
     /// there, or when another move takes over.
     public static func resetCamera(animation: ControlAnimation?) async {
-        guard let animation else {
+        await move(animation) {
             resetCamera()
-            UniBridge.cameraControl(.commit)
-            return
-        }
-        // Only the engine knows the initial position, so it resets first and the camera goes back
-        // to glide there. Both happen before the next frame is drawn
-        let start = view
-        resetCamera()
-        let target = view
-        send(start)
-
-        let finished = await animationSlot.run(animation) { progress in
-            send(start.swung(to: target, progress: Float(progress)))
-        }
-        if finished {
-            UniBridge.cameraControl(.commit)
+        } steps: {
+            // Only the engine knows the initial position, so it resets first and the camera goes back
+            // to glide there. Both happen before the next frame is drawn
+            let start = view
+            resetCamera()
+            let target = view
+            send(start)
+            return { progress in
+                send(start.swung(to: target, progress: Float(progress)))
+            }
         }
     }
 
     /// Saves the result in the scene when done. Finishes when the camera has moved, or when
     /// another adjustment takes over.
     public static func adjust(_ adjustment: Adjustment, animation: ControlAnimation? = nil) async {
-        guard let animation else {
-            animationSlot.cancel()
+        await move(animation) {
             apply(adjustment)
-            UniBridge.cameraControl(.commit)
-            return
-        }
-
-        // The engine takes amounts relative to where the camera is, so each frame sends what it adds
-        var applied: Float = 0
-        let finished = await animationSlot.run(animation) { progress in
-            let target = Float(progress)
-            apply(adjustment.scaled(by: target - applied))
-            applied = target
-        }
-        if finished {
-            UniBridge.cameraControl(.commit)
+        } steps: {
+            // The engine takes amounts relative to where the camera is, so each frame sends what it adds
+            var applied: Float = 0
+            return { progress in
+                let target = Float(progress)
+                apply(adjustment.scaled(by: target - applied))
+                applied = target
+            }
         }
     }
 

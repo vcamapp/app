@@ -23,10 +23,19 @@ public enum SetupGenerator {
 #endif
     }()
 
-    /// Writes this version's in place of the one read
-    public static func encode(to encoder: any Encoder) throws {
-        guard let current else { return }
-        var container = encoder.container(keyedBy: SetupKey.self)
-        try container.encode(current, forKey: SetupKey(key))
+    /// A value as its file holds it: its own items, and this version's generator in place of the one read
+    public struct Stamped<Value: Encodable>: Encodable {
+        private let value: Value
+
+        public init(_ value: Value) {
+            self.value = value
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try value.encode(to: encoder)
+            guard let current else { return }
+            var container = encoder.container(keyedBy: SetupKey.self)
+            try container.encode(current, forKey: SetupKey(key))
+        }
     }
 }

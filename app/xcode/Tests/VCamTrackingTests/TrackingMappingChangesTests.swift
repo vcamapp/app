@@ -300,7 +300,7 @@ struct TrackingMappingChangesTests {
         mapping.setOutputRange(min: 0, max: 0.5)
 
         var reset = mapping
-        reset.resetToDefault(for: .blendShape)
+        reset.resetToDefault()
         // The input and the output are the default's again, which a later version can change
         #expect(try written(reset) == ["mode": "blendShape"])
 
@@ -427,7 +427,7 @@ struct TrackingMappingChangesTests {
         var rows = changes.mappings(for: .blendShape)
         let index = try #require(rows.firstIndex { $0.defaultID == "headX" })
         rows[index].setInput("_headY", for: .blendShape)
-        rows[index].resetToDefault(for: .blendShape)
+        rows[index].resetToDefault()
         changes.update(rows, for: .blendShape)
 
         #expect(try defaultChanges(changes) == ["headX": ["source": ["type": "tracking", "input": "headY", "deadZone": 0.1]]])

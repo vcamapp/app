@@ -25,9 +25,7 @@ public final class Tracking {
     public var usesAlternativeFaceTracking: Bool { webCamera.usesAlternativeFaceTracking }
 
     public private(set) var mappings: TrackingMappings
-    @ObservationIgnored private var mappingChanges: TrackingMappingChanges {
-        didSet { updateInputCalibration() }
-    }
+    @ObservationIgnored private var mappingChanges: TrackingMappingChanges
     /// The input settings of the app's default rows, which the rows an avatar carries work with
     public private(set) var inputCalibration = TrackingInputCalibration()
     /// Lets the renderer that applies the avatar's rows follow ``inputCalibration``
@@ -159,6 +157,7 @@ public final class Tracking {
         guard rows != mappings[mode] else { return }
         mappings[mode] = rows
         mappingChanges.update(rows, for: mode)
+        updateInputCalibration(with: rows, for: mode)
         saveMappings()
         applyMappingsToEngine(for: mode)
     }
@@ -180,8 +179,9 @@ public final class Tracking {
         setMappings(TrackingMapping.defaultMappings(for: mode), for: mode)
     }
 
-    private func updateInputCalibration() {
-        let calibration = Self.inputCalibration(of: mappingChanges)
+    private func updateInputCalibration(with rows: [TrackingMapping], for mode: TrackingMode) {
+        var calibration = inputCalibration
+        calibration.update(rows, for: mode)
         guard calibration != inputCalibration else { return }
         inputCalibration = calibration
         onInputCalibrationChange(calibration)
@@ -191,7 +191,7 @@ public final class Tracking {
     /// the shapes
     private static func inputCalibration(of changes: TrackingMappingChanges) -> TrackingInputCalibration {
         var calibration = TrackingInputCalibration()
-        for mode in [TrackingMode.blendShape, .perfectSync] {
+        for mode in TrackingMode.allModes {
             calibration.update(changes.mappings(for: mode), for: mode)
         }
         return calibration

@@ -161,12 +161,19 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
         return inputName.flatMap { InputName.inputKey(for: $0, mode: mode) }
     }
 
-    private func definition(for mode: TrackingMode) -> TrackingMappingEntry.DefaultMappingDefinition? {
-        inputKey(for: mode).flatMap { TrackingMappingEntry.defaultMappingDefinition(for: $0, mode: mode) }
+    private typealias Definition = TrackingMappingEntry.DefaultMappingDefinition
+
+    /// The default of the input in `mode`, or nil when the mapping does not apply in it
+    private func definition(for mode: TrackingMode) -> Definition? {
+        guard applies(in: mode) else { return nil }
+        return inputName.flatMap { InputName.definition(for: $0, mode: mode) }
     }
 
     public func input(for mode: TrackingMode) -> TrackingMappingEntry.InputKey? {
-        guard let definition = definition(for: mode) else { return nil }
+        definition(for: mode).map(input)
+    }
+
+    private func input(_ definition: Definition) -> TrackingMappingEntry.InputKey {
         let rangeMin = inputSettings.rangeMin ?? definition.inputKey.rangeMin
         let rangeMax = inputSettings.rangeMax ?? definition.inputKey.rangeMax
         return .init(
@@ -175,8 +182,11 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     }
 
     public func filter(for mode: TrackingMode) -> TrackingFilter {
-        guard let definition = definition(for: mode) else { return .none }
-        return inputSettings.smoothing?.filter ?? definition.filter
+        definition(for: mode).map(filter) ?? .none
+    }
+
+    private func filter(_ definition: Definition) -> TrackingFilter {
+        inputSettings.smoothing?.filter ?? definition.filter
     }
 
     /// The row as it works in `mode` with the input settings of `calibration` in place of its own, which an avatar's
@@ -200,7 +210,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     }
 
     /// Each value set here is the user's choice and is saved, even when it equals this version's default: a later
-    /// version may have another default. Only ``resetToDefault(for:)`` and choosing another input take it back
+    /// version may have another default. Only ``resetToDefault()`` and choosing another input take it back
     /// Only a row of `mode` takes input settings, as a row of every mode is the avatar's
     public mutating func setInputRange(min: Float, max: Float, for mode: TrackingMode) {
         guard takesInputSettings(in: mode) else { return }
@@ -221,21 +231,29 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     public var outputKey: String? { output.destination?.key }
 
     public func output(for mode: TrackingMode) -> TrackingMappingEntry.OutputKey? {
+        output(definition(for: mode))
+    }
+
+    private func output(_ definition: Definition?) -> TrackingMappingEntry.OutputKey? {
         guard let key = outputKey else { return nil }
-        let range = outputRange(for: mode)
+        let range = outputRange(definition)
         return .init(
             key: key, bounds: outputBounds ?? Self.bounds(output.bounds, containing: range.min, range.max),
             rangeMin: range.min, rangeMax: range.max)
     }
 
     public func outputRange(for mode: TrackingMode) -> (min: Float, max: Float) {
-        let defaultRange = defaultOutputRange(for: mode)
+        outputRange(definition(for: mode))
+    }
+
+    private func outputRange(_ definition: Definition?) -> (min: Float, max: Float) {
+        let defaultRange = defaultOutputRange(definition)
         return (output.rangeMin ?? defaultRange.min, output.rangeMax ?? defaultRange.max)
     }
 
     /// A default row starts from the range of its definition, and any other row from the whole of its output
-    private func defaultOutputRange(for mode: TrackingMode) -> (min: Float, max: Float) {
-        if let definition = definition(for: mode), definition.outputKey.key == outputKey {
+    private func defaultOutputRange(_ definition: Definition?) -> (min: Float, max: Float) {
+        if let definition, definition.outputKey.key == outputKey {
             return (definition.outputKey.rangeMin, definition.outputKey.rangeMax)
         }
         let bounds = output.bounds
@@ -304,7 +322,7 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
     }
 
     /// Brings back the default range and smoothing of the input, and the default range of the output
-    public mutating func resetToDefault(for mode: TrackingMode) {
+    public mutating func resetToDefault() {
         inputSettings = InputSettings()
         output.rangeMin = nil
         output.rangeMax = nil
@@ -314,8 +332,8 @@ public struct TrackingMapping: SetupObject, Sendable, Equatable, Identifiable {
 
     /// The tracking value of the mapping in `mode`, or nil when it does not apply in the mode or its output is unknown
     public func entry(for mode: TrackingMode) -> TrackingMappingEntry? {
-        guard let input = input(for: mode), let output = output(for: mode) else { return nil }
-        return .init(id: id, isEnabled: isEnabled, input: input, outputKey: output, filter: filter(for: mode))
+        guard let definition = definition(for: mode), let output = output(definition) else { return nil }
+        return .init(id: id, isEnabled: isEnabled, input: input(definition), outputKey: output, filter: filter(definition))
     }
 
     // MARK: - Changes from the defaults
@@ -470,6 +488,13 @@ public extension TrackingMapping {
             return mode == .blendShape ? source.blendShape : source.perfectSync
         }
 
+        /// The default of the input in `mode`, or nil when the mode lacks it
+        static func definition(for name: String, mode: TrackingMode) -> TrackingMappingEntry.DefaultMappingDefinition? {
+            let source = shared.first { $0.name == name }
+            let key = source.map { mode == .blendShape ? $0.blendShape : $0.perfectSync } ?? name
+            return TrackingMappingEntry.defaultMappingDefinition(for: key, mode: mode)
+        }
+
         /// The standard outputs are the channels the standard mode takes as inputs
         static func standardName(ofOutputKey key: String) -> String? {
             shared.first { $0.blendShape == key }?.name
@@ -613,7 +638,7 @@ extension TrackingMapping {
 }
 
 extension TrackingMode {
-    static let setupModes: [TrackingMode] = [.blendShape, .perfectSync]
+    public static let allModes: [TrackingMode] = [.blendShape, .perfectSync]
 
     /// The name in the setting files
     var setupKey: String {
@@ -624,7 +649,7 @@ extension TrackingMode {
     }
 
     init?(setupKey: String) {
-        guard let mode = Self.setupModes.first(where: { $0.setupKey == setupKey }) else { return nil }
+        guard let mode = Self.allModes.first(where: { $0.setupKey == setupKey }) else { return nil }
         self = mode
     }
 }

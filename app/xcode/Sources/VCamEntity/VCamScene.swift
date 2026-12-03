@@ -17,21 +17,6 @@ public struct VCamScene: Codable, Identifiable, Sendable {
     public var aspectRatio: Float?
     public var lighting: Lighting? // [Added 0.15.7] nil = the renderer's default light
     public var version: Int? // [Added 0.14.8] nil = version 1. See VCamScene.currentVersion for the format history.
-
-    private enum CodingKeys: String, CodingKey {
-        case id, name, objects, aspectRatio, lighting, version
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        try SetupGenerator.encode(to: encoder)
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(id, forKey: .id)
-        try container.encode(name, forKey: .name)
-        try container.encode(objects, forKey: .objects)
-        try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
-        try container.encodeIfPresent(lighting, forKey: .lighting)
-        try container.encodeIfPresent(version, forKey: .version)
-    }
 }
 
 extension VCamScene: CustomStringConvertible {

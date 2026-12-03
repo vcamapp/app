@@ -26,15 +26,4 @@ public struct VCamSceneMetadata: Codable {
     public var isWrittenByNewerVersion: Bool {
         version > Self.currentVersion
     }
-
-    private enum CodingKeys: String, CodingKey {
-        case version, sceneIds
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        try SetupGenerator.encode(to: encoder)
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(version, forKey: .version)
-        try container.encode(sceneIds, forKey: .sceneIds)
-    }
 }

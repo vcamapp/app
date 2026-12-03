@@ -88,14 +88,16 @@ public final class ModelManager {
         return try await saveModel(
             from: contents.modelURL, name: name ?? Self.receivedName(contents.name),
             sourceName: source.deletingPathExtension().lastPathComponent, setupURL: contents.setupURL, thumbnail: thumbnail,
-            movesFiles: true)
+            movesModel: true, movesSetup: true)
     }
 
     /// - Parameters:
     ///   - sourceName: The name when neither `name` nor the model's metadata gives one. Nil names it after `source`
-    ///   - movesFiles: Whether the model and setup are moved rather than copied, as they are when extracted for this import
+    ///   - movesModel: Whether the model is moved rather than copied, as it is when extracted for this import
+    ///   - movesSetup: Whether the setup is moved rather than copied, as it is when extracted or copied for this import
     private func saveModel(
-        from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?, movesFiles: Bool = false
+        from source: URL, name: String?, sourceName: String? = nil, setupURL: URL?, thumbnail: Data?,
+        movesModel: Bool = false, movesSetup: Bool = false
     ) async throws -> ModelItem {
         // The name comes from untrusted model metadata, so never use it as a path;
         // models are stored under a fixed UUID directory and the name stays display-only
@@ -108,7 +110,7 @@ public final class ModelManager {
             let variant = AppVariant.current
             let modelURL = staging.appending(path: variant.modelFileName)
             let meta: ModelMeta?
-            if movesFiles {
+            if movesModel {
                 meta = try await Self.moveModel(from: source, to: modelURL, in: staging)
             } else {
                 // The copy is what the user waits for, so keep it and the metadata parse off
@@ -120,7 +122,7 @@ public final class ModelManager {
             }
             if let setupURL {
                 let destination = staging.appending(path: Models.setupDirectoryName)
-                if movesFiles {
+                if movesSetup {
                     try FileManager.default.moveItem(at: setupURL, to: destination)
                 } else {
                     try FileManager.default.copyItem(at: setupURL, to: destination)
@@ -128,7 +130,9 @@ public final class ModelManager {
             }
             let fallbackName = sourceName ?? (variant.isModelDirectory ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent)
             modelInfo.displayName = name ?? (variant.namesModelAfterMetadata ? meta?.name : nil) ?? fallbackName
-            image = image ?? meta?.image.flatMap(Self.thumbnail(ofImageData:))
+            if image == nil, let embedded = meta?.image {
+                image = await Self.thumbnail(ofImageData: embedded)
+            }
             if let image {
                 try? image.write(to: staging.appending(path: Models.Model.thumbnailFileName), options: .atomic)
             }
@@ -188,7 +192,8 @@ public final class ModelManager {
     }
 
     /// A thumbnail of the image in a model, which is kept at the model's size otherwise
-    private nonisolated static func thumbnail(ofImageData data: Data) -> Data? {
+    @concurrent
+    private nonisolated static func thumbnail(ofImageData data: Data) async -> Data? {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap(thumbnail(of:))
     }
 
@@ -283,51 +288,56 @@ public final class ModelManager {
             throw ModelManagerError.modelURLNotFound
         }
         guard !isMetaReadOnly else { throw ModelManagerError.modelListFromNewerApp }
-        let setup = try Self.snapshotOfSetup(of: item.model)
-        defer { Self.removeSnapshot(setup) }
+        let staging = Models.makeStagingURL()
+        defer { try? FileManager.default.removeItem(at: staging) }
         return try await saveModel(
             from: item.model.modelURL,
             name: "\(item.model.localizedName)_copy",
-            setupURL: setup,
+            setupURL: try Self.snapshotOfSetup(of: item.model, in: staging),
             // The thumbnail in memory is nil while it is still being loaded
-            thumbnail: item.model.loadThumbnailData() ?? item.thumbnail)
+            thumbnail: item.model.loadThumbnailData() ?? item.thumbnail,
+            movesSetup: true)
     }
 
     public func exportModel(_ item: ModelItem, to destination: URL) async throws {
         guard let format = Self.packageFormat, item.status == .valid else {
             throw ModelManagerError.modelURLNotFound
         }
-        let setup = try Self.snapshotOfSetup(of: item.model)
-        defer { Self.removeSnapshot(setup) }
-        // A thumbnail picked by an earlier version is kept at the size of the image
-        let thumbnailURL = URL.temporaryDirectory.appending(path: "thumbnail-\(UUID().uuidString).png")
-        defer { try? FileManager.default.removeItem(at: thumbnailURL) }
-        let thumbnail = Self.existing(item.model.thumbnailURL).flatMap(Self.thumbnail(ofImageAt:))
-        try thumbnail?.write(to: thumbnailURL)
+        let staging = Models.makeStagingURL()
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let setup = try Self.snapshotOfSetup(of: item.model, in: staging)
         let contents = ModelPackageFormat.Contents(
             modelURL: item.model.modelURL,
             name: item.model.localizedName,
-            thumbnailURL: thumbnail == nil ? nil : thumbnailURL,
+            thumbnailURL: try await Self.thumbnailToExport(of: item.model, in: staging),
             setupURL: setup)
         try await format.package(contents, to: destination)
     }
 
-    /// A copy of the setup as it is now, with the edits still waiting to be written. The model is copied for long enough
-    /// that the user can go on editing the setup, which would otherwise mix two moments or remove a file being read
-    private static func snapshotOfSetup(of model: Models.Model) throws -> URL? {
+    /// A copy of the setup as it is now, with the edits still waiting to be written, put in the staging `directory`.
+    /// The model is copied for long enough that the user can go on editing the setup, which would otherwise mix two
+    /// moments or remove a file being read
+    private static func snapshotOfSetup(of model: Models.Model, in directory: URL) throws -> URL? {
         writePendingSetup()
         guard let setup = existing(model.setupURL) else { return nil }
-        let snapshot = URL.temporaryDirectory.appending(path: "setup-\(UUID().uuidString)")
+        let snapshot = directory.appending(path: Models.setupDirectoryName)
+        try FileManager.default.createDirectoryIfNeeded(at: directory)
         try FileManager.default.copyItem(at: setup, to: snapshot)
         return snapshot
     }
 
-    private static func removeSnapshot(_ url: URL?) {
-        guard let url else { return }
-        try? FileManager.default.removeItem(at: url)
+    /// The model's thumbnail written into the staging `directory`, or nil when it has none.
+    /// A thumbnail picked by an earlier version is kept at the size of the image
+    @concurrent
+    private nonisolated static func thumbnailToExport(of model: Models.Model, in directory: URL) async throws -> URL? {
+        guard let thumbnail = existing(model.thumbnailURL).flatMap(thumbnail(ofImageAt:)) else { return nil }
+        let url = directory.appending(path: Models.Model.thumbnailFileName)
+        try FileManager.default.createDirectoryIfNeeded(at: directory)
+        try thumbnail.write(to: url)
+        return url
     }
 
-    private static func existing(_ url: URL) -> URL? {
+    private nonisolated static func existing(_ url: URL) -> URL? {
         FileManager.default.fileExists(at: url) ? url : nil
     }
 
@@ -345,8 +355,8 @@ public final class ModelManager {
             } else {
                 try FileManager.default.moveItem(at: staged, to: model.modelURL)
             }
-            if !FileManager.default.fileExists(at: model.thumbnailURL),
-               let image = await metadata.value?.image.flatMap(Self.thumbnail(ofImageData:)) {
+            if !FileManager.default.fileExists(at: model.thumbnailURL), let embedded = await metadata.value?.image,
+               let image = await Self.thumbnail(ofImageData: embedded) {
                 try? saveThumbnail(image, for: model)
                 updateThumbnail(for: item, image: image)
             }
@@ -510,7 +520,7 @@ public final class ModelManager {
         var meta = savedMeta
         meta.models = models
         meta.lastModelId = lastModelId
-        let data = try JSONEncoder().encode(meta)
+        let data = try JSONEncoder().encode(SetupGenerator.Stamped(meta))
         try data.write(to: Models.metaURL, options: .atomic)
     }
 

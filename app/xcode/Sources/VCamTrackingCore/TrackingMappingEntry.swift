@@ -273,29 +273,31 @@ public extension TrackingMappingEntry.DefaultMappingDefinition {
 }
 
 public extension TrackingMappingEntry {
-    private static let defaultOverrides = Mutex<[String: DefaultMappingDefinition]>([:])
+    /// The definitions with the overrides in place, as every lookup of a default goes through them
+    private static let defaultDefinitions = Mutex((perfectSync: perfectSyncMappingDefinitions, blendShape: blendShapeMappingDefinitions))
 
     /// Replaces the default mappings of the given keys in every mode, for a renderer whose avatar takes
     /// those channels differently. Call before the first mappings are made
     static func overrideDefaultMappings(_ definitions: [DefaultMappingDefinition]) {
-        defaultOverrides.withLock { overrides in
-            for definition in definitions {
-                overrides[definition.key] = definition
+        let overrides = Dictionary(definitions.map { ($0.key, $0) }) { $1 }
+        func overridden(_ definitions: [DefaultMappingDefinition]) -> [DefaultMappingDefinition] {
+            definitions.map { definition in
+                guard var override = overrides[definition.key] else { return definition }
+                override.id = definition.id
+                return override
             }
+        }
+        defaultDefinitions.withLock { definitions in
+            definitions = (overridden(definitions.perfectSync), overridden(definitions.blendShape))
         }
     }
 
     /// The definitions of the default rows of `mode`, in the order of the rows
     internal static func defaultMappingDefinitions(for mode: TrackingMode) -> [DefaultMappingDefinition] {
-        let definitions = switch mode {
-        case .perfectSync: perfectSyncMappingDefinitions
-        case .blendShape: blendShapeMappingDefinitions
-        }
-        return defaultOverrides.withLock { overrides in
-            overrides.isEmpty ? definitions : definitions.map { definition in
-                guard var override = overrides[definition.key] else { return definition }
-                override.id = definition.id
-                return override
+        defaultDefinitions.withLock { definitions in
+            switch mode {
+            case .perfectSync: definitions.perfectSync
+            case .blendShape: definitions.blendShape
             }
         }
     }

@@ -119,7 +119,11 @@ struct MappingDataStoreTests {
         try fitBlink(min: 0.1, max: 0.5)
         let input = try #require(store.shown(avatarMapping).input(for: .blendShape))
         #expect((input.rangeMin, input.rangeMax) == (0.1, 0.5))
-        #expect(!store.isInputAdjustable(avatarMapping) && !store.isInputAdjustable(at: [0]))
+        #expect(!store.isInputAdjustable(avatarMapping))
+        #expect(!store.canEditBounds(for: .input, at: [0]) && !store.canReverseDirection(.input, at: [0]))
+        #expect(store.canEditBounds(for: .output, at: [0]) && store.canReverseDirection(.output, at: [0]))
+        #expect(store.canEditBounds(for: .input, at: [1]) && !store.canEditBounds(for: .input, at: [1, 2]))
+        #expect(store.canReverseDirection(.input, at: [0, 1]))
 
         var saved: [TrackingMapping] = []
         avatarMappings.save = { saved += $0 }

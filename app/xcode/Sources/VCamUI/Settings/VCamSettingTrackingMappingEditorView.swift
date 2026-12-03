@@ -98,12 +98,12 @@ private struct MappingActionMenuContent: View {
         let selectedIndices = store.selectedIndices
 
         Button {
-            editSelectedBounds(for: .input)
+            MappingBoundsAlert.edit(.input, at: selectedIndices, in: store)
         } label: {
             Image(systemName: "ruler")
             Text(.editInputBounds)
         }
-        .disabled(selectedIndices.count != 1)
+        .disabled(!store.canEditBounds(for: .input, at: selectedIndices))
 
         Button {
             store.reverseDirection(.input, at: selectedIndices)
@@ -111,17 +111,17 @@ private struct MappingActionMenuContent: View {
             Image(systemName: "arrow.left.arrow.right")
             Text(.reverseInputDirection)
         }
-        .disabled(selectedIndices.isEmpty)
+        .disabled(!store.canReverseDirection(.input, at: selectedIndices))
 
         Divider()
 
         Button {
-            editSelectedBounds(for: .output)
+            MappingBoundsAlert.edit(.output, at: selectedIndices, in: store)
         } label: {
             Image(systemName: "ruler")
             Text(.editOutputBounds)
         }
-        .disabled(selectedIndices.count != 1)
+        .disabled(!store.canEditBounds(for: .output, at: selectedIndices))
 
         Button {
             store.reverseDirection(.output, at: selectedIndices)
@@ -129,7 +129,7 @@ private struct MappingActionMenuContent: View {
             Image(systemName: "arrow.left.arrow.right")
             Text(.reverseOutputDirection)
         }
-        .disabled(selectedIndices.isEmpty)
+        .disabled(!store.canReverseDirection(.output, at: selectedIndices))
 
         Divider()
 
@@ -158,13 +158,6 @@ private struct MappingActionMenuContent: View {
             Text(.resetAllToDefault)
         }
         .foregroundStyle(.red)
-    }
-
-    private func editSelectedBounds(for side: TrackingMappingEntry.Side) {
-        guard store.selectedIndices.count == 1, let index = store.selectedIndices.first,
-              let current = store.bounds(for: side, at: index),
-              let bounds = MappingBoundsAlert.run(bounds: current, side: side) else { return }
-        store.updateBounds(bounds, for: side, at: index)
     }
 }
 
@@ -264,9 +257,17 @@ final class MappingDataStore {
         !isKeptWithAvatar(mapping.id)
     }
 
-    func isInputAdjustable(at indices: IndexSet) -> Bool {
-        let mappings = mappings
-        return indices.contains { mappings.indices.contains($0) && isInputAdjustable(mappings[$0]) }
+    /// The slider ends are edited for one row at a time
+    func canEditBounds(for side: TrackingMappingEntry.Side, at indices: IndexSet) -> Bool {
+        indices.count == 1 && canAdjust(side, at: indices)
+    }
+
+    func canReverseDirection(_ side: TrackingMappingEntry.Side, at indices: IndexSet) -> Bool {
+        !indices.isEmpty && canAdjust(side, at: indices)
+    }
+
+    private func canAdjust(_ side: TrackingMappingEntry.Side, at indices: IndexSet) -> Bool {
+        !adjustableIndices(indices, for: side).isEmpty
     }
 
     func initialize(blendShapeNames: [String], supportsPerfectSyncMode: Bool, activeMode: TrackingMode?) {
@@ -348,7 +349,7 @@ final class MappingDataStore {
     }
 
     func resetToDefault(at indices: IndexSet) {
-        update(at: indices) { $0.resetToDefault(for: $1) }
+        update(at: indices) { mapping, _ in mapping.resetToDefault() }
     }
 
     private func update(at indices: IndexSet, _ body: (inout TrackingMapping, TrackingMode) -> Void) {

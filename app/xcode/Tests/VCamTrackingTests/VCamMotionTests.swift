@@ -99,7 +99,7 @@ struct VCamMotionTests {
         mapping.setInputRange(min: -0.5, max: 0.5, for: .perfectSync)
         mapping.setOutputRange(min: -1, max: 1)
 
-        mapping.resetToDefault(for: .perfectSync)
+        mapping.resetToDefault()
 
         let entry = try #require(mapping.entry(for: .perfectSync))
         #expect(entry.outputKey.rangeMin == 0)

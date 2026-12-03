@@ -36,7 +36,6 @@ public struct Models: Codable, Sendable {
     }
 
     public func encode(to encoder: any Encoder) throws {
-        try SetupGenerator.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(Self.currentVersion, forKey: .version)
         try container.encode(modelArray, forKey: .models)

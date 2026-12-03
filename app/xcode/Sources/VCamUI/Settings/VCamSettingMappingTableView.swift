@@ -110,9 +110,9 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             let dataSource = NSTableViewDiffableDataSource<MappingTableSection, UUID>(tableView: tableView) { [weak self] tableView, tableColumn, row, itemID in
                 guard let self else { return NSView() }
                 let index = self.itemIndexByID[itemID] ?? row
-                guard index >= 0, index < self.store.mappings.count else { return NSView() }
-                let mapping = self.store.mappings[index]
-                return self.makeCell(tableView: tableView, columnID: tableColumn.identifier, mapping: mapping) ?? NSView()
+                let mappings = self.store.mappings
+                guard mappings.indices.contains(index) else { return NSView() }
+                return self.makeCell(tableView: tableView, columnID: tableColumn.identifier, mapping: mappings[index]) ?? NSView()
             }
             self.dataSource = dataSource
             tableView.dataSource = dataSource
@@ -216,7 +216,8 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             // The cells keep the row's ID rather than its place, as the rows can move while a control is being used,
             // such as when another avatar finishes loading during a drag
             let id = mapping.id
-            let isInputAdjustable = store.isInputAdjustable(mapping)
+            let isKeptWithAvatar = store.isKeptWithAvatar(id)
+            let isInputAdjustable = !isKeptWithAvatar
             switch columnID {
             case .enabled:
                 let cell = dequeueCell(.checkboxCell, in: tableView) { CheckboxCell() }
@@ -251,7 +252,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                     isEnabled: mapping.isEnabled,
                     outputKeys: outputKeys,
                     outputKeyTitles: outputKeyTitles,
-                    onEditAvatarOutput: store.isKeptWithAvatar(id) ? AvatarTrackingMappings.shared.editOutput : nil,
+                    onEditAvatarOutput: isKeptWithAvatar ? AvatarTrackingMappings.shared.editOutput : nil,
                     onOutputKeyChanged: { [weak self] newKey in
                         self?.outputKeyChanged(id: id, key: newKey)
                     },
@@ -375,17 +376,19 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 
         func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
             guard let tableView else { return false }
-            let selectedCount = tableView.selectedRowIndexes.count
+            let selected = tableView.selectedRowIndexes
 
             switch item.action {
             case #selector(editInputBounds(_:)):
-                return selectedCount == 1 && store.isInputAdjustable(at: tableView.selectedRowIndexes)
+                return store.canEditBounds(for: .input, at: selected)
             case #selector(reverseInputDirection(_:)):
-                return selectedCount > 0 && store.isInputAdjustable(at: tableView.selectedRowIndexes)
+                return store.canReverseDirection(.input, at: selected)
             case #selector(editOutputBounds(_:)):
-                return selectedCount == 1
-            case #selector(reverseOutputDirection(_:)), #selector(resetToDefault(_:)), #selector(deleteSelected(_:)):
-                return selectedCount > 0
+                return store.canEditBounds(for: .output, at: selected)
+            case #selector(reverseOutputDirection(_:)):
+                return store.canReverseDirection(.output, at: selected)
+            case #selector(resetToDefault(_:)), #selector(deleteSelected(_:)):
+                return !selected.isEmpty
             default:
                 return true
             }
@@ -401,10 +404,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 
         private func editBounds(for side: TrackingMappingEntry.Side) {
             guard let tableView else { return }
-            let selected = tableView.selectedRowIndexes
-            guard selected.count == 1, let row = selected.first, let current = store.bounds(for: side, at: row),
-                  let bounds = MappingBoundsAlert.run(bounds: current, side: side) else { return }
-            store.updateBounds(bounds, for: side, at: row)
+            MappingBoundsAlert.edit(side, at: tableView.selectedRowIndexes, in: store)
         }
 
         func menuNeedsUpdate(_ menu: NSMenu) {
@@ -449,9 +449,18 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
 }
 
 enum MappingBoundsAlert {
+    /// Asks for the slider ends of the one row at `indices` and applies them
+    @MainActor
+    static func edit(_ side: TrackingMappingEntry.Side, at indices: IndexSet, in store: MappingDataStore) {
+        guard store.canEditBounds(for: side, at: indices), let index = indices.first,
+              let current = store.bounds(for: side, at: index),
+              let bounds = run(bounds: current, side: side) else { return }
+        store.updateBounds(bounds, for: side, at: index)
+    }
+
     /// Returns the new bounds, or nil when the alert is cancelled or the input is invalid.
     @MainActor
-    static func run(bounds: ClosedRange<Float>, side: TrackingMappingEntry.Side) -> ClosedRange<Float>? {
+    private static func run(bounds: ClosedRange<Float>, side: TrackingMappingEntry.Side) -> ClosedRange<Float>? {
         let alert = NSAlert()
         alert.messageText = String(localized: side == .input ? .editInputBounds : .editOutputBounds)
         alert.informativeText = String(localized: side == .input ? .editInputBoundsMessage : .editOutputBoundsMessage)

@@ -54,7 +54,8 @@ struct RecoverablePersistenceTests {
         defer { try? store.delete() }
         let url = URL.scene(sceneId: store.sceneId)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let newer = Data(#"{"id":1,"name":"Talk","version":3,"objects":[]}"#.utf8)
+        // An object of a kind this version does not know must not make the scene look broken
+        let newer = Data(#"{"id":1,"name":"Talk","version":3,"objects":[{"id":7,"name":"Second","type":{"avatar2":{}}}]}"#.utf8)
         try newer.write(to: url)
 
         #expect(throws: SceneFileError.writtenByNewerVersion(3)) {
