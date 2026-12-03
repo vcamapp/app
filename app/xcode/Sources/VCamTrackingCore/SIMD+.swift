@@ -19,15 +19,6 @@ public extension simd_float4x4 {
         simd_quatf(self)
     }
 
-    @inlinable var axisX: Self {
-        .init(
-            SIMD4(1, 0, 0, 0),
-            SIMD4(0, columns.1.y, columns.2.y, 0),
-            SIMD4(0, columns.1.z, columns.2.z, 0),
-            SIMD4(0, 0, 0, 1)
-        )
-    }
-
     @inlinable var rotationOnly: Self {
         .init(
             SIMD4(columns.0.x, columns.0.y, columns.0.z, 0),
