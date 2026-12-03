@@ -60,21 +60,21 @@ struct ValueBindingTests {
 
         let initialColor = Color(.sRGB, red: 0, green: 1, blue: 0, opacity: 1)
         let updatedColor = Color(.sRGB, red: 1, green: 0, blue: 1, opacity: 0)
-        var store = initialColor
-        var pointerOwner = store.set()
-        var pointer: UnsafeMutableRawPointer { pointerOwner.pointer }
+        // The receiver copies the value out, as the pointer it is handed is valid only during the call
+        let storage = UnsafeMutablePointer<Color.Bridge>.allocate(capacity: 1)
+        storage.initialize(to: initialColor.bridged)
+        defer { storage.deallocate() }
 
-        binding.getValue = { _ in pointer }
+        binding.getValue = { _ in UnsafeMutableRawPointer(storage) }
         binding.setValue = { _, newValue in
-            store = Color.get(newValue)
-            pointerOwner = store.set()
+            storage.pointee = newValue.load(as: Color.Bridge.self)
         }
 
         #expect(value.wrappedValue == initialColor)
 
         value.wrappedValue = updatedColor
         #expect(value.wrappedValue == updatedColor)
-        #expect(value.wrappedValue == store)
+        #expect(value.wrappedValue == Color.get(UnsafeMutableRawPointer(storage)))
     }
 
     @Test
