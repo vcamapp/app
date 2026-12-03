@@ -12,6 +12,8 @@ public enum ModelLoadError: Int32, EngineResultError {
     case fileUnreadable = 3
     /// The file was read but is not a model that can be drawn
     case unsupportedModel = 4
+    /// A later load replaced this one before it finished, so the later load decides what is shown
+    case superseded = 5
 
     public static var unknown: Self { .loadFailed }
 }

@@ -28,6 +28,15 @@ extension RecordingWhileSuspendedTests {
         }
 
         @Test
+        func aLoadReplacedByALaterOneThrowsSuperseded() async {
+            await #expect(throws: ModelLoadError.superseded) {
+                _ = try await completingModelLoads(errorCode: ModelLoadError.superseded.rawValue) {
+                    try await AvatarControl.load(vroidModelFileURL: URL(filePath: "/tmp/vroid.vrm"))
+                }
+            }
+        }
+
+        @Test
         func theEventWaitsForTheRendererToFinish() {
             var loaded: [UUID?] = []
             AvatarControl.onLoad = { loaded.append($0) }

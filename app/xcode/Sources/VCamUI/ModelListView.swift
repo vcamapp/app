@@ -83,6 +83,8 @@ public struct ModelListView: View {
 func loadModel(_ item: ModelItem, modelManager: ModelManager = .shared) async {
     do {
         try await AvatarControl.loadAndWait(item, modelManager: modelManager)
+    } catch ModelLoadError.superseded {
+        // The model picked after this one is loading instead and reports its own result
     } catch {
         // The engine records its own failures, and a file that can't be read is the user's file, not a bug
         if let loadError = error as? ModelLoadError, loadError != .notReady, loadError != .timedOut {
