@@ -58,8 +58,7 @@ extension ValueBinding where Value == UnsafeMutableRawPointer {
             onGet(retrievedValue)
             return retrievedValue
         } set: { [weak self] in
-            let ptr = $0.set() // Keep the pointer alive until memory is received
-            self?.setValue(kind, ptr.pointer)
+            self?.set(kind)($0)
             onSet($0)
         }
     }
@@ -73,8 +72,11 @@ extension ValueBinding where Value == UnsafeMutableRawPointer {
 
     @inlinable public func set<T: ValueBindingStructType>(_ kind: Kind, type: T.Type = T.self) -> (T) -> Void {
         { [weak self] in
-            let ptr = $0.set() // Keep the pointer alive until memory is received
-            self?.setValue(kind, ptr.pointer)
+            var bridged = $0.bridged
+            // The receiver copies the value before returning, so the pointer must not outlive this call
+            withUnsafeMutablePointer(to: &bridged) { ptr in
+                self?.setValue(kind, UnsafeMutableRawPointer(ptr))
+            }
         }
     }
 
@@ -134,20 +136,7 @@ extension Array: ValueBindingDefaultValue {
 public protocol ValueBindingStructType: ValueBindingDefaultValue {
     associatedtype Bridge
     static func get(_ ptr: UnsafeMutableRawPointer) -> Self
-    func set() -> ValueBindingStructPointer<Bridge>
-}
-
-public final class ValueBindingStructPointer<Value> {
-    init(bridged: Value) {
-        self.bridged = bridged
-    }
-
-    var bridged: Value
-    public var pointer: UnsafeMutableRawPointer {
-        withUnsafeMutablePointer(to: &bridged) { ptr in
-            UnsafeMutableRawPointer(ptr)
-        }
-    }
+    var bridged: Bridge { get }
 }
 
 extension Color: ValueBindingStructType {
@@ -162,13 +151,13 @@ extension Color: ValueBindingStructType {
         return Color(red: Double(bridge.r), green: Double(bridge.g), blue: Double(bridge.b), opacity: Double(bridge.a))
     }
 
-    public func set() -> ValueBindingStructPointer<Bridge> {
+    public var bridged: Bridge {
         var r: CGFloat = 0
         var g: CGFloat = 0
         var b: CGFloat = 0
         var a: CGFloat = 0
         NSColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
-        return ValueBindingStructPointer(bridged: .init(r: Float(r), g: Float(g), b: Float(b), a: Float(a)))
+        return Bridge(r: Float(r), g: Float(g), b: Float(b), a: Float(a))
     }
 }
 
