@@ -19,7 +19,6 @@ public final class RecordingAvatarBackend: AvatarBackend {
         case applyExpression(name: String)
         case applyExpressions(names: [String], weights: [Float], duration: Float, easing: TransitionEasing)
         case setGaze(GazeTarget, movesHead: Bool)
-        case receiveFacialExpression(FacialExpression)
         case addTrackingMapping(AvatarTrackingMapping)
         case clearTrackingMappings(mode: TrackingMode)
         case setTrackingChannel(TrackingChannel, isEnabled: Bool)
@@ -37,8 +36,19 @@ public final class RecordingAvatarBackend: AvatarBackend {
         case quit
     }
 
+    /// What the tracking delivered, one entry per kind of value
+    public enum TrackingDelivery: Equatable {
+        case face([Float], mode: TrackingMode)
+        case handPositions([Float])
+        case fingers([Float])
+        case handPacket(Data)
+        case handPose
+        case facialExpression(FacialExpression)
+    }
+
     /// Calls that arrive every frame are left out
     public private(set) var calls: [Call] = []
+    public private(set) var deliveries: [TrackingDelivery] = []
     /// What a request throws, or nil to finish it
     public var failure: (any Error)?
     public var hasPerfectSyncBlendShape: Bool
@@ -125,14 +135,30 @@ public final class RecordingAvatarBackend: AvatarBackend {
         calls.append(.setGaze(target, movesHead: movesHead))
     }
 
-    public func receiveFacialExpression(_ expression: FacialExpression) {
-        calls.append(.receiveFacialExpression(expression))
-    }
 
-    public func receiveFace(_ values: [Float], mode: TrackingMode) {}
-    public func receiveHands(_ values: [Float]) {}
-    public func receiveFingers(_ values: [Float]) {}
-    public func receiveHandPacket(_ packet: Data) {}
+    public func receive(_ frame: TrackingFrame) {
+        if let face = frame.face {
+            deliveries.append(.face(face.values, mode: face.mode))
+        }
+        switch frame.hands {
+        case .landmarks(let positions, let fingers):
+            if let positions {
+                deliveries.append(.handPositions(positions))
+            }
+            if let fingers {
+                deliveries.append(.fingers(fingers))
+            }
+        case .packet(let packet):
+            deliveries.append(.handPacket(packet))
+        case .pose:
+            deliveries.append(.handPose)
+        case nil:
+            break
+        }
+        if let expression = frame.facialExpression {
+            deliveries.append(.facialExpression(expression))
+        }
+    }
     public func receiveMicAudioLevel(_ level: Float) {}
 
     public func addTrackingMapping(_ mapping: AvatarTrackingMapping) {

@@ -35,11 +35,11 @@ public final class VCamMotionTracking {
         faceRoute = FaceResamplerRoute(labelPrefix: "vcam-motion", smoothingStorage: smoothingStorage)
 
         handsResampler = TrackingResampler(label: "vcam-motion-hands", settingsProvider: settingsProvider) { @MainActor values in
-            AvatarBackends.current.receiveHands(values)
+            AvatarBackends.current.receive(.init(hands: .landmarks(positions: values, fingers: nil)))
         }
 
         fingersResampler = TrackingResampler(label: "vcam-motion-fingers", settingsProvider: settingsProvider) { @MainActor values in
-            AvatarBackends.current.receiveFingers(values)
+            AvatarBackends.current.receive(.init(hands: .landmarks(positions: nil, fingers: values)))
         }
 
     }
@@ -98,7 +98,7 @@ public final class VCamMotionTracking {
     /// source may drive the avatar at all is decided here, like the legacy path.
     func applyHandsV1(_ packet: Data, settings: VCamMotionTrackingSettings) {
         guard settings.isHandTrackingEnabled else { return }
-        AvatarBackends.current.receiveHandPacket(packet)
+        AvatarBackends.current.receive(.init(hands: .packet(packet)))
     }
 
     func applyLegacyHands(_ data: VCamMotion, settings: VCamMotionTrackingSettings, receivedAt: TimeInterval) {

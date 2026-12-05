@@ -106,7 +106,7 @@ public final class AvatarAudioManager {
         if isEnabled {
             audioExpressionEstimator.setOnUpdate { emotion in
                 Task { @MainActor in
-                    AvatarBackends.current.receiveFacialExpression(emotion)
+                    AvatarBackends.current.receive(.init(facialExpression: emotion))
                 }
             }
         } else {

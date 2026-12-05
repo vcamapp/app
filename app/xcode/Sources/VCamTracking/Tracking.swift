@@ -251,7 +251,7 @@ public final class Tracking {
     }
 
     /// Without a face source the avatar always blinks on its own; with one, only when the
-    /// blink setting asks for it, in which case `sendFaceValues` keeps the tracked pair open.
+    /// blink setting asks for it, in which case `trackedFace` keeps the tracked pair open.
     public var isBlinkerUsed: Bool {
         switch faceTrackingMethod {
         case .disabled:
@@ -268,9 +268,12 @@ public final class Tracking {
     }
 
     /// Every face source goes through here so the blink setting applies regardless of the source and mode
+    public func trackedFace(_ values: [Float], mode: TrackingMode) -> TrackingFrame.Face {
+        .init(values: BlinkSourceValues.applying(blinkSource, to: values, mode: mode, mirrored: mirrorsTracking), mode: mode)
+    }
+
     public func sendFaceValues(_ values: [Float], mode: TrackingMode) {
-        let values = BlinkSourceValues.applying(blinkSource, to: values, mode: mode, mirrored: mirrorsTracking)
-        AvatarBackends.current.receiveFace(values, mode: mode)
+        AvatarBackends.current.receive(.init(face: trackedFace(values, mode: mode)))
     }
 
     /// The VCamMocap integration is not checked because it only starts the receiver; its packets

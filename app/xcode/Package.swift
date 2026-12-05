@@ -42,7 +42,7 @@ let package = Package(
             .product(name: "SIMDCompat", package: "swift-simd-compat"),
         ]),
         .target(name: "VCamMedia", dependencies: ["VCamEntity", "VCamLogger"]),
-        .target(name: "VCamBridge", dependencies: ["VCamEntity", "VCamTrackingCore"]),
+        .target(name: "VCamBridge", dependencies: ["VCamEntity", "VCamMotionV1", "VCamTrackingCore"]),
         .target(name: "VCamTracking", dependencies: ["VCamTrackingCore", "VCamCamera", "VCamMotionV1"]),
         // Platform-independent tracking math shared with other apps
         .target(name: "VCamTrackingCore", dependencies: [

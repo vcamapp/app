@@ -27,13 +27,8 @@ public protocol AvatarBackend: AnyObject {
     /// Sets the whole face, fading for `duration` seconds. The first of the same name wins
     func applyExpressions(_ expressions: [(name: String, weight: Float)], duration: Float, easing: TransitionEasing)
     func setGaze(_ target: GazeTarget, movesHead: Bool)
-    func receiveFacialExpression(_ expression: FacialExpression)
 
-    func receiveFace(_ values: [Float], mode: TrackingMode)
-    func receiveHands(_ values: [Float])
-    func receiveFingers(_ values: [Float])
-    /// A packet in the VCamMotion hand format, version 1
-    func receiveHandPacket(_ packet: Data)
+    func receive(_ frame: TrackingFrame)
     func receiveMicAudioLevel(_ level: Float)
     func addTrackingMapping(_ mapping: AvatarTrackingMapping)
     func clearTrackingMappings(mode: TrackingMode)
@@ -188,11 +183,7 @@ public final class DetachedAvatarBackend: AvatarBackend {
     public func applyExpression(name: String) {}
     public func applyExpressions(_ expressions: [(name: String, weight: Float)], duration: Float, easing: TransitionEasing) {}
     public func setGaze(_ target: GazeTarget, movesHead: Bool) {}
-    public func receiveFacialExpression(_ expression: FacialExpression) {}
-    public func receiveFace(_ values: [Float], mode: TrackingMode) {}
-    public func receiveHands(_ values: [Float]) {}
-    public func receiveFingers(_ values: [Float]) {}
-    public func receiveHandPacket(_ packet: Data) {}
+    public func receive(_ frame: TrackingFrame) {}
     public func receiveMicAudioLevel(_ level: Float) {}
     public func addTrackingMapping(_ mapping: AvatarTrackingMapping) {}
     public func clearTrackingMappings(mode: TrackingMode) {}

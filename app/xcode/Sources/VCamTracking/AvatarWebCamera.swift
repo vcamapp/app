@@ -379,35 +379,32 @@ public final class AvatarWebCamera {
 
     @MainActor
     private static func apply(_ output: TrackingOutput) {
-        switch output.face {
+        let face: TrackingFrame.Face? = switch output.face {
         case .vcamBlendShape(let values):
-            Tracking.shared.sendFaceValues(FaceTransformValues.presenting(
+            Tracking.shared.trackedFace(FaceTransformValues.presenting(
                 imageSpaceValues: values,
                 mirrored: Tracking.shared.mirrorsTracking
             ), mode: .blendShape)
         case .cameraFace(let result):
-            applyCameraFace(result)
+            cameraFace(result)
         case nil:
-            break
+            nil
         }
-        if let emotion = output.emotion {
-            AvatarBackends.current.receiveFacialExpression(emotion)
+        let hands = output.hands.flatMap { hands -> TrackingFrame.Hands? in
+            guard hands.handsValues != nil || hands.fingersValues != nil else { return nil }
+            return .landmarks(positions: hands.handsValues, fingers: hands.fingersValues)
         }
-        if let hands = output.hands?.handsValues {
-            AvatarBackends.current.receiveHands(hands)
-        }
-        if let fingers = output.hands?.fingersValues {
-            AvatarBackends.current.receiveFingers(fingers)
-        }
+        guard face != nil || hands != nil || output.emotion != nil else { return }
+        AvatarBackends.current.receive(.init(face: face, hands: hands, facialExpression: output.emotion))
     }
 
-    /// Routed the same way as a VCamMotion face packet
+    /// Built the same way as from a VCamMotion face packet
     @MainActor
-    private static func applyCameraFace(_ result: CameraFaceTrackingResult) {
+    private static func cameraFace(_ result: CameraFaceTrackingResult) -> TrackingFrame.Face {
         let useEyeTracking = Tracking.shared.useEyeTracking
         let mirrored = Tracking.shared.mirrorsTracking
         if Tracking.shared.activeFaceMappingMode == .perfectSync {
-            Tracking.shared.sendFaceValues(FaceTransformValues.perfectSync(
+            return Tracking.shared.trackedFace(FaceTransformValues.perfectSync(
                 translation: result.headTranslation,
                 rotationEuler: result.headRotationEuler,
                 blendShape: result.blendShape,
@@ -415,7 +412,7 @@ public final class AvatarWebCamera {
                 mirrored: mirrored
             ), mode: .perfectSync)
         } else {
-            Tracking.shared.sendFaceValues(FaceTransformValues.vcamHeadTransform(
+            return Tracking.shared.trackedFace(FaceTransformValues.vcamHeadTransform(
                 translation: result.headTranslation,
                 rotationEuler: result.headRotationEuler,
                 blendShape: result.blendShape,
