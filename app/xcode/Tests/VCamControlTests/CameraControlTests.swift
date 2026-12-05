@@ -1,5 +1,6 @@
 import Testing
-@testable import VCamBridge
+import VCamBridge
+import VCamBridgeTesting
 import VCamControl
 
 extension RecordingWhileSuspendedTests {
@@ -7,24 +8,12 @@ extension RecordingWhileSuspendedTests {
     @Suite
     struct CameraControlTests {
         @Test
-        func resetCameraFiresTrigger() {
-            let triggered = recordedTriggers {
+        func resetCameraResetsTheRenderersCamera() {
+            let backend = RecordingAvatarBackend()
+            backend.attached {
                 CameraControl.resetCamera()
             }
-            #expect(triggered == [.resetCamera])
-        }
-
-        @Test
-        func cameraControlSendsTypedPayload() {
-            let calls = recordedMethodCalls({ method, payload in
-                method == .cameraControl ? payload?.load(as: CameraControlPayload.self) : nil
-            }) {
-                UniBridge.cameraControl(.orbit, dx: 12, dy: -3)
-            }
-            #expect(calls.count == 1)
-            #expect(calls.first?.intent == CameraControlIntent.orbit.rawValue)
-            #expect(calls.first?.dx == 12)
-            #expect(calls.first?.dy == -3)
+            #expect(backend.calls == [.resetCamera])
         }
     }
 }
@@ -33,27 +22,26 @@ extension RecordingWhileSuspendedTests {
     @MainActor
     @Suite
     struct CameraControlAdjustTests {
-        private func recordedCameraCalls(during body: () async -> Void) async -> [CameraControlPayload] {
-            nonisolated(unsafe) var calls: [CameraControlPayload] = []
-            let originalCallback = UniBridge.methodCallback
-            defer {
-                UniBridge.methodCallback = originalCallback
-            }
-            UniBridge.methodCallback = { method, payload, _ in
-                if method == .cameraControl, let payload {
-                    calls.append(payload.load(as: CameraControlPayload.self))
-                }
-            }
-            await body()
-            return calls
+        private struct CameraCall {
+            var intent: CameraControlIntent
+            var dx: Float
         }
 
-        private func total(of calls: [CameraControlPayload], _ intent: CameraControlIntent) -> Float {
-            calls.filter { $0.intent == intent.rawValue }.map(\.dx).reduce(0, +)
+        private func recordedCameraCalls(during body: () async -> Void) async -> [CameraCall] {
+            let backend = RecordingAvatarBackend()
+            await backend.attached(during: body)
+            return backend.calls.compactMap {
+                guard case .controlCamera(let intent, let dx, _) = $0 else { return nil }
+                return CameraCall(intent: intent, dx: dx)
+            }
         }
 
-        private func commitCount(in calls: [CameraControlPayload]) -> Int {
-            calls.filter { $0.intent == CameraControlIntent.commit.rawValue }.count
+        private func total(of calls: [CameraCall], _ intent: CameraControlIntent) -> Float {
+            calls.filter { $0.intent == intent }.map(\.dx).reduce(0, +)
+        }
+
+        private func commitCount(in calls: [CameraCall]) -> Int {
+            calls.filter { $0.intent == .commit }.count
         }
 
         @Test
@@ -62,7 +50,7 @@ extension RecordingWhileSuspendedTests {
                 await CameraControl.adjust(.init(panX: 0.5, zoom: 2))
             }
 
-            #expect(calls.map(\.intent) == [CameraControlIntent.pan, .magnify, .commit].map(\.rawValue))
+            #expect(calls.map(\.intent) == [.pan, .magnify, .commit])
             #expect(calls[0].dx == 0.5)
             #expect(calls[1].dx == 2)
         }
@@ -73,11 +61,11 @@ extension RecordingWhileSuspendedTests {
                 await CameraControl.adjust(.init(panX: 0.5, zoom: 4), animation: .init(duration: 0.05, easing: .easeInOut))
             }
 
-            let magnifications = calls.filter { $0.intent == CameraControlIntent.magnify.rawValue }.map(\.dx)
+            let magnifications = calls.filter { $0.intent == .magnify }.map(\.dx)
             #expect(magnifications.count > 1)
             #expect(abs(magnifications.reduce(1, *) - 4) < 0.001)
             #expect(abs(total(of: calls, .pan) - 0.5) < 0.001)
-            #expect(calls.last?.intent == CameraControlIntent.commit.rawValue)
+            #expect(calls.last?.intent == .commit)
             #expect(commitCount(in: calls) == 1)
         }
 
@@ -102,84 +90,61 @@ extension RecordingWhileSuspendedTests {
     @MainActor
     @Suite
     struct CameraControlViewTests {
-        /// Stands in for the engine: reading answers `current`, and every view sent becomes the current one
-        private final class EngineCamera {
-            var current: [Float]
-            var sent: [[Float]] = []
-
-            init(_ view: CameraControl.View) {
-                current = [view.position.x, view.position.y, view.position.z, view.rotation.x, view.rotation.y, view.rotation.z, view.zoom]
+        /// The views sent to the renderer's camera as components, and the camera moves it was asked for
+        private func withCamera(
+            at view: CameraView, initial: CameraView? = nil, during body: () async -> Void
+        ) async -> (sent: [[Float]], current: [Float], intents: [CameraControlIntent]) {
+            let backend = RecordingAvatarBackend(cameraView: view)
+            if let initial {
+                backend.initialCameraView = initial
             }
+            await backend.attached(during: body)
+            let sent = backend.calls.compactMap { call -> [Float]? in
+                guard case .setCameraView(let view) = call else { return nil }
+                return Self.components(of: view)
+            }
+            let intents = backend.calls.compactMap { call -> CameraControlIntent? in
+                guard case .controlCamera(let intent, _, _) = call else { return nil }
+                return intent
+            }
+            return (sent, Self.components(of: backend.cameraView), intents)
         }
 
-        private func withEngineCamera(_ camera: EngineCamera, during body: () async -> Void) async -> [CameraControlPayload] {
-            nonisolated(unsafe) var commits: [CameraControlPayload] = []
-            let mapper = UniBridge.shared.arrayMapper
-            let originalGetValue = mapper.getValue
-            let originalSetValue = mapper.setValue
-            let originalCallback = UniBridge.methodCallback
-            defer {
-                mapper.getValue = originalGetValue
-                mapper.setValue = originalSetValue
-                UniBridge.methodCallback = originalCallback
-            }
-            let storage = UnsafeMutablePointer<Float>.allocate(capacity: 7)
-            defer {
-                storage.deallocate()
-            }
-            mapper.getValue = { _ in
-                for (index, value) in camera.current.enumerated() {
-                    storage[index] = value
-                }
-                return UnsafeMutableRawPointer(storage)
-            }
-            mapper.setValue = { type, value in
-                guard type == .objectAvatarTransform else { return }
-                let values = Array(UnsafeBufferPointer(start: value.assumingMemoryBound(to: Float.self), count: 7))
-                camera.sent.append(values)
-                camera.current = values
-            }
-            UniBridge.methodCallback = { method, payload, _ in
-                if method == .cameraControl, let payload {
-                    commits.append(payload.load(as: CameraControlPayload.self))
-                }
-            }
-            await body()
-            return commits
+        private static func components(of view: CameraView) -> [Float] {
+            [view.position.x, view.position.y, view.position.z, view.rotation.x, view.rotation.y, view.rotation.z, view.zoom]
         }
 
-        private let start = CameraControl.View(position: SIMD3(0, 1, -3), rotation: SIMD3(10, 350, 0), zoom: 1)
-        private let target = CameraControl.View(position: SIMD3(1, 1.5, -2), rotation: SIMD3(0, 20, 0), zoom: 2)
+        private let initial = CameraView(position: SIMD3(0, 1.4, -1), rotation: .zero, zoom: 1)
+
+        private let start = CameraView(position: SIMD3(0, 1, -3), rotation: SIMD3(10, 350, 0), zoom: 1)
+        private let target = CameraView(position: SIMD3(1, 1.5, -2), rotation: SIMD3(0, 20, 0), zoom: 2)
 
         @Test
-        func theViewIsReadFromTheEngine() async {
-            let camera = EngineCamera(start)
-            _ = await withEngineCamera(camera) {
+        func theViewIsReadFromTheRenderer() async {
+            _ = await withCamera(at: start) {
                 #expect(CameraControl.view == start)
             }
         }
 
         @Test
         func aViewWithoutAnimationIsSentOnceAndSaved() async {
-            let camera = EngineCamera(start)
-            let calls = await withEngineCamera(camera) {
+            let camera = await withCamera(at: start) {
                 await CameraControl.set(target)
             }
 
             #expect(camera.sent == [[1, 1.5, -2, 0, 20, 0, 2]])
-            #expect(calls.map(\.intent) == [CameraControlIntent.commit.rawValue])
+            #expect(camera.intents == [.commit])
         }
 
         @Test
         func anAnimationEndsAtTheViewAndSavesOnce() async {
-            let camera = EngineCamera(start)
-            let calls = await withEngineCamera(camera) {
+            let camera = await withCamera(at: start) {
                 await CameraControl.set(target, animation: .init(duration: 0.05, easing: .easeInOut))
             }
 
             #expect(camera.sent.count > 1)
             #expect(camera.sent.last == [1, 1.5, -2, 0, 380, 0, 2])
-            #expect(calls.map(\.intent) == [CameraControlIntent.commit.rawValue])
+            #expect(camera.intents == [.commit])
         }
 
         @Test
@@ -195,8 +160,8 @@ extension RecordingWhileSuspendedTests {
         @Test
         func aSwingKeepsLookingAtThePointBothViewsLookAt() {
             // Both look at (0, 1, 0) from 3 away: one from the front, the other from the side
-            let front = CameraControl.View(position: SIMD3(0, 1, -3), rotation: SIMD3(0, 0, 0), zoom: 1)
-            let side = CameraControl.View(position: SIMD3(-3, 1, 0), rotation: SIMD3(0, 90, 0), zoom: 1)
+            let front = CameraView(position: SIMD3(0, 1, -3), rotation: SIMD3(0, 0, 0), zoom: 1)
+            let side = CameraView(position: SIMD3(-3, 1, 0), rotation: SIMD3(0, 90, 0), zoom: 1)
 
             let halfway = front.swung(to: side, progress: 0.5)
 
@@ -211,64 +176,40 @@ extension RecordingWhileSuspendedTests {
 
         @Test
         func aSwingBetweenViewsLookingTheSameWayMovesStraight() {
-            let near = CameraControl.View(position: SIMD3(0, 1, -3), rotation: .zero, zoom: 1)
-            let far = CameraControl.View(position: SIMD3(1, 2, -5), rotation: .zero, zoom: 1)
+            let near = CameraView(position: SIMD3(0, 1, -3), rotation: .zero, zoom: 1)
+            let far = CameraView(position: SIMD3(1, 2, -5), rotation: .zero, zoom: 1)
 
             #expect(near.swung(to: far, progress: 0.5) == near.interpolated(to: far, progress: 0.5))
         }
 
         @Test
         func anAnimatedResetGlidesFromWhereTheCameraWasAndSavesOnce() async {
-            let camera = EngineCamera(start)
-            let initial: [Float] = [0, 1.4, -1, 0, 0, 0, 1]
-            let triggers = UniBridge.shared.triggerMapper
-            let originalTrigger = triggers.getValue
-            defer {
-                triggers.getValue = originalTrigger
-            }
-            triggers.getValue = { _ in camera.current = initial }
-
-            let calls = await withEngineCamera(camera) {
+            let camera = await withCamera(at: start, initial: initial) {
                 await CameraControl.resetCamera(animation: .init(duration: 0.05, easing: .easeInOut))
             }
 
             #expect(camera.sent.first == [0, 1, -3, 10, 350, 0, 1])
             #expect(camera.sent.count > 2)
             #expect(camera.sent.last.map { zip($0, [0, 1.4, -1, 0, 360, 0, 1]).allSatisfy { abs($0 - $1) < 0.001 } } == true)
-            #expect(calls.map(\.intent) == [CameraControlIntent.commit.rawValue])
+            #expect(camera.intents == [.commit])
         }
 
         @Test
         func aResetWithoutAnimationJumpsAndSaves() async {
-            let camera = EngineCamera(start)
-            let triggers = UniBridge.shared.triggerMapper
-            let originalTrigger = triggers.getValue
-            defer {
-                triggers.getValue = originalTrigger
-            }
-            triggers.getValue = { _ in camera.current = [0, 1.4, -1, 0, 0, 0, 1] }
-
-            let calls = await withEngineCamera(camera) {
+            let camera = await withCamera(at: start, initial: initial) {
                 await CameraControl.resetCamera(animation: nil)
             }
 
             #expect(camera.sent.isEmpty)
             #expect(camera.current == [0, 1.4, -1, 0, 0, 0, 1])
-            #expect(calls.map(\.intent) == [CameraControlIntent.commit.rawValue])
+            #expect(camera.intents == [.commit])
         }
 
         @Test
         func loadingASceneStopsAResetOnTheWayWithoutSavingIt() async {
-            let camera = EngineCamera(start)
-            let triggers = UniBridge.shared.triggerMapper
-            let originalTrigger = triggers.getValue
-            defer {
-                triggers.getValue = originalTrigger
-            }
-            triggers.getValue = { _ in camera.current = [0, 1.4, -1, 0, 0, 0, 1] }
-            let saved = CameraControl.View(position: SIMD3(2, 1, -4), rotation: SIMD3(0, 20, 0), zoom: 1)
+            let saved = CameraView(position: SIMD3(2, 1, -4), rotation: SIMD3(0, 20, 0), zoom: 1)
 
-            let calls = await withEngineCamera(camera) {
+            let camera = await withCamera(at: start, initial: initial) {
                 async let reset: Void = CameraControl.resetCamera(animation: .init(duration: 1, easing: .easeInOut))
                 try? await Task.sleep(for: .milliseconds(100))
                 CameraControl.load(saved)
@@ -276,7 +217,7 @@ extension RecordingWhileSuspendedTests {
             }
 
             #expect(camera.sent.last == [2, 1, -4, 0, 20, 0, 1])
-            #expect(calls.isEmpty)
+            #expect(camera.intents.isEmpty)
         }
 
         @Test

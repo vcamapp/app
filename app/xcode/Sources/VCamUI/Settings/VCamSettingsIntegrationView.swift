@@ -440,7 +440,7 @@ private struct MocopiSettingView: View {
         }
         .help(.helpMocopIP)
         .onChange(of: integrationMocopi) { _, newValue in
-            UniBridge.shared.useFullTracking(newValue)
+            AvatarBackends.current.apply(.useFullTracking(newValue))
             Tracking.shared.setHandTrackingMethod(.mocopi)
         }
     }

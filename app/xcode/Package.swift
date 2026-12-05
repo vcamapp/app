@@ -56,12 +56,15 @@ let package = Package(
 
         .target(name: "VCamStub", dependencies: ["VCamUI"]),
 
+        // Stands in for the renderer in the tests of what talks to the avatar
+        .target(name: "VCamBridgeTesting", dependencies: ["VCamBridge"], path: "Tests/VCamBridgeTesting"),
+
         .testTarget(name: "VCamEntityTests", dependencies: ["VCamEntity"]),
         .testTarget(name: "VCamUITests", dependencies: ["VCamUI"]),
-        .testTarget(name: "VCamControlTests", dependencies: ["VCamControl", "VCamBridge"]),
-        .testTarget(name: "VCamRemoteControlTests", dependencies: ["VCamRemoteControl", "VCamBridge"]),
+        .testTarget(name: "VCamControlTests", dependencies: ["VCamControl", "VCamBridge", "VCamBridgeTesting"]),
+        .testTarget(name: "VCamRemoteControlTests", dependencies: ["VCamRemoteControl", "VCamBridge", "VCamBridgeTesting"]),
         .testTarget(name: "VCamDataTests", dependencies: ["VCamData"]),
-        .testTarget(name: "VCamTrackingTests", dependencies: ["VCamTracking", "VCamTrackingCore"]),
+        .testTarget(name: "VCamTrackingTests", dependencies: ["VCamTracking", "VCamTrackingCore", "VCamBridgeTesting"]),
         .testTarget(name: "VCamCameraTests", dependencies: ["VCamCamera", "VCamMedia"]),
     ],
     swiftLanguageModes: [.v6]

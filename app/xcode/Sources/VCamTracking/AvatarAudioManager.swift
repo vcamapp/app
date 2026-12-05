@@ -105,9 +105,8 @@ public final class AvatarAudioManager {
     public func setEmotionEnabled(_ isEnabled: Bool) {
         if isEnabled {
             audioExpressionEstimator.setOnUpdate { emotion in
-                let rawValue = emotion.rawValue
                 Task { @MainActor in
-                    UniBridge.shared.facialExpression(rawValue)
+                    AvatarBackends.current.receiveFacialExpression(emotion)
                 }
             }
         } else {
@@ -137,7 +136,7 @@ public final class AvatarAudioManager {
                 Self.vowelHandler?(vowel)
             }
             let level = levelMeter.level(of: samples)
-            UniBridge.shared.micAudioLevel(isHearingOnlyRoomNoise ? 0 : CGFloat(level))
+            AvatarBackends.current.receiveMicAudioLevel(isHearingOnlyRoomNoise ? 0 : Float(level))
         }
     }
 

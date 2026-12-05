@@ -12,11 +12,11 @@ public enum MotionControl {
     private static let pollInterval = Duration.milliseconds(30)
 
     public static func play(id: String, isLoop: Bool) {
-        UniBridge.playMotion(id: id, isLoop: isLoop)
+        AvatarBackends.current.playMotion(id: id, isLoop: isLoop)
     }
 
     public static func stop(id: String) {
-        UniBridge.stopMotion(id: id)
+        AvatarBackends.current.stopMotion(id: id)
     }
 
     public static func stopAll(state: UniState = .shared) {

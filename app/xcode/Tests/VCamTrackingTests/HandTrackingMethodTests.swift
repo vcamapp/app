@@ -1,7 +1,6 @@
 #if FEATURE_3
 import Foundation
 import Testing
-import VCamBridge
 import VCamData
 import VCamEntity
 @testable import VCamTracking
@@ -42,15 +41,12 @@ struct HandTrackingMethodTests {
     }
 
     private func withRestoredDefaults(_ body: () -> Void) {
-        let originalCallback = UniBridge.methodCallback
         let originalHand: TrackingMethod.Hand = UserDefaults.standard.value(for: .trackingMethodHand)
         let originalFinger: TrackingMethod.Finger = UserDefaults.standard.value(for: .trackingMethodFinger)
         defer {
-            UniBridge.methodCallback = originalCallback
             UserDefaults.standard.set(originalHand, for: .trackingMethodHand)
             UserDefaults.standard.set(originalFinger, for: .trackingMethodFinger)
         }
-        UniBridge.methodCallback = { _, _, _ in }
         body()
     }
 }

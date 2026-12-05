@@ -1,6 +1,6 @@
 import Foundation
 
-public enum LensFlare: Int32, CaseIterable, Identifiable {
+public enum LensFlare: Int32, CaseIterable, Identifiable, Sendable {
     case none, type1, type2, type3, type4
 
     public var id: Self { self }

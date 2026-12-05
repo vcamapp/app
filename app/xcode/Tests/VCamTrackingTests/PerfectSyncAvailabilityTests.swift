@@ -1,5 +1,5 @@
 import Testing
-import VCamBridge
+import VCamBridgeTesting
 import VCamData
 @testable import VCamTracking
 
@@ -8,20 +8,12 @@ import VCamData
 struct PerfectSyncAvailabilityTests {
     @Test(arguments: [true, false])
     func syncPublishesWhatTheLoadedModelSupports(_ isSupported: Bool) {
-        let mapper = UniBridge.shared.boolMapper
-        let originalGetValue = mapper.getValue
-        let originalCallback = UniBridge.methodCallback
-        defer {
-            mapper.getValue = originalGetValue
-            UniBridge.methodCallback = originalCallback
+        let backend = RecordingAvatarBackend(hasPerfectSyncBlendShape: !isSupported)
+        backend.attached {
+            Tracking.shared.syncPerfectSyncAvailability()
+            backend.hasPerfectSyncBlendShape = isSupported
+            Tracking.shared.syncPerfectSyncAvailability()
         }
-        UniBridge.methodCallback = { _, _, _ in }
-
-        mapper.getValue = { $0 == .hasPerfectSyncBlendShape ? !isSupported : false }
-        Tracking.shared.syncPerfectSyncAvailability()
-
-        mapper.getValue = { $0 == .hasPerfectSyncBlendShape ? isSupported : false }
-        Tracking.shared.syncPerfectSyncAvailability()
 
         #expect(UniState.shared.hasPerfectSyncBlendShape == isSupported)
     }

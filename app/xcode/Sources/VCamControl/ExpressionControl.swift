@@ -8,13 +8,13 @@ public enum ExpressionControl {
     public static func apply(name: String, state: UniState = .shared) {
         transitionSlot.cancel()
         state.currentExpressionName = name
-        UniBridge.applyExpression(name: name)
+        AvatarBackends.current.applyExpression(name: name)
     }
 
     public static func clear(state: UniState = .shared) {
         transitionSlot.cancel()
         state.currentExpressionName = nil
-        UniBridge.applyExpression(name: "")
+        AvatarBackends.current.applyExpression(name: "")
     }
 
     /// Applies the expression, or clears it if it is already the current one
@@ -42,15 +42,15 @@ public enum ExpressionControl {
         }
         transitionSlot.cancel()
         state.currentExpressions = applied
-        UniBridge.applyExpressionTransition(
-            expressions: applied.map { (name: $0.name, weight: Float($0.weight)) },
+        AvatarBackends.current.applyExpressions(
+            applied.map { (name: $0.name, weight: Float($0.weight)) },
             duration: Float(animation?.duration ?? 0),
             easing: easing(of: animation)
         )
         guard let animation else { return }
         let finished = await transitionSlot.run(animation) { _ in }
         if finished, applied.isEmpty {
-            UniBridge.applyExpression(name: "")
+            AvatarBackends.current.applyExpression(name: "")
         }
     }
 

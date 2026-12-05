@@ -72,7 +72,7 @@ public final class Tracking {
         UserDefaults.standard.publisher(for: .useEyeTracking)
             .sink { [unowned self] in
                 useEyeTracking = $0
-                UniBridge.setTrackingChannelEnabled(.eye, isEnabled: $0)
+                AvatarBackends.current.setTrackingChannel(.eye, isEnabled: $0)
             }
             .store(in: &cancellables)
         UserDefaults.standard.publisher(for: .useVowelEstimation)
@@ -81,7 +81,7 @@ public final class Tracking {
         UserDefaults.standard.publisher(for: .mirrorTracking)
             .sink { [unowned self] in
                 mirrorsTracking = $0
-                UniBridge.setTrackingMirror(isMirrored: $0)
+                AvatarBackends.current.setTrackingMirrored($0)
             }
             .store(in: &cancellables)
         UserDefaults.standard.publisher(for: .integrationMocopi)
@@ -221,13 +221,13 @@ public final class Tracking {
 
     private func applyMappingsToEngine(for mode: TrackingMode) {
         TrackingTraceRecorder.shared.recordEvent("tracking.mappings", ["mode": String(describing: mode), "count": "\(mappings[mode].count)"])
-        UniBridge.clearTrackingMapping(mode: mode)
+        AvatarBackends.current.clearTrackingMappings(mode: mode)
         var entries = mappings.entries(for: mode).filter(\.isEnabled)
         if mode == .blendShape {
             entries.append(.vowelPassthrough)
         }
         for mapping in entries {
-            UniBridge.addTrackingMapping(
+            AvatarBackends.current.addTrackingMapping(AvatarTrackingMapping(
                 mode: mode,
                 inputKey: mapping.input.key,
                 outputKey: mapping.outputKey.key,
@@ -236,7 +236,7 @@ public final class Tracking {
                 outputRangeMin: mapping.outputKey.rangeMin,
                 outputRangeMax: mapping.outputKey.rangeMax,
                 filter: mapping.filter
-            )
+            ))
         }
     }
 
@@ -264,18 +264,13 @@ public final class Tracking {
     public func setBlinkSource(_ source: BlinkSource) {
         blinkSource = source
         UserDefaults.standard.set(source, for: .blinkSource)
-        UniBridge.shared.useBlinker(isBlinkerUsed)
+        AvatarBackends.current.apply(.useBlinker(isBlinkerUsed))
     }
 
     /// Every face source goes through here so the blink setting applies regardless of the source and mode
     public func sendFaceValues(_ values: [Float], mode: TrackingMode) {
         let values = BlinkSourceValues.applying(blinkSource, to: values, mode: mode, mirrored: mirrorsTracking)
-        switch mode {
-        case .blendShape:
-            UniBridge.shared.receiveVCamBlendShape(values)
-        case .perfectSync:
-            UniBridge.shared.receivePerfectSync(values)
-        }
+        AvatarBackends.current.receiveFace(values, mode: mode)
     }
 
     /// The VCamMocap integration is not checked because it only starts the receiver; its packets
@@ -291,7 +286,7 @@ public final class Tracking {
     /// the tracking method owned here rather than by the camera
     private func applyWebCamUsage(_ usage: AvatarWebCamera.Usage) {
         webCamera.usage = usage
-        UniBridge.shared.useBlinker(isBlinkerUsed)
+        AvatarBackends.current.apply(.useBlinker(isBlinkerUsed))
     }
 
     public func setFaceTrackingMethod(_ method: TrackingMethod.Face) {
@@ -414,7 +409,7 @@ public final class Tracking {
     }
 
     public var micLipSyncDisabled: Bool {
-        faceTrackingSupportsPerfectSync && UniBridge.shared.hasPerfectSyncBlendShape
+        faceTrackingSupportsPerfectSync && AvatarBackends.current.hasPerfectSyncBlendShape
             && !RenderingFeature.supported.contains(.micLipSyncWithPerfectSync)
     }
 
@@ -435,7 +430,7 @@ public final class Tracking {
 
     /// The mapping mode every face tracking source routes data to, or nil while no face tracking runs.
     public var activeFaceMappingMode: TrackingMode? {
-        activeFaceMappingMode(hasPerfectSyncBlendShape: UniBridge.shared.hasPerfectSyncBlendShape)
+        activeFaceMappingMode(hasPerfectSyncBlendShape: AvatarBackends.current.hasPerfectSyncBlendShape)
     }
 
     /// Takes the model's Perfect Sync support as an argument so an observable state can drive it.
@@ -445,7 +440,7 @@ public final class Tracking {
     }
 
     private var supportsPerfectSyncMapping: Bool {
-        UniBridge.shared.hasPerfectSyncBlendShape
+        AvatarBackends.current.hasPerfectSyncBlendShape
     }
 
     /// Where the renderer can't combine the two, Perfect Sync drives the mouth on its own, so the mic is suppressed

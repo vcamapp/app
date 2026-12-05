@@ -121,7 +121,7 @@ private extension AppMenu {
 
     @objc private func quit() {
         Logger.log("")
-        UniBridge.shared.quitApp()
+        AvatarBackends.current.quit()
     }
 
     @objc private func about() {

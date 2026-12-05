@@ -16,7 +16,7 @@ public enum VCamUIPreviewStub {
         engineView.layer?.backgroundColor = NSColor.red.cgColor
         NSApp.windows.first?.contentView = engineView
 
-        UniBridgeStub.shared.stub(.shared)
+        AvatarBackends.current = DetachedAvatarBackend(hasPerfectSyncBlendShape: true)
 
         // Stands in for the model load that fills these from the engine
         UniState.shared.initializeFromEngine()

@@ -128,16 +128,14 @@ public final class SceneObjectManager {
             let textureSize = drawer?.size ?? canvasSize * text.region.size
             text.region = addTexture(object.id, region: text.region, textureSize: textureSize, allocationSize: drawer?.textureSize)
         case let .wind(wind):
-            let direction = wind.direction
-            let scale = UniBridge.windDirectionScale
-            UniBridge.shared.addWind([object.id, Int32(direction.x * scale), Int32(direction.y * scale), Int32(direction.z * scale)])
+            AvatarBackends.current.addWind(id: object.id, direction: wind.direction)
         }
     }
 
     /// The avatar is the one object the engine owns, so its visibility has to reach it
     private func applyAvatarState(_ object: SceneObject) {
         guard case .avatar = object.type else { return }
-        UniBridge.shared.avatarHidden(object.isHidden)
+        AvatarBackends.current.setAvatarHidden(object.isHidden)
     }
 
     /// Text re-rasterizes at its new size so that the glyphs stay crisp instead of a bitmap drawn
@@ -264,7 +262,7 @@ public final class SceneObjectManager {
         switch object.type {
         case .avatar: ()
         case .wind:
-            UniBridge.shared.removeWind([object.id])
+            AvatarBackends.current.removeWind(id: object.id)
         case let .image(image):
             RenderTextureManager.shared.remove(id: object.id)
             VCamSceneDataStore(sceneId: SceneManager.shared.currentSceneId).removeManagedDataIfNeeded(at: image.url)
@@ -301,7 +299,7 @@ public final class SceneObjectManager {
     }
 
     public func dispose() {
-        UniBridge.shared.removeAllWinds()
+        AvatarBackends.current.removeAllWinds()
         objects = objects.filter { $0.id == SceneObject.avatarID }
         // The subtitle's renderer goes with the rest, so it can't be left pointing at one
         subtitleObject = nil
@@ -371,7 +369,7 @@ extension SceneObjectManager {
         let dataStore = VCamSceneDataStore(sceneId: scene.id)
 
         RenderTextureManager.shared.removeAll()
-        UniBridge.shared.removeAllWinds()
+        AvatarBackends.current.removeAllWinds()
 
         self.objects = []
         var availableContent: SCShareableContent?

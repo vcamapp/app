@@ -1,12 +1,13 @@
 import Foundation
 import Testing
-@testable import VCamBridge
+import VCamBridge
+import VCamBridgeTesting
 import VCamControl
 import VCamData
 import VCamEntity
 @testable import VCamRemoteControl
 
-// Serialized: the tests swap global hooks (UniBridge.methodCallback / SceneControl.provider)
+// Serialized: the tests swap global hooks (AvatarBackends.current / SceneControl.provider)
 // and suspend while awaiting responses, so parallel tests would interfere
 @MainActor
 @Suite(.serialized)
@@ -22,22 +23,20 @@ struct VCamAPIServiceTests {
         ))
     }()
 
-    private func recordedMethodCalls<Call>(
-        _ decode: @escaping (UniBridgeMethodId, UnsafeMutableRawPointer?) -> Call?,
+    private func recordedCalls<Call>(
+        _ decode: (RecordingAvatarBackend.Call) -> Call?,
         during body: () async throws -> Void
     ) async rethrows -> [Call] {
-        nonisolated(unsafe) var calls: [Call] = []
-        let originalCallback = UniBridge.methodCallback
-        defer {
-            UniBridge.methodCallback = originalCallback
-        }
-        UniBridge.methodCallback = { method, payload, _ in
-            if let call = decode(method, payload) {
-                calls.append(call)
-            }
-        }
-        try await body()
-        return calls
+        let backend = RecordingAvatarBackend()
+        try await backend.attached(during: body)
+        return backend.calls.compactMap(decode)
+    }
+
+    private func appliedExpressionNames(during body: () async throws -> Void) async rethrows -> [String] {
+        try await recordedCalls({
+            guard case .applyExpression(let name) = $0 else { return nil }
+            return name
+        }, during: body)
     }
 
     private func withSceneProvider<T>(_ provider: MockSceneProvider?, _ body: () async throws -> T) async rethrows -> T {
@@ -128,10 +127,9 @@ struct VCamAPIServiceTests {
     func motionPlayUsesAPITriggerLoopDefault() async throws {
         let motionID = MotionID.builtIn(name: "hi").rawValue
         var response: [String: JSONValue] = [:]
-        let played = try await recordedMethodCalls({ method, payload -> (id: String, isLoop: Bool)? in
-            guard method == .playMotion else { return nil }
-            let payload = payload!.load(as: PlayMotionPayload.self)
-            return (id: String(cString: payload.stringPtr!), isLoop: payload.isLoop == 1)
+        let played = try await recordedCalls({ call -> (id: String, isLoop: Bool)? in
+            guard case .playMotion(let id, let isLoop) = call else { return nil }
+            return (id, isLoop)
         }) {
             response = try await call(
                 makeService(), method: "motion.play", params: #"{"motionId": "\#(motionID)"}"#)
@@ -168,8 +166,9 @@ struct VCamAPIServiceTests {
         let uniState = UniState()
         uniState.isMotionPlaying = ["builtin:hi": true, "builtin:bye": false]
         var response: [String: JSONValue] = [:]
-        let stopped = try await recordedMethodCalls({ method, payload in
-            method == .stopMotion ? String(cString: payload!.assumingMemoryBound(to: CChar.self)) : nil
+        let stopped = try await recordedCalls({ call -> String? in
+            guard case .stopMotion(let id) = call else { return nil }
+            return id
         }) {
             response = try await call(makeService(uniState: uniState), method: "motion.stop", params: "{}")
         }
@@ -213,9 +212,7 @@ struct VCamAPIServiceTests {
         let service = makeService(uniState: uniState)
 
         var success: [String: JSONValue] = [:]
-        let applied = try await recordedMethodCalls({ method, payload in
-            method == .applyExpression ? String(cString: payload!.assumingMemoryBound(to: CChar.self)) : nil
-        }) {
+        let applied = try await appliedExpressionNames {
             success = try await call(service, method: "expression.set", params: #"{"expressions": [{"name": "Joy", "weight": 1}]}"#)
         }
         #expect(success["result"] == .bool(true))
@@ -231,9 +228,7 @@ struct VCamAPIServiceTests {
         uniState.expressions = [.init(name: "Joy")]
         let service = makeService(uniState: uniState)
 
-        let applied = try await recordedMethodCalls({ method, payload in
-            method == .applyExpression ? String(cString: payload!.assumingMemoryBound(to: CChar.self)) : nil
-        }) {
+        let applied = try await appliedExpressionNames {
             _ = try await call(service, method: "expression.set", params: #"{"expressions": [{"name": "Joy", "weight": 1}]}"#)
             _ = try await call(service, method: "expression.set", params: #"{"expressions": [{"name": "Joy", "weight": 1}]}"#)
         }
@@ -310,8 +305,9 @@ struct VCamAPIServiceTests {
 
     @Test
     func gazeTakesItsTargetsAndRejectsAnglesOutOfRange() async throws {
-        let calls = try await recordedMethodCalls({ method, payload in
-            method == .setGaze ? payload?.load(as: GazePayload.self) : nil
+        let calls = try await recordedCalls({ call -> RecordingAvatarBackend.Call? in
+            guard case .setGaze = call else { return nil }
+            return call
         }) {
             _ = try await call(makeService(), method: "gaze.set", params: #"{"mode": "direction", "yaw": 30, "pitch": -5, "movesHead": false}"#)
             _ = try await call(makeService(), method: "gaze.set", params: #"{"mode": "camera"}"#)
@@ -326,10 +322,11 @@ struct VCamAPIServiceTests {
             }
         }
 
-        #expect(calls.map(\.mode) == [GazeMode.direction, .camera, .auto].map(\.rawValue))
-        #expect(calls[0].yaw == 30)
-        #expect(calls[0].movesHead == 0)
-        #expect(calls[1].movesHead == 1)
+        #expect(calls == [
+            .setGaze(.direction(yaw: 30, pitch: -5), movesHead: false),
+            .setGaze(.camera, movesHead: true),
+            .setGaze(.auto, movesHead: true),
+        ])
     }
 
     @Test
@@ -339,9 +336,7 @@ struct VCamAPIServiceTests {
         let service = makeService(uniState: uniState)
 
         var response: [String: JSONValue] = [:]
-        let applied = try await recordedMethodCalls({ method, payload in
-            method == .applyExpression ? String(cString: payload!.assumingMemoryBound(to: CChar.self)) : nil
-        }) {
+        let applied = try await appliedExpressionNames {
             response = try await call(service, method: "expression.set", params: #"{"expressions": []}"#)
         }
 
@@ -924,18 +919,10 @@ struct VCamAPIServiceTests {
 
     // MARK: - Motions
 
-    private func completingRegistrations<Result>(errorCode: Int32, during body: () async throws -> Result) async rethrows -> Result {
-        let originalCallback = UniBridge.methodCallback
-        defer {
-            UniBridge.methodCallback = originalCallback
-        }
-        UniBridge.methodCallback = { method, payload, _ in
-            guard method == .registerImportedMotion else { return }
-            MainActor.assumeIsolated {
-                UniBridge.completeRequest(method: method, payload: payload, errorCode: errorCode)
-            }
-        }
-        return try await body()
+    private func registeringMotions<Result>(failingWith failure: (any Error)? = nil, during body: () async throws -> Result) async rethrows -> Result {
+        let backend = RecordingAvatarBackend()
+        backend.failure = failure
+        return try await backend.attached(during: body)
     }
 
     private func beginMotionUpload(_ service: VCamAPIService, importManager: AvatarImportManager, connectionID: UUID) async throws -> String {
@@ -960,7 +947,7 @@ struct VCamAPIServiceTests {
         MotionControl.durationProvider = { _ in 2.5 }
 
         let importId = try await beginMotionUpload(service, importManager: importManager, connectionID: connectionID)
-        let response = try await completingRegistrations(errorCode: 0) {
+        let response = try await registeringMotions {
             try await call(service, method: "motion.import.commit", params: #"{"importId": "\#(importId)", "name": "Wave"}"#)
         }
 
@@ -993,7 +980,7 @@ struct VCamAPIServiceTests {
         let service = makeService(connectionID: connectionID, importManager: importManager)
         let importId = try await beginMotionUpload(service, importManager: importManager, connectionID: connectionID)
 
-        let response = try await completingRegistrations(errorCode: VrmaMotionError.unknown.rawValue) {
+        let response = try await registeringMotions(failingWith: VrmaMotionError.unknown) {
             try await call(service, method: "motion.import.commit", params: #"{"importId": "\#(importId)"}"#)
         }
 

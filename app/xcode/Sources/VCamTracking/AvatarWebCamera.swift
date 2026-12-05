@@ -391,13 +391,13 @@ public final class AvatarWebCamera {
             break
         }
         if let emotion = output.emotion {
-            UniBridge.shared.facialExpression(emotion)
+            AvatarBackends.current.receiveFacialExpression(emotion)
         }
         if let hands = output.hands?.handsValues {
-            UniBridge.shared.hands(hands)
+            AvatarBackends.current.receiveHands(hands)
         }
         if let fingers = output.hands?.fingersValues {
-            UniBridge.shared.fingers(fingers)
+            AvatarBackends.current.receiveFingers(fingers)
         }
     }
 

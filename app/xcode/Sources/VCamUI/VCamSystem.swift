@@ -84,19 +84,19 @@ public final class VCamSystem {
         if RenderingFeature.supported.contains(.externalControl) {
             ExternalControlServer.shared.startIfEnabled()
         }
-        UniBridge.shared.resumeApp()
+        AvatarBackends.current.resume()
     }
 
     public func stopSystem() {
         Logger.log("\(isStarted), \(windowManager.isWindowClosed)")
         guard isStarted, windowManager.isWindowClosed else { return }
         stopSubsystems()
-        UniBridge.shared.pauseApp()
+        AvatarBackends.current.pause()
     }
 
     public func dispose() {
         stopSubsystems()
-        UniBridge.shared.reset()
+        AvatarBackends.detach()
     }
 
     /// Quitting in the middle of writing a recording leaves a broken file, so the teardown waits for it
@@ -112,12 +112,7 @@ public final class VCamSystem {
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; sleep 0.5; open -n \"$0\"", Bundle.main.bundlePath]
         try? process.run()
-        if UniBridge.shared.triggerMapper.isRegistered {
-            // While the bridge is attached, the app quits only through it
-            UniBridge.shared.quitApp()
-        } else {
-            NSApp.terminate(nil)
-        }
+        AvatarBackends.current.quit()
     }
 
     private func stopSubsystems() {
@@ -130,17 +125,5 @@ public final class VCamSystem {
         PasteboardObserver.shared.dispose()
         VCamShortcutManager.shared.stopHotKeys()
         ExternalControlServer.shared.stop()
-    }
-}
-
-private extension UniBridge {
-    func reset() {
-        intMapper.reset()
-        boolMapper.reset()
-        arrayMapper.reset()
-        floatMapper.reset()
-        stringMapper.reset()
-        structMapper.reset()
-        triggerMapper.reset()
     }
 }

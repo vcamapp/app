@@ -128,26 +128,26 @@ public final class UniState {
     private var __usePostEffect = UserDefaults.standard.value(for: .usePostEffect)
     @ObservationIgnored @UniStateValue(\.__usePostEffect, onSet: { state, newValue in
         UserDefaults.standard.set(newValue, for: .usePostEffect)
-        UniBridge.shared.boolMapper.setValue(.usePostEffect, newValue)
+        AvatarBackends.current.apply(.usePostEffect(newValue))
         state.displayParameters.syncState()
     })
     public var usePostEffect: Bool
 
     private var __useCombineMesh = UserDefaults.standard.value(for: .useCombineMesh)
-    @ObservationIgnored @UniStateValue(\.__useCombineMesh, persist: .useCombineMesh, bridge: .useCombineMesh)
+    @ObservationIgnored @UniStateValue(\.__useCombineMesh, persist: .useCombineMesh, setting: AvatarSetting.useCombineMesh)
     public var useCombineMesh: Bool
 #endif
 
     private var __useAddToMacOSMenuBar = UserDefaults.standard.value(for: .useAddToMacOSMenuBar)
-    @ObservationIgnored @UniStateValue(\.__useAddToMacOSMenuBar, persist: .useAddToMacOSMenuBar, bridge: .useAddToMacOSMenuBar)
+    @ObservationIgnored @UniStateValue(\.__useAddToMacOSMenuBar, persist: .useAddToMacOSMenuBar, setting: AvatarSetting.useAddToMacOSMenuBar)
     public var useAddToMacOSMenuBar: Bool
 
     private var __useVSync = UserDefaults.standard.value(for: .vSyncCount) != 0
-    @ObservationIgnored @UniStateValue(\.__useVSync, persistAsInt: .vSyncCount, bridge: .useVSync)
+    @ObservationIgnored @UniStateValue(\.__useVSync, persistAsInt: .vSyncCount, setting: AvatarSetting.useVSync)
     public var useVSync: Bool
 
     private var __lipSyncWebCam = UserDefaults.standard.value(for: .lipSyncType) == 1
-    @ObservationIgnored @UniStateValue(\.__lipSyncWebCam, persistAsInt: .lipSyncType, bridge: .lipSyncWebCam)
+    @ObservationIgnored @UniStateValue(\.__lipSyncWebCam, persistAsInt: .lipSyncType, setting: AvatarSetting.lipSyncWebCam)
     public var lipSyncWebCam: Bool
 
     public private(set) var hasPerfectSyncBlendShape = false
@@ -155,99 +155,99 @@ public final class UniState {
     // MARK: - Float Properties
 
     private var __fps = CGFloat(UserDefaults.standard.value(for: .fps))
-    @ObservationIgnored @UniStateValue(\.__fps, persist: .fps, bridge: .fps)
+    @ObservationIgnored @UniStateValue(\.__fps, persist: .fps, setting: AvatarSetting.fps)
     public var fps: CGFloat
 
     private var __lipSyncMicIntensity = CGFloat(UserDefaults.standard.value(for: .lipSyncMicIntensity))
-    @ObservationIgnored @UniStateValue(\.__lipSyncMicIntensity, persist: .lipSyncMicIntensity, bridge: .lipSyncMicIntensity)
+    @ObservationIgnored @UniStateValue(\.__lipSyncMicIntensity, persist: .lipSyncMicIntensity, setting: AvatarSetting.lipSyncMicIntensity)
     public var lipSyncMicIntensity: CGFloat
 
     var __trackingSmoothing = CGFloat(UserDefaults.standard.value(for: .trackingSmoothing))
-    @ObservationIgnored @UniStateValue(\.__trackingSmoothing, persist: .trackingSmoothing, bridge: .trackingSmoothing)
+    @ObservationIgnored @UniStateValue(\.__trackingSmoothing, persist: .trackingSmoothing, setting: AvatarSetting.trackingSmoothing)
     public var trackingSmoothing: CGFloat
 
 #if FEATURE_3
     private var __shoulderRotationWeight = CGFloat(UserDefaults.standard.value(for: .shoulderRotationWeight))
-    @ObservationIgnored @UniStateValue(\.__shoulderRotationWeight, persist: .shoulderRotationWeight, bridge: .shoulderRotationWeight)
+    @ObservationIgnored @UniStateValue(\.__shoulderRotationWeight, persist: .shoulderRotationWeight, setting: AvatarSetting.shoulderRotationWeight)
     public var shoulderRotationWeight: CGFloat
 
     private var __swivelOffset = CGFloat(UserDefaults.standard.value(for: .swivelOffset))
-    @ObservationIgnored @UniStateValue(\.__swivelOffset, persist: .swivelOffset, bridge: .swivelOffset)
+    @ObservationIgnored @UniStateValue(\.__swivelOffset, persist: .swivelOffset, setting: AvatarSetting.swivelOffset)
     public var swivelOffset: CGFloat
 
     private var __bodyFollowWeight = CGFloat(UserDefaults.standard.value(for: .bodyFollowWeight))
-    @ObservationIgnored @UniStateValue(\.__bodyFollowWeight, persist: .bodyFollowWeight, bridge: .bodyFollowWeight)
+    @ObservationIgnored @UniStateValue(\.__bodyFollowWeight, persist: .bodyFollowWeight, setting: AvatarSetting.bodyFollowWeight)
     public var bodyFollowWeight: CGFloat
 
     private var __light: CGFloat = 1
-    @ObservationIgnored @UniStateValue(\.__light, bridge: .light)
+    @ObservationIgnored @UniStateValue(\.__light, setting: AvatarSetting.light)
     public var light: CGFloat
 
     private var __postExposure: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__postExposure, bridge: .postExposure)
+    @ObservationIgnored @UniStateValue(\.__postExposure, setting: AvatarSetting.postExposure)
     public var postExposure: CGFloat
 
     private var __whiteBalanceTemperature: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__whiteBalanceTemperature, bridge: .whiteBalanceTemperature)
+    @ObservationIgnored @UniStateValue(\.__whiteBalanceTemperature, setting: AvatarSetting.whiteBalanceTemperature)
     public var whiteBalanceTemperature: CGFloat
 
     private var __whiteBalanceTint: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__whiteBalanceTint, bridge: .whiteBalanceTint)
+    @ObservationIgnored @UniStateValue(\.__whiteBalanceTint, setting: AvatarSetting.whiteBalanceTint)
     public var whiteBalanceTint: CGFloat
 
     private var __saturation: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__saturation, bridge: .saturation)
+    @ObservationIgnored @UniStateValue(\.__saturation, setting: AvatarSetting.saturation)
     public var saturation: CGFloat
 
     private var __hueShift: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__hueShift, bridge: .hueShift)
+    @ObservationIgnored @UniStateValue(\.__hueShift, setting: AvatarSetting.hueShift)
     public var hueShift: CGFloat
 
     private var __contrast: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__contrast, bridge: .contrast)
+    @ObservationIgnored @UniStateValue(\.__contrast, setting: AvatarSetting.contrast)
     public var contrast: CGFloat
 
     private var __bloomIntensity: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__bloomIntensity, bridge: .bloomIntensity)
+    @ObservationIgnored @UniStateValue(\.__bloomIntensity, setting: AvatarSetting.bloomIntensity)
     public var bloomIntensity: CGFloat
 
     private var __bloomThreshold: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__bloomThreshold, bridge: .bloomThreshold)
+    @ObservationIgnored @UniStateValue(\.__bloomThreshold, setting: AvatarSetting.bloomThreshold)
     public var bloomThreshold: CGFloat
 
     private var __bloomSoftKnee: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__bloomSoftKnee, bridge: .bloomSoftKnee)
+    @ObservationIgnored @UniStateValue(\.__bloomSoftKnee, setting: AvatarSetting.bloomSoftKnee)
     public var bloomSoftKnee: CGFloat
 
     private var __bloomDiffusion: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__bloomDiffusion, bridge: .bloomDiffusion)
+    @ObservationIgnored @UniStateValue(\.__bloomDiffusion, setting: AvatarSetting.bloomDiffusion)
     public var bloomDiffusion: CGFloat
 
     private var __bloomAnamorphicRatio: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__bloomAnamorphicRatio, bridge: .bloomAnamorphicRatio)
+    @ObservationIgnored @UniStateValue(\.__bloomAnamorphicRatio, setting: AvatarSetting.bloomAnamorphicRatio)
     public var bloomAnamorphicRatio: CGFloat
 
     private var __bloomLensFlareIntensity: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__bloomLensFlareIntensity, bridge: .bloomLensFlareIntensity)
+    @ObservationIgnored @UniStateValue(\.__bloomLensFlareIntensity, setting: AvatarSetting.bloomLensFlareIntensity)
     public var bloomLensFlareIntensity: CGFloat
 
     private var __vignetteIntensity: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__vignetteIntensity, bridge: .vignetteIntensity)
+    @ObservationIgnored @UniStateValue(\.__vignetteIntensity, setting: AvatarSetting.vignetteIntensity)
     public var vignetteIntensity: CGFloat
 
     private var __vignetteSmoothness: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__vignetteSmoothness, bridge: .vignetteSmoothness)
+    @ObservationIgnored @UniStateValue(\.__vignetteSmoothness, setting: AvatarSetting.vignetteSmoothness)
     public var vignetteSmoothness: CGFloat
 
     private var __vignetteRoundness: CGFloat = 0
-    @ObservationIgnored @UniStateValue(\.__vignetteRoundness, bridge: .vignetteRoundness)
+    @ObservationIgnored @UniStateValue(\.__vignetteRoundness, setting: AvatarSetting.vignetteRoundness)
     public var vignetteRoundness: CGFloat
 #endif
 
     // MARK: - Int Properties
 
     private var __qualityLevel = Int32(UserDefaults.standard.value(for: .renderingQuality))
-    @ObservationIgnored @UniStateValue(\.__qualityLevel, persist: .renderingQuality, bridge: .qualityLevel)
+    @ObservationIgnored @UniStateValue(\.__qualityLevel, persist: .renderingQuality, setting: AvatarSetting.qualityLevel)
     public var qualityLevel: Int32
 
     /// The id of the object selected on the canvas, or -1. Selection is decided in the app, so it is never sent to the engine
@@ -255,7 +255,7 @@ public final class UniState {
 
 #if FEATURE_3
     private var __lensFlare: Int32 = 0
-    @ObservationIgnored @UniStateValue(\.__lensFlare, bridge: .lensFlare)
+    @ObservationIgnored @UniStateValue(\.__lensFlare, setting: { .lensFlare(.initOrNone($0)) })
     public var lensFlare: Int32
 #endif
 
@@ -282,19 +282,19 @@ public final class UniState {
 
 #if FEATURE_3
     private var __environmentLightColor: Color = .white
-    @ObservationIgnored @UniStateValue(\.__environmentLightColor, bridge: .environmentLightColor)
+    @ObservationIgnored @UniStateValue(\.__environmentLightColor, setting: AvatarSetting.environmentLightColor)
     public var environmentLightColor: Color
 
     private var __colorFilter: Color = .white
-    @ObservationIgnored @UniStateValue(\.__colorFilter, bridge: .colorFilter)
+    @ObservationIgnored @UniStateValue(\.__colorFilter, setting: AvatarSetting.colorFilter)
     public var colorFilter: Color
 
     private var __bloomColor: Color = .white
-    @ObservationIgnored @UniStateValue(\.__bloomColor, bridge: .bloomColor)
+    @ObservationIgnored @UniStateValue(\.__bloomColor, setting: AvatarSetting.bloomColor)
     public var bloomColor: Color
 
     private var __vignetteColor: Color = .black
-    @ObservationIgnored @UniStateValue(\.__vignetteColor, bridge: .vignetteColor)
+    @ObservationIgnored @UniStateValue(\.__vignetteColor, setting: AvatarSetting.vignetteColor)
     public var vignetteColor: Color
 #endif
 
@@ -320,7 +320,7 @@ public final class UniState {
             _screenResolution = newValue
             UserDefaults.standard.set(newValue.size.width, for: .screenResolutionWidth)
             UserDefaults.standard.set(newValue.size.height, for: .screenResolutionHeight)
-            UniBridge.setScreenResolution(width: Int32(newValue.size.width), height: Int32(newValue.size.height))
+            AvatarBackends.current.setScreenResolution(width: Int32(newValue.size.width), height: Int32(newValue.size.height))
             if wasLandscape != newValue.isLandscape {
                 NotificationCenter.default.post(name: .aspectRatioDidChange, object: nil)
             } else {
@@ -338,26 +338,26 @@ public final class UniState {
     // MARK: - Engine Initialization
 
     public func initializeToEngine() {
-        let bridge = UniBridge.shared
+        let backend = AvatarBackends.current
 #if FEATURE_3
-        bridge.boolMapper.setValue(.usePostEffect, __usePostEffect)
-        bridge.boolMapper.setValue(.useCombineMesh, __useCombineMesh)
+        backend.apply(.usePostEffect(__usePostEffect))
+        backend.apply(.useCombineMesh(__useCombineMesh))
 #endif
-        bridge.boolMapper.setValue(.useAddToMacOSMenuBar, __useAddToMacOSMenuBar)
-        bridge.boolMapper.setValue(.useVSync, __useVSync)
-        bridge.boolMapper.setValue(.lipSyncWebCam, __lipSyncWebCam)
-        UniBridge.setTrackingChannelEnabled(.eye, isEnabled: UserDefaults.standard.value(for: .useEyeTracking))
-        UniBridge.setTrackingMirror(isMirrored: UserDefaults.standard.value(for: .mirrorTracking))
-        bridge.floatMapper.setValue(.fps, __fps)
-        bridge.floatMapper.setValue(.lipSyncMicIntensity, __lipSyncMicIntensity)
-        bridge.floatMapper.setValue(.trackingSmoothing, __trackingSmoothing)
+        backend.apply(.useAddToMacOSMenuBar(__useAddToMacOSMenuBar))
+        backend.apply(.useVSync(__useVSync))
+        backend.apply(.lipSyncWebCam(__lipSyncWebCam))
+        backend.setTrackingChannel(.eye, isEnabled: UserDefaults.standard.value(for: .useEyeTracking))
+        backend.setTrackingMirrored(UserDefaults.standard.value(for: .mirrorTracking))
+        backend.apply(.fps(Float(__fps)))
+        backend.apply(.lipSyncMicIntensity(Float(__lipSyncMicIntensity)))
+        backend.apply(.trackingSmoothing(Float(__trackingSmoothing)))
 #if FEATURE_3
-        bridge.floatMapper.setValue(.shoulderRotationWeight, __shoulderRotationWeight)
-        bridge.floatMapper.setValue(.swivelOffset, __swivelOffset)
-        bridge.floatMapper.setValue(.bodyFollowWeight, __bodyFollowWeight)
+        backend.apply(.shoulderRotationWeight(Float(__shoulderRotationWeight)))
+        backend.apply(.swivelOffset(Float(__swivelOffset)))
+        backend.apply(.bodyFollowWeight(Float(__bodyFollowWeight)))
 #endif
-        bridge.intMapper.setValue(.qualityLevel, __qualityLevel)
-        UniBridge.setScreenResolution(width: Int32(_screenResolution.size.width), height: Int32(_screenResolution.size.height))
+        backend.apply(.qualityLevel(__qualityLevel))
+        backend.setScreenResolution(width: Int32(_screenResolution.size.width), height: Int32(_screenResolution.size.height))
 #if FEATURE_3
         displayParameters.syncState()
 #endif
@@ -365,6 +365,6 @@ public final class UniState {
 
     /// Read values from the engine that are not managed by Swift storage
     public func initializeFromEngine() {
-        hasPerfectSyncBlendShape = UniBridge.shared.boolMapper.get(.hasPerfectSyncBlendShape)
+        hasPerfectSyncBlendShape = AvatarBackends.current.hasPerfectSyncBlendShape
     }
 }

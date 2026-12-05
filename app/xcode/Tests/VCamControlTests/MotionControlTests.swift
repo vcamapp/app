@@ -2,17 +2,12 @@ import Foundation
 import Testing
 import VCamEntity
 import VCamData
-@testable import VCamBridge
+import VCamBridgeTesting
 import VCamControl
 
 @MainActor
 @Suite
 struct MotionControlTests {
-    private enum Call: Equatable {
-        case play(id: String, isLoop: Bool)
-        case stop(id: String)
-    }
-
     private static let builtInMotionID = MotionID.builtIn(name: "hi").rawValue
 
     private static let library: MotionLibrary = {
@@ -26,16 +21,10 @@ struct MotionControlTests {
         ))
     }()
 
-    private func recordedCalls(during body: () -> Void) -> [Call] {
-        recordedMethodCalls({ method, payload in
-            if method == .playMotion {
-                let payload = payload!.load(as: PlayMotionPayload.self)
-                return .play(id: String(cString: payload.stringPtr!), isLoop: payload.isLoop == 1)
-            } else if method == .stopMotion {
-                return .stop(id: String(cString: payload!.assumingMemoryBound(to: CChar.self)))
-            }
-            return nil
-        }, during: body)
+    private func recordedCalls(during body: () -> Void) -> [RecordingAvatarBackend.Call] {
+        let backend = RecordingAvatarBackend()
+        backend.attached(during: body)
+        return backend.calls
     }
 
     @Test
@@ -43,7 +32,7 @@ struct MotionControlTests {
         let calls = recordedCalls {
             MotionControl.toggle(id: Self.builtInMotionID, trigger: .shortcut, library: Self.library, state: UniState())
         }
-        #expect(calls == [.play(id: Self.builtInMotionID, isLoop: true)])
+        #expect(calls == [.playMotion(id: Self.builtInMotionID, isLoop: true)])
     }
 
     @Test
@@ -51,7 +40,7 @@ struct MotionControlTests {
         let calls = recordedCalls {
             MotionControl.toggle(id: Self.builtInMotionID, trigger: .toolbar, library: Self.library, state: UniState())
         }
-        #expect(calls == [.play(id: Self.builtInMotionID, isLoop: false)])
+        #expect(calls == [.playMotion(id: Self.builtInMotionID, isLoop: false)])
     }
 
     @Test
@@ -61,7 +50,7 @@ struct MotionControlTests {
         let calls = recordedCalls {
             MotionControl.toggle(id: Self.builtInMotionID, trigger: .shortcut, library: Self.library, state: state)
         }
-        #expect(calls == [.stop(id: Self.builtInMotionID)])
+        #expect(calls == [.stopMotion(id: Self.builtInMotionID)])
     }
 
     @Test
@@ -71,7 +60,7 @@ struct MotionControlTests {
         let calls = recordedCalls {
             MotionControl.stopAll(state: state)
         }
-        #expect(calls == [.stop(id: "a"), .stop(id: "b")])
+        #expect(calls == [.stopMotion(id: "a"), .stopMotion(id: "b")])
     }
 
     @Test

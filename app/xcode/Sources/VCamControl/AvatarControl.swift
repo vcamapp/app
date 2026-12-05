@@ -62,22 +62,18 @@ public enum AvatarControl {
         try ModelManager.validateModelFile(at: item.model.modelURL)
 #endif
         noteLoadStarted(item.id)
-#if FEATURE_3
-        try await UniBridge.loadVRM(path: item.model.modelURL.path(percentEncoded: false), source: .file)
-#else
-        UniBridge.shared.loadModel(item.model.modelURL.path(percentEncoded: false))
-#endif
+        try await AvatarBackends.current.loadModel(path: item.model.modelURL.path(percentEncoded: false), source: .file)
         try recordLoad(of: item, modelManager: modelManager)
     }
 
     private static func load(_ item: ModelItem) throws {
         guard item.status == .valid else { return }
         noteLoadStarted(item.id)
-#if FEATURE_3
-        UniBridge.loadVRM(path: item.model.modelURL.path(percentEncoded: false))
-#else
-        UniBridge.shared.loadModel(item.model.modelURL.path(percentEncoded: false))
-#endif
+        let path = item.model.modelURL.path(percentEncoded: false)
+        // The renderer logs a failure, and nobody waits on a launch restore to tell
+        Task {
+            try? await AvatarBackends.current.loadModel(path: path, source: .file)
+        }
         try recordLoad(of: item, modelManager: .shared)
     }
 
@@ -93,7 +89,7 @@ public enum AvatarControl {
     /// nor allows exporting. The stored VRoid reference is left untouched so a transient failure can be retried
     public static func load(vroidModelFileURL: URL) async throws {
         noteLoadStarted(nil)
-        try await UniBridge.loadVRM(path: vroidModelFileURL.path(percentEncoded: false), source: .vroidHub)
+        try await AvatarBackends.current.loadModel(path: vroidModelFileURL.path(percentEncoded: false), source: .vroidHub)
     }
 #endif
 }

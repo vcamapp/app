@@ -156,7 +156,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func gazeSet(mode: GazeSetMode, yaw: Double?, pitch: Double?, movesHead: Bool?) async throws -> Bool {
-        let target: GazeControl.Target
+        let target: GazeTarget
         switch mode {
         case .auto:
             target = .auto

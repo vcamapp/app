@@ -54,14 +54,4 @@ public struct AccessoryPlacement: Codable, Equatable, Sendable {
         self.rotation = rotation
         self.scale = scale
     }
-
-    /// The JSON the engine reads, envelope included
-    public static func encode(_ placements: [AccessoryPlacement]) throws -> String {
-        String(decoding: try JSONEncoder().encode(["items": placements]), as: UTF8.self)
-    }
-
-    /// Reads back ``encode(_:)``, for a receiver that applies the placements itself
-    public static func decode(_ json: String) throws -> [AccessoryPlacement] {
-        try JSONDecoder().decode([String: [AccessoryPlacement]].self, from: Data(json.utf8))["items"] ?? []
-    }
 }

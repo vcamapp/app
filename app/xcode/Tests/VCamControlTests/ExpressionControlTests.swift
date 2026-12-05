@@ -1,5 +1,6 @@
 import Testing
-@testable import VCamBridge
+import VCamBridge
+import VCamBridgeTesting
 import VCamControl
 import VCamData
 
@@ -8,9 +9,12 @@ extension RecordingWhileSuspendedTests {
     @Suite
     struct ExpressionControlTests {
         private func appliedNames(during body: () -> Void) -> [String] {
-            recordedMethodCalls({ method, payload in
-                method == .applyExpression ? String(cString: payload!.assumingMemoryBound(to: CChar.self)) : nil
-            }, during: body)
+            let backend = RecordingAvatarBackend()
+            backend.attached(during: body)
+            return backend.calls.compactMap {
+                guard case .applyExpression(let name) = $0 else { return nil }
+                return name
+            }
         }
 
         @Test
@@ -92,19 +96,18 @@ extension RecordingWhileSuspendedTests {
 
         @Test
         func gazeSendsItsTarget() {
-            let calls = recordedMethodCalls({ method, payload in
-                method == .setGaze ? payload?.load(as: GazePayload.self) : nil
-            }) {
+            let backend = RecordingAvatarBackend()
+            backend.attached {
                 GazeControl.look(at: .direction(yaw: 30, pitch: -5), movesHead: false)
                 GazeControl.look(at: .camera, movesHead: true)
                 GazeControl.look(at: .auto, movesHead: true)
             }
 
-            #expect(calls.map(\.mode) == [GazeMode.direction, .camera, .auto].map(\.rawValue))
-            #expect(calls[0].yaw == 30)
-            #expect(calls[0].pitch == -5)
-            #expect(calls[0].movesHead == 0)
-            #expect(calls[1].movesHead == 1)
+            #expect(backend.calls == [
+                .setGaze(.direction(yaw: 30, pitch: -5), movesHead: false),
+                .setGaze(.camera, movesHead: true),
+                .setGaze(.auto, movesHead: true),
+            ])
         }
     }
 }
@@ -113,19 +116,13 @@ extension RecordingWhileSuspendedTests {
     @MainActor
     @Suite
     struct ExpressionControlFadeTests {
-        private func recordedTransitions(during body: () async -> Void) async -> [(expressions: [String: Float], duration: Float, easing: Int32)] {
-            nonisolated(unsafe) var transitions: [(expressions: [String: Float], duration: Float, easing: Int32)] = []
-            let originalCallback = UniBridge.methodCallback
-            defer {
-                UniBridge.methodCallback = originalCallback
+        private func recordedTransitions(during body: () async -> Void) async -> [(expressions: [String: Float], duration: Float, easing: TransitionEasing)] {
+            let backend = RecordingAvatarBackend()
+            await backend.attached(during: body)
+            return backend.calls.compactMap {
+                guard case .applyExpressions(let names, let weights, let duration, let easing) = $0 else { return nil }
+                return (Dictionary(uniqueKeysWithValues: zip(names, weights)), duration, easing)
             }
-            UniBridge.methodCallback = { method, payload, _ in
-                if case .applyExpressionTransition(let weights, let duration, let easing)? = UniBridgeCall(method: method, payload: payload) {
-                    transitions.append((weights, duration, easing.rawValue))
-                }
-            }
-            await body()
-            return transitions
         }
 
         @Test
@@ -153,7 +150,7 @@ extension RecordingWhileSuspendedTests {
 
             #expect(ContinuousClock.now - start >= .milliseconds(50))
             #expect(transitions.first?.duration == 0.05)
-            #expect(transitions.first?.easing == TransitionEasing.easeOut.rawValue)
+            #expect(transitions.first?.easing == .easeOut)
         }
 
         @Test

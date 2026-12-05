@@ -1,6 +1,7 @@
 import simd
 import Vision
 import VCamTrackingCore
+import VCamEntity
 
 struct FaceObservationMapper {
     /// `VisionLandmarks` reads `allPoints` by index in the 76-point layout of revision 3.
@@ -149,7 +150,7 @@ struct FaceObservationMapper {
     mutating func mapEmotionIfNeeded(
         observations: [FaceObservation],
         configuration: VisionTrackingConfigurationSnapshot
-    ) -> Int32? {
+    ) -> FacialExpression? {
         guard configuration.isEmotionEnabled,
               let observation = observations.first,
               let landmarks = observation.landmarks else {
@@ -160,6 +161,6 @@ struct FaceObservationMapper {
         guard expressionCounter > 4 else { return nil }
 
         expressionCounter = 0
-        return facialExpressionEstimator.estimate(landmarks, observation).rawValue
+        return facialExpressionEstimator.estimate(landmarks, observation)
     }
 }

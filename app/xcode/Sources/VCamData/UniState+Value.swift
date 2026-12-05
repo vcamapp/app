@@ -46,58 +46,56 @@ public struct UniStateValue<Value> {
     }
 }
 
-// MARK: - Bool Convenience Initializers
+// MARK: - Convenience Initializers
+
+extension UniStateValue {
+    /// Sends the value on to the avatar as `setting`, after storing it under `persist` if given
+    init(_ keyPath: ValueKeyPath, persist: (@Sendable (Value) -> Void)? = nil, setting: @escaping @Sendable (Value) -> AvatarSetting) {
+        self.init(keyPath) { @MainActor _, newValue in
+            persist?(newValue)
+            AvatarBackends.current.apply(setting(newValue))
+        }
+    }
+}
 
 extension UniStateValue where Value == Bool {
-    init(_ keyPath: ValueKeyPath, persist: UserDefaults.Key<Bool>? = nil, bridge: UniBridge.BoolType) {
-        self.init(keyPath) { @MainActor _, newValue in
-            if let key = persist { UserDefaults.standard.set(newValue, for: key) }
-            UniBridge.shared.boolMapper.setValue(bridge, newValue)
-        }
+    init(_ keyPath: ValueKeyPath, persist key: UserDefaults.Key<Bool>, setting: @escaping @Sendable (Bool) -> AvatarSetting) {
+        self.init(keyPath, persist: { UserDefaults.standard.set($0, for: key) }, setting: setting)
     }
 
-    init(_ keyPath: ValueKeyPath, persistAsInt: UserDefaults.Key<Int>, bridge: UniBridge.BoolType) {
-        self.init(keyPath) { @MainActor _, newValue in
-            UserDefaults.standard.set(newValue ? 1 : 0, for: persistAsInt)
-            UniBridge.shared.boolMapper.setValue(bridge, newValue)
-        }
+    /// Stored as 0 or 1 for the settings saved before they were switches
+    init(_ keyPath: ValueKeyPath, persistAsInt key: UserDefaults.Key<Int>, setting: @escaping @Sendable (Bool) -> AvatarSetting) {
+        self.init(keyPath, persist: { UserDefaults.standard.set($0 ? 1 : 0, for: key) }, setting: setting)
     }
 }
-
-// MARK: - CGFloat Convenience Initializers
 
 extension UniStateValue where Value == CGFloat {
-    init(_ keyPath: ValueKeyPath, persist: UserDefaults.Key<Double>? = nil, bridge: UniBridge.FloatType) {
-        self.init(keyPath) { @MainActor _, newValue in
-            if let key = persist { UserDefaults.standard.set(Double(newValue), for: key) }
-            UniBridge.shared.floatMapper.setValue(bridge, newValue)
-        }
+    init(_ keyPath: ValueKeyPath, persist key: UserDefaults.Key<Double>, setting: @escaping @Sendable (Float) -> AvatarSetting) {
+        self.init(keyPath, persist: { UserDefaults.standard.set(Double($0), for: key) }, setting: { setting(Float($0)) })
+    }
+
+    init(_ keyPath: ValueKeyPath, setting: @escaping @Sendable (Float) -> AvatarSetting) {
+        self.init(keyPath, persist: nil, setting: { setting(Float($0)) })
     }
 }
-
-// MARK: - Int32 Convenience Initializers
 
 extension UniStateValue where Value == Int32 {
-    init(_ keyPath: ValueKeyPath, persist: UserDefaults.Key<Int>? = nil, bridge: UniBridge.IntType) {
-        self.init(keyPath) { @MainActor _, newValue in
-            if let key = persist { UserDefaults.standard.set(Int(newValue), for: key) }
-            UniBridge.shared.intMapper.setValue(bridge, newValue)
-        }
+    init(_ keyPath: ValueKeyPath, persist key: UserDefaults.Key<Int>, setting: @escaping @Sendable (Int32) -> AvatarSetting) {
+        self.init(keyPath, persist: { UserDefaults.standard.set(Int($0), for: key) }, setting: setting)
     }
 }
 
-// MARK: - Color Convenience Initializers
-
 extension UniStateValue where Value == Color {
-    init(_ keyPath: ValueKeyPath, persist: UserDefaults.Key<String>? = nil, bridge: UniBridge.StructType? = nil) {
+    init(_ keyPath: ValueKeyPath, persist key: UserDefaults.Key<String>) {
         self.init(keyPath) { @MainActor _, newValue in
-            if let key = persist, let hex = newValue.hexRGBAString {
+            if let hex = newValue.hexRGBAString {
                 UserDefaults.standard.set(hex, for: key)
             }
-            if let bridge {
-                UniBridge.shared.structMapper.binding(bridge).wrappedValue = newValue
-            }
         }
+    }
+
+    init(_ keyPath: ValueKeyPath, setting: @escaping @Sendable (SIMD4<Float>) -> AvatarSetting) {
+        self.init(keyPath, persist: nil, setting: { setting($0.sRGBComponents) })
     }
 }
 
@@ -115,6 +113,11 @@ extension Color {
         let b = CGFloat((rgbaValue & 0x0000FF00) >> 8) / 255.0
         let a = CGFloat(rgbaValue & 0x000000FF) / 255.0
         self.init(.sRGB, red: r, green: g, blue: b, opacity: a)
+    }
+
+    var sRGBComponents: SIMD4<Float> {
+        let color = DisplayParameter.Color(from: self)
+        return SIMD4(color.r, color.g, color.b, color.a)
     }
 
     var hexRGBAString: String? {

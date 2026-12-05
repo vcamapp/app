@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import VCamBridge
+import VCamBridgeTesting
 import VCamData
 import VCamEntity
 @testable import VCamTracking
@@ -55,17 +55,10 @@ struct LipSyncSettingsTests {
     }
 
     private func withStubbedEngine(hasPerfectSyncBlendShape: Bool, _ body: () -> Void) {
-        let mapper = UniBridge.shared.boolMapper
-        let originalGetValue = mapper.getValue
-        let originalCallback = UniBridge.methodCallback
         let originalMethod: TrackingMethod.Face = UserDefaults.standard.value(for: .trackingMethodFace)
         defer {
-            mapper.getValue = originalGetValue
-            UniBridge.methodCallback = originalCallback
             UserDefaults.standard.set(originalMethod, for: .trackingMethodFace)
         }
-        UniBridge.methodCallback = { _, _, _ in }
-        mapper.getValue = { $0 == .hasPerfectSyncBlendShape ? hasPerfectSyncBlendShape : false }
-        body()
+        RecordingAvatarBackend(hasPerfectSyncBlendShape: hasPerfectSyncBlendShape).attached(during: body)
     }
 }

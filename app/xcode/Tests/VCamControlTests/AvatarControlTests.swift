@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import VCamBridge
+import VCamBridge
+import VCamBridgeTesting
 import VCamControl
 import VCamEntity
 
@@ -10,27 +11,20 @@ extension RecordingWhileSuspendedTests {
     @Suite
     struct AvatarControlTests {
         @Test
-        func loadVRoidModelResumesOnEngineCompletion() async throws {
-            let calls = try await completingModelLoads(errorCode: 0) {
+        func loadVRoidModelFinishesWhenTheRendererHasLoadedIt() async throws {
+            let backend = RecordingAvatarBackend()
+            try await backend.attached {
                 try await AvatarControl.load(vroidModelFileURL: URL(filePath: "/tmp/vroid.vrm"))
             }
-            #expect(calls.map(\.path) == ["/tmp/vroid.vrm"])
-            #expect(calls.first?.source == .vroidHub)
+            #expect(backend.calls == [.loadModel(path: "/tmp/vroid.vrm", source: .vroidHub)])
         }
 
         @Test
-        func loadVRoidModelThrowsOnEngineFailure() async {
+        func loadVRoidModelThrowsWhatTheRendererFailedWith() async {
+            let backend = RecordingAvatarBackend()
+            backend.failure = ModelLoadError.loadFailed
             await #expect(throws: ModelLoadError.loadFailed) {
-                _ = try await completingModelLoads(errorCode: 1) {
-                    try await AvatarControl.load(vroidModelFileURL: URL(filePath: "/tmp/vroid.vrm"))
-                }
-            }
-        }
-
-        @Test
-        func aLoadReplacedByALaterOneThrowsSuperseded() async {
-            await #expect(throws: ModelLoadError.superseded) {
-                _ = try await completingModelLoads(errorCode: ModelLoadError.superseded.rawValue) {
+                try await backend.attached {
                     try await AvatarControl.load(vroidModelFileURL: URL(filePath: "/tmp/vroid.vrm"))
                 }
             }
@@ -58,7 +52,7 @@ extension RecordingWhileSuspendedTests {
             defer {
                 AvatarControl.onLoad = nil
             }
-            _ = try await completingModelLoads(errorCode: 0) {
+            try await RecordingAvatarBackend().attached {
                 try await AvatarControl.load(vroidModelFileURL: URL(filePath: "/tmp/vroid.vrm"))
             }
             #expect(loaded.isEmpty)

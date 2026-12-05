@@ -5,6 +5,7 @@ import VCamCamera
 import VCamLogger
 import Vision
 import VCamTrackingCore
+import VCamEntity
 
 struct VisionFrame: Sendable {
     let sampleBuffer: CameraSampleBuffer
@@ -105,7 +106,7 @@ struct VisionTrackingConfigurationSnapshot: Sendable, Equatable {
 struct TrackingOutput: Sendable {
     var face: FaceTrackingOutput?
     var hands: HandTrackingOutput?
-    var emotion: Int32?
+    var emotion: FacialExpression?
 
     var isEmpty: Bool {
         face == nil && hands == nil && emotion == nil
@@ -268,7 +269,7 @@ actor VisionTrackingPipeline {
     private func processAlternativeFace(
         _ frame: VisionFrame,
         provider: any FaceTrackingProvider
-    ) -> (output: FaceTrackingOutput?, emotion: Int32?) {
+    ) -> (output: FaceTrackingOutput?, emotion: FacialExpression?) {
         let result = provider.process(sampleBuffer: frame.sampleBuffer.value, captureSize: frame.captureSize)
         if let context = result?.faceContext {
             latestAlternativeFaceContext = context
@@ -278,7 +279,7 @@ actor VisionTrackingPipeline {
     }
 
     private func makeOutput(
-        face: (output: FaceTrackingOutput?, emotion: Int32?),
+        face: (output: FaceTrackingOutput?, emotion: FacialExpression?),
         hands: HandTrackingOutput?
     ) -> TrackingOutput? {
         let output = TrackingOutput(face: face.output, hands: hands, emotion: face.emotion)
@@ -288,7 +289,7 @@ actor VisionTrackingPipeline {
     private func processFace(
         _ frame: VisionFrame,
         configuration: VisionTrackingConfigurationSnapshot
-    ) async throws -> (output: FaceTrackingOutput?, emotion: Int32?) {
+    ) async throws -> (output: FaceTrackingOutput?, emotion: FacialExpression?) {
         faceMapper.configure(size: frame.captureSize)
         let handler = ImageRequestHandler(frame.sampleBuffer.value)
         let observations = try await handler.perform(faceMapper.nextRequest())

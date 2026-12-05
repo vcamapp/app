@@ -112,7 +112,7 @@ struct VisionTrackingPipelineTests {
             hands: .init(handsValues: [], fingersValues: nil),
             emotion: nil
         ).isEmpty)
-        #expect(!TrackingOutput(face: nil, hands: nil, emotion: 0).isEmpty)
+        #expect(!TrackingOutput(face: nil, hands: nil, emotion: .neutral).isEmpty)
     }
 
     @Test(arguments: [

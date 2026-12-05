@@ -106,17 +106,17 @@ public final class MotionLibrary {
         }
         do {
             try Task.checkCancellation()
-            try await UniBridge.registerImportedMotion(
+            try await AvatarBackends.current.registerImportedMotion(.init(
                 id: record.motionID,
                 path: fileURL.path(percentEncoded: false),
-                axisMask: record.translationAxes.rawValue,
-                loadImmediately: true,
+                axes: record.translationAxes,
+                loadsImmediately: true,
                 isPose: record.isPose
-            )
+            ))
             try Task.checkCancellation()
             try store.addRecord(record)
         } catch {
-            UniBridge.removeImportedMotion(id: record.motionID)
+            AvatarBackends.current.removeImportedMotion(id: record.motionID)
             store.discardStagedFile(id: id)
             throw error
         }
@@ -138,25 +138,31 @@ public final class MotionLibrary {
         if !record.isPose {
             try store.updatePose(id: id, isPose: true)
         }
-        try await UniBridge.registerImportedMotion(
+        try await AvatarBackends.current.registerImportedMotion(.init(
             id: motionID,
             path: fileURL.path(percentEncoded: false),
-            axisMask: record.translationAxes.rawValue,
-            loadImmediately: true,
+            axes: record.translationAxes,
+            loadsImmediately: true,
             isPose: true
-        )
+        ))
     }
 
     public func registerPersistedMotionsToEngine() {
         for record in store.records {
-            UniBridge.registerImportedMotion(
+            registerWithoutWaiting(.init(
                 id: record.motionID,
                 path: store.fileURL(for: record).path(percentEncoded: false),
-                axisMask: record.translationAxes.rawValue,
-                loadImmediately: false,
-                isPose: record.isPose,
-                requestID: UUID()
-            )
+                axes: record.translationAxes,
+                loadsImmediately: false,
+                isPose: record.isPose
+            ))
+        }
+    }
+
+    /// A motion read on its first play reports a broken file then
+    private func registerWithoutWaiting(_ motion: ImportedMotionRegistration) {
+        Task {
+            try? await AvatarBackends.current.registerImportedMotion(motion)
         }
     }
 
@@ -168,16 +174,15 @@ public final class MotionLibrary {
         try store.updateSettings(id: id, displayName: displayName, translationAxes: axes, isLoop: isLoop, isPose: isPose)
         if before.isPose != isPose {
             // The pose flag is part of the engine's asset, so register again (the engine reloads it)
-            UniBridge.registerImportedMotion(
+            registerWithoutWaiting(.init(
                 id: motionID,
                 path: store.fileURL(for: before).path(percentEncoded: false),
-                axisMask: axes.rawValue,
-                loadImmediately: false,
-                isPose: isPose,
-                requestID: UUID()
-            )
+                axes: axes,
+                loadsImmediately: false,
+                isPose: isPose
+            ))
         } else if before.translationAxes != axes {
-            UniBridge.updateImportedMotionAxes(id: motionID, axisMask: axes.rawValue)
+            AvatarBackends.current.updateImportedMotionAxes(id: motionID, axes: axes)
         }
     }
 
@@ -189,6 +194,6 @@ public final class MotionLibrary {
         guard case .imported(let id) = MotionID(rawValue: motionID) else { return }
         // Commit the manifest update first, then unregister from the engine (the engine stops the motion if it is playing)
         try store.remove(id: id)
-        UniBridge.removeImportedMotion(id: motionID)
+        AvatarBackends.current.removeImportedMotion(id: motionID)
     }
 }
