@@ -1,8 +1,6 @@
 import CoreMedia
-import CoreVideo
 import Synchronization
 import Testing
-import VCamCamera
 @testable import VCamTracking
 @testable import VCamTrackingCore
 
@@ -71,20 +69,6 @@ struct VisionTrackingPipelineTests {
     }
 
     @Test
-    func captureUsesBGRAOnlyWhileAlternativeHandMapperIsActive() {
-        var configuration = makeConfiguration(usage: .handTracking)
-        configuration.usesAlternativeHandMapper = true
-        #expect(configuration.capturePixelFormat == kCVPixelFormatType_32BGRA)
-
-        #expect(makeConfiguration(usage: .handTracking).capturePixelFormat == CameraSession.defaultPixelFormat)
-
-        // Vision-only finger tracking must not pay for the BGRA conversion
-        var fingerConfiguration = makeConfiguration(usage: .fingerTracking)
-        fingerConfiguration.usesAlternativeHandMapper = true
-        #expect(fingerConfiguration.capturePixelFormat == CameraSession.defaultPixelFormat)
-    }
-
-    @Test
     func configurationUsesAlternativeFaceProviderOnlyForFaceOutput() {
         var faceConfiguration = makeConfiguration(usage: .faceTracking)
         faceConfiguration.usesAlternativeFaceProvider = true
@@ -103,18 +87,6 @@ struct VisionTrackingPipelineTests {
         #expect(!configuration.needsFaceLandmarks)
         // but frames must still be delivered for the provider to run.
         #expect(configuration.needsVisionProcessing)
-        // The provider consumes the biplanar capture format, unlike the hand backend
-        #expect(configuration.capturePixelFormat == CameraSession.defaultPixelFormat)
-    }
-
-    @Test
-    func alternativeFaceProviderKeepsBiplanarCaptureEvenWithTheAlternativeHandMapper() {
-        var configuration = makeConfiguration(usage: [.faceTracking, .handTracking])
-        configuration.usesAlternativeHandMapper = true
-        configuration.usesAlternativeFaceProvider = true
-        // The face backend cannot consume BGRA, so it decides the capture format
-        // and the hand backend converts each frame instead.
-        #expect(configuration.capturePixelFormat == CameraSession.defaultPixelFormat)
     }
 
     @Test

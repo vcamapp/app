@@ -188,8 +188,7 @@ public final class AvatarWebCamera {
             setActiveDevice(resolved)
             let configuration = makeConfigurationSnapshot()
             let handler = Self.makeFrameHandler(frameStream: stream, configuration: configuration)
-            await cameraSession.setFrameHandler(
-                handler, pixelFormat: configuration.capturePixelFormat, revision: configuration.revision)
+            await cameraSession.setFrameHandler(handler, revision: configuration.revision)
             await pipeline.start()
             try await cameraSession.start()
             state = .running
@@ -340,8 +339,7 @@ public final class AvatarWebCamera {
         guard state == .starting || state == .running, let stream = activePipeline?.stream else { return }
         let handler = Self.makeFrameHandler(frameStream: stream, configuration: configuration)
         Task { [cameraSession] in
-            await cameraSession.setFrameHandler(
-                handler, pixelFormat: configuration.capturePixelFormat, revision: configuration.revision)
+            await cameraSession.setFrameHandler(handler, revision: configuration.revision)
         }
     }
 
