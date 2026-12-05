@@ -7,7 +7,7 @@ import Testing
 @Suite
 struct FaceResamplerRouteTests {
     private static let conversion = FaceResamplerRoute.Conversion(
-        mode: .blendShape, useEyeTracking: false, useVowelEstimation: false, mirrorsTracking: false)
+        mode: .blendShape, useEyeTracking: false, useVowelEstimation: false)
 
     private static func makeRoute() -> FaceResamplerRoute {
         let smoothingStorage = TrackingSmoothingStorage(TrackingSmoothing(value: 1))

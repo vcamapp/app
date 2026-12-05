@@ -17,6 +17,28 @@ struct FaceTransformValuesTests {
         Index.blendShapes + BlendShape.wireOrder.firstIndex(of: keyPath)!
     }
 
+    /// Built, then presented as the face reaches the avatar
+    private func perfectSync(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>, blendShape: BlendShape,
+                             useEyeTracking: Bool, mirrored: Bool) -> [Float] {
+        let values = FaceTransformValues.perfectSync(
+            translation: translation, rotationEuler: rotationEuler, blendShape: blendShape, useEyeTracking: useEyeTracking)
+        return FacePresentation.presenting(values, mode: .perfectSync, blinkSource: .both, mirrored: mirrored)
+    }
+
+    private func vcamHeadTransform(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>, blendShape: BlendShape,
+                                   useEyeTracking: Bool, mirrored: Bool, vowel: Vowel) -> [Float] {
+        let values = FaceTransformValues.vcamHeadTransform(
+            translation: translation, rotationEuler: rotationEuler, blendShape: blendShape, useEyeTracking: useEyeTracking,
+            vowel: vowel)
+        return FacePresentation.presenting(values, mode: .blendShape, blinkSource: .both, mirrored: mirrored)
+    }
+
+    private func presenting(imageSpaceValues: [Float], mirrored: Bool) -> [Float] {
+        FacePresentation.presenting(
+            FaceTransformValues.anatomical(imageSpaceValues: imageSpaceValues), mode: .blendShape, blinkSource: .both,
+            mirrored: mirrored)
+    }
+
     private func makeBlendShape() -> BlendShape {
         var blend = BlendShape(lookAtPoint: .init(0.4, -0.6))
         blend.eyeBlinkLeft = 1
@@ -29,7 +51,7 @@ struct FaceTransformValuesTests {
     /// so turning eye tracking off has to zero it as well as the eye block.
     @Test
     func disablingEyeTrackingZeroesTheGaze() {
-        let values = FaceTransformValues.perfectSync(
+        let values = perfectSync(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: false, mirrored: true
         )
@@ -42,7 +64,7 @@ struct FaceTransformValuesTests {
     /// sync model's eye meshes pull against the look at target.
     @Test
     func mirroringFlipsTheGazeWithTheFace() {
-        let values = FaceTransformValues.perfectSync(
+        let values = perfectSync(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true
         )
@@ -59,7 +81,7 @@ struct FaceTransformValuesTests {
     /// The 12 element array drives the eyes through the same gaze convention.
     @Test
     func vcamHeadTransformFlipsTheGazeWhileMirrored() {
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true, vowel: .a
         )
@@ -76,7 +98,7 @@ struct FaceTransformValuesTests {
         blend.eyeLookDownLeft = 0.6
         blend.eyeLookInLeft = 0.3
 
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: blend, useEyeTracking: true, mirrored: false, vowel: .a
         )
@@ -87,7 +109,7 @@ struct FaceTransformValuesTests {
 
     @Test
     func perfectSyncMirrorsTheSidedBlendShapes() {
-        let values = FaceTransformValues.perfectSync(
+        let values = perfectSync(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true
         )
@@ -101,7 +123,7 @@ struct FaceTransformValuesTests {
 
     @Test
     func vcamHeadTransformMirrorsTheSidedBlendShapes() {
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true, vowel: .a
         )
@@ -114,7 +136,7 @@ struct FaceTransformValuesTests {
 
     @Test
     func perfectSyncMirrorsTheHeadPose() {
-        let values = FaceTransformValues.perfectSync(
+        let values = perfectSync(
             translation: .init(0.1, 0.2, 0.3), rotationEuler: .init(10, 20, 30),
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true
         )
@@ -129,7 +151,7 @@ struct FaceTransformValuesTests {
 
     @Test
     func disablingMirroringKeepsTheSubjectsSides() {
-        let values = FaceTransformValues.perfectSync(
+        let values = perfectSync(
             translation: .init(0.1, 0.2, 0.3), rotationEuler: .init(10, 20, 30),
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: false
         )
@@ -149,7 +171,7 @@ struct FaceTransformValuesTests {
 
     @Test
     func disablingMirroringKeepsTheGaze() {
-        let values = FaceTransformValues.perfectSync(
+        let values = perfectSync(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: false
         )
@@ -169,7 +191,7 @@ struct FaceTransformValuesTests {
         blend.eyeLookDownLeft = 0.8
         blend.eyeLookDownRight = 0.8
 
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: blend, useEyeTracking: true, mirrored: true, vowel: .a
         )
@@ -187,7 +209,7 @@ struct FaceTransformValuesTests {
         blend.eyeBlinkLeft = 0.4
         blend.eyeLookDownLeft = 0.8
 
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: blend, useEyeTracking: true, mirrored: false, vowel: .a
         )
@@ -204,7 +226,7 @@ struct FaceTransformValuesTests {
         blend.eyeLookDownLeft = 1
         blend.eyeLookDownRight = 1
 
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: blend, useEyeTracking: true, mirrored: true, vowel: .a
         )
@@ -219,7 +241,7 @@ struct FaceTransformValuesTests {
         blend.eyeBlinkLeft = 0.4
         blend.eyeBlinkRight = 0.4
 
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: blend, useEyeTracking: true, mirrored: true, vowel: .a
         )
@@ -230,7 +252,7 @@ struct FaceTransformValuesTests {
 
     @Test
     func disablingEyeTrackingZeroesTheEyeChannelsOfTheShortArray() {
-        let values = FaceTransformValues.vcamHeadTransform(
+        let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
             blendShape: makeBlendShape(), useEyeTracking: false, mirrored: true, vowel: .a
         )
@@ -244,15 +266,40 @@ struct FaceTransformValuesTests {
     @Test
     func presentingImageSpaceValuesMirroredSwapsOnlyTheBlinks() {
         let values: [Float] = [0.1, 0.2, 0.3, 10, 20, 30, 0.9, 0.1, 0.5, 0.6, -0.7, 2]
-        let presented = FaceTransformValues.presenting(imageSpaceValues: values, mirrored: true)
+        let presented = presenting(imageSpaceValues: values, mirrored: true)
 
         #expect(presented == [0.1, 0.2, 0.3, 10, 20, 30, 0.1, 0.9, 0.5, 0.6, -0.7, 2])
+    }
+
+    /// The presentation flips the built array, so it has to flip every channel the way
+    /// `BlendShape.horizontallyMirrored()` flips the shapes it was built from
+    @Test(arguments: [true, false])
+    func mirroringTheArrayMirrorsTheShapesItWasBuiltFrom(useEyeTracking: Bool) {
+        var blend = BlendShape(lookAtPoint: .init(0.3, -0.2))
+        for (index, keyPath) in BlendShape.wireOrder.enumerated() {
+            blend[keyPath: keyPath] = Float(index + 1) / 100
+        }
+        // The builders compensate each blink for its own eye's downward gaze before any mirroring,
+        // and `horizontallyMirrored()` keeps the vertical gaze on its eye
+        (blend.eyeLookDownLeft, blend.eyeLookDownRight) = (0, 0)
+        let translation = SIMD3<Float>(0.1, 0.2, 0.3)
+        let rotation = SIMD3<Float>(10, 20, 30)
+
+        let mirroredArray = FaceTransformValues.mirrored(
+            FaceTransformValues.perfectSync(translation: translation, rotationEuler: rotation, blendShape: blend,
+                                            useEyeTracking: useEyeTracking),
+            mode: .perfectSync)
+        let builtMirrored = FaceTransformValues.perfectSync(
+            translation: translation * SIMD3(-1, 1, 1), rotationEuler: rotation * SIMD3(1, -1, -1),
+            blendShape: blend.horizontallyMirrored(), useEyeTracking: useEyeTracking)
+
+        #expect(mirroredArray == builtMirrored)
     }
 
     @Test
     func presentingImageSpaceValuesUnmirroredFlipsTheLateralComponents() {
         let values: [Float] = [0.1, 0.2, 0.3, 10, 20, 30, 0.9, 0.1, 0.5, 0.6, -0.7, 2]
-        let presented = FaceTransformValues.presenting(imageSpaceValues: values, mirrored: false)
+        let presented = presenting(imageSpaceValues: values, mirrored: false)
 
         #expect(presented == [-0.1, 0.2, 0.3, 10, -20, -30, 0.9, 0.1, 0.5, -0.6, -0.7, 2])
     }

@@ -121,6 +121,17 @@ public extension BlendShape {
         (\.noseSneerLeft, \.noseSneerRight),
     ]
 
+    /// Each eye's nasal and temporal shapes, which `gazeMirrored()` exchanges
+    private static let gazePairs: [(WritableKeyPath<BlendShape, Float> & Sendable, WritableKeyPath<BlendShape, Float> & Sendable)] = [
+        (\.eyeLookInLeft, \.eyeLookOutLeft),
+        (\.eyeLookInRight, \.eyeLookOutRight),
+    ]
+
+    /// Positions in `wireOrder` that `horizontallyMirrored()` exchanges, for values laid out in that order
+    package static let horizontallyMirroredWirePairs: [(Int, Int)] = (sidedPairs + gazePairs).map { left, right in
+        (wireOrder.firstIndex { $0 == left }!, wireOrder.firstIndex { $0 == right }!)
+    }
+
     /// Swaps every sided shape, turning values named after the subject's own left and
     /// right into the screen's left and right. The gaze shapes are kept out of
     /// `sidedPairs` on purpose: they mirror as a direction through `gazeMirrored()`
@@ -141,10 +152,10 @@ public extension BlendShape {
     /// single shared convention and stays untouched.
     func gazeMirrored() -> BlendShape {
         var mirrored = self
-        mirrored.eyeLookInLeft = eyeLookOutLeft
-        mirrored.eyeLookOutLeft = eyeLookInLeft
-        mirrored.eyeLookInRight = eyeLookOutRight
-        mirrored.eyeLookOutRight = eyeLookInRight
+        for (nasal, temporal) in Self.gazePairs {
+            mirrored[keyPath: nasal] = self[keyPath: temporal]
+            mirrored[keyPath: temporal] = self[keyPath: nasal]
+        }
         mirrored.lookAtPoint.x = -lookAtPoint.x
         return mirrored
     }

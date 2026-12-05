@@ -381,10 +381,7 @@ public final class AvatarWebCamera {
     private static func apply(_ output: TrackingOutput) {
         let face: TrackingFrame.Face? = switch output.face {
         case .vcamBlendShape(let values):
-            Tracking.shared.trackedFace(FaceTransformValues.presenting(
-                imageSpaceValues: values,
-                mirrored: Tracking.shared.mirrorsTracking
-            ), mode: .blendShape)
+            Tracking.shared.trackedFace(FaceTransformValues.anatomical(imageSpaceValues: values), mode: .blendShape)
         case .cameraFace(let result):
             cameraFace(result)
         case nil:
@@ -402,14 +399,12 @@ public final class AvatarWebCamera {
     @MainActor
     private static func cameraFace(_ result: CameraFaceTrackingResult) -> TrackingFrame.Face {
         let useEyeTracking = Tracking.shared.useEyeTracking
-        let mirrored = Tracking.shared.mirrorsTracking
         if Tracking.shared.activeFaceMappingMode == .perfectSync {
             return Tracking.shared.trackedFace(FaceTransformValues.perfectSync(
                 translation: result.headTranslation,
                 rotationEuler: result.headRotationEuler,
                 blendShape: result.blendShape,
-                useEyeTracking: useEyeTracking,
-                mirrored: mirrored
+                useEyeTracking: useEyeTracking
             ), mode: .perfectSync)
         } else {
             return Tracking.shared.trackedFace(FaceTransformValues.vcamHeadTransform(
@@ -417,7 +412,6 @@ public final class AvatarWebCamera {
                 rotationEuler: result.headRotationEuler,
                 blendShape: result.blendShape,
                 useEyeTracking: useEyeTracking,
-                mirrored: mirrored,
                 vowel: VowelEstimator.estimate(blendShape: result.blendShape)
             ), mode: .blendShape)
         }

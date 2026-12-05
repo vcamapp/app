@@ -120,8 +120,7 @@ public final class FacialMocapReceiver {
     private func faceConversion() -> FaceResamplerRoute.Conversion? {
         let tracking = Tracking.shared
         guard tracking.faceTrackingMethod == .iFacialMocap, let mode = tracking.activeFaceMappingMode else { return nil }
-        return .init(mode: mode, useEyeTracking: tracking.useEyeTracking, useVowelEstimation: false,
-                     mirrorsTracking: tracking.mirrorsTracking)
+        return .init(mode: mode, useEyeTracking: tracking.useEyeTracking, useVowelEstimation: false)
     }
 
     /// The blend shape array is halved toward the previous packet's before resampling
@@ -129,9 +128,9 @@ public final class FacialMocapReceiver {
                                                previousBlendShape: inout [Float]?) -> [Float] {
         switch conversion.mode {
         case .perfectSync:
-            return data.perfectSync(useEyeTracking: conversion.useEyeTracking, mirrored: conversion.mirrorsTracking)
+            return data.perfectSync(useEyeTracking: conversion.useEyeTracking)
         case .blendShape:
-            let values = data.vcamHeadTransform(useEyeTracking: conversion.useEyeTracking, mirrored: conversion.mirrorsTracking)
+            let values = data.vcamHeadTransform(useEyeTracking: conversion.useEyeTracking)
             let filtered = previousBlendShape.map { vDSP.linearInterpolate($0, values, using: 0.5) } ?? values
             previousBlendShape = filtered
             return filtered

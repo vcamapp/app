@@ -1,20 +1,16 @@
 import VCamEntity
 
-/// Rewrites the blink pair of the face arrays right before they leave for the engine,
-/// so the blink setting applies the same way to every tracking source and mode.
-public enum BlinkSourceValues {
-    /// `values` is laid out in `TrackingMappingEntry.trackingValueKeys(for:)` order and is
-    /// already presented, so once mirrored the subject's eye sits in the opposite slot.
-    public static func applying(_ source: BlinkSource, to values: [Float], mode: TrackingMode, mirrored: Bool) -> [Float] {
+/// Rewrites the blink pair of the face arrays (`FacePresentation`)
+enum BlinkSourceValues {
+    /// `values` is laid out in `TrackingMappingEntry.trackingValueKeys(for:)` order with the subject's own sides
+    static func applying(_ source: BlinkSource, to values: [Float], mode: TrackingMode) -> [Float] {
         let slots = blinkSlots(for: mode)
         var values = values
         switch source {
         case .both:
             break
         case .left, .right:
-            let subjectLeft = mirrored ? slots.right : slots.left
-            let subjectRight = mirrored ? slots.left : slots.right
-            let blink = values[source == .left ? subjectLeft : subjectRight]
+            let blink = values[source == .left ? slots.left : slots.right]
             values[slots.left] = blink
             values[slots.right] = blink
         case .auto:

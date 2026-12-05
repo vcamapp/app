@@ -10,7 +10,6 @@ struct VCamMotionTrackingSettings {
     let isHandTrackingEnabled: Bool
     let useEyeTracking: Bool
     let useVowelEstimation: Bool
-    let mirrorsTracking: Bool
     let handConfiguration: FingerTrackingConfiguration
 }
 
@@ -77,20 +76,15 @@ public final class VCamMotionTracking {
 
     private func faceConversion(settings: VCamMotionTrackingSettings) -> FaceResamplerRoute.Conversion? {
         guard settings.isFaceTrackingEnabled, let mode = Tracking.shared.activeFaceMappingMode else { return nil }
-        return .init(mode: mode, useEyeTracking: settings.useEyeTracking,
-                     useVowelEstimation: settings.useVowelEstimation, mirrorsTracking: settings.mirrorsTracking)
+        return .init(mode: mode, useEyeTracking: settings.useEyeTracking, useVowelEstimation: settings.useVowelEstimation)
     }
 
     nonisolated private static func faceValues(_ data: VCamMotion, conversion: FaceResamplerRoute.Conversion) -> [Float] {
         switch conversion.mode {
         case .perfectSync:
-            data.face.perfectSync(useEyeTracking: conversion.useEyeTracking, mirrored: conversion.mirrorsTracking)
+            data.face.perfectSync(useEyeTracking: conversion.useEyeTracking)
         case .blendShape:
-            data.face.vcamHeadTransform(
-                useEyeTracking: conversion.useEyeTracking,
-                useVowelEstimation: conversion.useVowelEstimation,
-                mirrored: conversion.mirrorsTracking
-            )
+            data.face.vcamHeadTransform(useEyeTracking: conversion.useEyeTracking, useVowelEstimation: conversion.useVowelEstimation)
         }
     }
 

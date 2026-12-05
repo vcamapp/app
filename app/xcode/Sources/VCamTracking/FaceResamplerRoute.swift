@@ -14,7 +14,6 @@ final class FaceResamplerRoute: Sendable {
         var mode: TrackingMode
         var useEyeTracking: Bool
         var useVowelEstimation: Bool
-        var mirrorsTracking: Bool
     }
 
     /// Builds the values of one packet. `previousBlendShape` is for a source that filters its array
@@ -34,7 +33,7 @@ final class FaceResamplerRoute: Sendable {
                 previousBlendShape = nil
             }
             var values = values(conversion, &previousBlendShape)
-            headOrigin.rebase(&values, mirrored: conversion.mirrorsTracking)
+            headOrigin.rebase(&values)
             return values
         }
 

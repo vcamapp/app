@@ -18,29 +18,29 @@ public struct VCamFaceMotion: Equatable, Sendable {
         blendShape.horizontallyMirrored()
     }
 
-    /// The shapes after the same presentation step as `perfectSync`, for senders that forward them by name
-    public func presentedBlendShape(mirrored: Bool) -> BlendShape {
-        FaceTransformValues.presentationBlendShape(anatomicalBlendShape, mirrored: mirrored)
+    /// The shapes `perfectSync` lays out, for senders that forward them by name
+    public var compensatedBlendShape: BlendShape {
+        FaceTransformValues.compensated(anatomicalBlendShape)
     }
 
-    public func vcamHeadTransform(useEyeTracking: Bool, useVowelEstimation: Bool, mirrored: Bool) -> [Float] {
+    /// With the subject's own sides; `FacePresentation` presents it
+    public func vcamHeadTransform(useEyeTracking: Bool, useVowelEstimation: Bool) -> [Float] {
         FaceTransformValues.vcamHeadTransform(
             translation: head.translation,
             rotationEuler: head.rotation.eulerAngles(),
             blendShape: anatomicalBlendShape,
             useEyeTracking: useEyeTracking,
-            mirrored: mirrored,
             vowel: useVowelEstimation ? VowelEstimator.estimate(blendShape: blendShape) : .a
         )
     }
 
-    public func perfectSync(useEyeTracking: Bool, mirrored: Bool) -> [Float] {
+    /// With the subject's own sides; `FacePresentation` presents it
+    public func perfectSync(useEyeTracking: Bool) -> [Float] {
         FaceTransformValues.perfectSync(
             translation: head.translation,
             rotationEuler: head.rotation.eulerAngles(),
             blendShape: anatomicalBlendShape,
-            useEyeTracking: useEyeTracking,
-            mirrored: mirrored
+            useEyeTracking: useEyeTracking
         )
     }
 }

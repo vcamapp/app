@@ -91,24 +91,22 @@ extension FacialMocapData {
         blendShape.horizontallyMirrored()
     }
 
-    package func vcamHeadTransform(useEyeTracking: Bool, mirrored: Bool) -> [Float] {
+    package func vcamHeadTransform(useEyeTracking: Bool) -> [Float] {
         FaceTransformValues.vcamHeadTransform(
             translation: head.translation,
             rotationEuler: head.rotation,
             blendShape: anatomicalBlendShape,
             useEyeTracking: useEyeTracking,
-            mirrored: mirrored,
             vowel: VowelEstimator.estimate(blendShape: blendShape)
         )
     }
 
-    package func perfectSync(useEyeTracking: Bool, mirrored: Bool) -> [Float] {
+    package func perfectSync(useEyeTracking: Bool) -> [Float] {
         FaceTransformValues.perfectSync(
             translation: head.translation,
             rotationEuler: head.rotation,
             blendShape: anatomicalBlendShape,
-            useEyeTracking: useEyeTracking,
-            mirrored: mirrored
+            useEyeTracking: useEyeTracking
         )
     }
 }

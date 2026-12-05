@@ -12,7 +12,7 @@ struct TrackingDeliveryTests {
     private static func settings(handTracking: Bool) -> VCamMotionTrackingSettings {
         .init(
             isFaceTrackingEnabled: false, isHandTrackingEnabled: handTracking, useEyeTracking: false,
-            useVowelEstimation: false, mirrorsTracking: false, handConfiguration: (open: 0.1, close: 0.9, isFingerEnabled: true)
+            useVowelEstimation: false, handConfiguration: (open: 0.1, close: 0.9, isFingerEnabled: true)
         )
     }
 
@@ -29,8 +29,8 @@ struct TrackingDeliveryTests {
             Tracking.shared.sendFaceValues(values, mode: mode)
         }
 
-        let expected = BlinkSourceValues.applying(
-            Tracking.shared.blinkSource, to: values, mode: mode, mirrored: Tracking.shared.mirrorsTracking)
+        let expected = FacePresentation.presenting(
+            values, mode: mode, blinkSource: Tracking.shared.blinkSource, mirrored: Tracking.shared.mirrorsTracking)
         #expect(backend.deliveries == [.face(expected, mode: mode)])
     }
 

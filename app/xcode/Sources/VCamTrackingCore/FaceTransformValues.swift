@@ -2,27 +2,38 @@ import SIMDCompat
 import VCamEntity
 import VCamMotionV1
 
-/// Inputs use the subject's own anatomical sides for the head pose, the sided shapes and
-/// the gaze alike (see `VCamFaceMotion.anatomicalBlendShape`).
+/// Builds the face arrays with the subject's own anatomical sides for the head pose, the sided
+/// shapes and the gaze alike (see `VCamFaceMotion.anatomicalBlendShape`). `FacePresentation` mirrors
+/// them once, right before they leave for the avatar.
 ///
 /// Mirroring flips all of those channels together: flipping only some would make a wink
 /// close the eye on the opposite side of the screen from the head turn.
 package enum FaceTransformValues {
     /// Positions in `TrackingMappingEntry.trackingValueKeys(for: .blendShape)` order
     private enum LegacyIndex {
-        package static let posX = 0
-        package static let yaw = 4
-        package static let roll = 5
-        package static let blinkLeft = 6
-        package static let blinkRight = 7
-        package static let eyeX = 9
+        static let posX = 0
+        static let yaw = 4
+        static let roll = 5
+        static let blinkLeft = 6
+        static let blinkRight = 7
+        static let eyeX = 9
+    }
+
+    /// Positions in `TrackingMappingEntry.trackingValueKeys(for: .perfectSync)` order
+    private enum PerfectSyncIndex {
+        static let posX = 0
+        static let yaw = 4
+        static let roll = 5
+        static let gazeX = 6
+        /// The shapes follow in `BlendShape.wireOrder`
+        static let firstShape = 8
     }
 
     package static func vcamHeadTransform(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>,
-                                  blendShape: BlendShape, useEyeTracking: Bool, mirrored: Bool, vowel: Vowel) -> [Float] {
-        let blendShape = presentationBlendShape(blendShape, mirrored: mirrored)
+                                          blendShape: BlendShape, useEyeTracking: Bool, vowel: Vowel) -> [Float] {
+        let blendShape = compensated(blendShape)
         let gaze = gaze(of: blendShape, useEyeTracking: useEyeTracking)
-        var values = headPoseValues(translation: translation, rotationEuler: rotationEuler, mirrored: mirrored)
+        var values = headPoseValues(translation: translation, rotationEuler: rotationEuler)
         values += [
             blendShape.eyeBlinkLeft,
             blendShape.eyeBlinkRight,
@@ -35,10 +46,10 @@ package enum FaceTransformValues {
     }
 
     package static func perfectSync(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>,
-                            blendShape: BlendShape, useEyeTracking: Bool, mirrored: Bool) -> [Float] {
-        let blendShape = presentationBlendShape(blendShape, mirrored: mirrored)
+                                    blendShape: BlendShape, useEyeTracking: Bool) -> [Float] {
+        let blendShape = compensated(blendShape)
         let gaze = gaze(of: blendShape, useEyeTracking: useEyeTracking)
-        var values = headPoseValues(translation: translation, rotationEuler: rotationEuler, mirrored: mirrored)
+        var values = headPoseValues(translation: translation, rotationEuler: rotationEuler)
         values += [gaze.x, gaze.y]
         blendShape.appendWireOrderValues(to: &values, useEyeTracking: useEyeTracking)
         return values
@@ -51,34 +62,44 @@ package enum FaceTransformValues {
         useEyeTracking ? blendShape.lookAtPoint : .zero
     }
 
-    private static func headPoseValues(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>, mirrored: Bool) -> [Float] {
-        [
-            mirrored ? -translation.x : translation.x, translation.y, translation.z,
-            rotationEuler.x,
-            mirrored ? -rotationEuler.y : rotationEuler.y,
-            mirrored ? -rotationEuler.z : rotationEuler.z,
-        ]
+    private static func headPoseValues(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>) -> [Float] {
+        [translation.x, translation.y, translation.z, rotationEuler.x, rotationEuler.y, rotationEuler.z]
     }
 
-    /// The blink compensation runs first, on anatomical values, so each blink pairs
-    /// with its own eye's downward gaze regardless of the presentation.
-    package static func presentationBlendShape(_ blendShape: BlendShape, mirrored: Bool) -> BlendShape {
-        let compensated = blendShape.compensatingBlinkForDownwardGaze()
-        return mirrored ? compensated.horizontallyMirrored() : compensated
+    /// The shapes the builders pass on. The blink compensation runs on anatomical values,
+    /// so each blink pairs with its own eye's downward gaze regardless of the presentation.
+    package static func compensated(_ blendShape: BlendShape) -> BlendShape {
+        blendShape.compensatingBlinkForDownwardGaze()
     }
 
     /// The Vision camera path builds its array in image space, so its head components and
-    /// pupil-based gaze are already mirrored while its blinks are anatomical: Vision names
+    /// pupil-based gaze come mirrored while its blinks are anatomical: Vision names
     /// its landmarks after the subject's own sides.
-    package static func presenting(imageSpaceValues: [Float], mirrored: Bool) -> [Float] {
+    package static func anatomical(imageSpaceValues: [Float]) -> [Float] {
         var values = imageSpaceValues
-        if mirrored {
+        for index in [LegacyIndex.posX, LegacyIndex.yaw, LegacyIndex.roll, LegacyIndex.eyeX] {
+            values[index].negate()
+        }
+        return values
+    }
+
+    /// The mirrored presentation of an array the builders made: the same flip as `BlendShape.horizontallyMirrored()`
+    /// together with the head turning the other way
+    package static func mirrored(_ values: [Float], mode: TrackingMode) -> [Float] {
+        var values = values
+        switch mode {
+        case .blendShape:
+            for index in [LegacyIndex.posX, LegacyIndex.yaw, LegacyIndex.roll, LegacyIndex.eyeX] {
+                values[index].negate()
+            }
             values.swapAt(LegacyIndex.blinkLeft, LegacyIndex.blinkRight)
-        } else {
-            values[LegacyIndex.posX].negate()
-            values[LegacyIndex.yaw].negate()
-            values[LegacyIndex.roll].negate()
-            values[LegacyIndex.eyeX].negate()
+        case .perfectSync:
+            for index in [PerfectSyncIndex.posX, PerfectSyncIndex.yaw, PerfectSyncIndex.roll, PerfectSyncIndex.gazeX] {
+                values[index].negate()
+            }
+            for (left, right) in BlendShape.horizontallyMirroredWirePairs {
+                values.swapAt(PerfectSyncIndex.firstShape + left, PerfectSyncIndex.firstShape + right)
+            }
         }
         return values
     }

@@ -267,9 +267,10 @@ public final class Tracking {
         AvatarBackends.current.apply(.useBlinker(isBlinkerUsed))
     }
 
-    /// Every face source goes through here so the blink setting applies regardless of the source and mode
+    /// Every face source goes through here so the blink and mirroring settings apply regardless of the source and mode.
+    /// `values` has the subject's own sides, as `FaceTransformValues` builds them
     public func trackedFace(_ values: [Float], mode: TrackingMode) -> TrackingFrame.Face {
-        .init(values: BlinkSourceValues.applying(blinkSource, to: values, mode: mode, mirrored: mirrorsTracking), mode: mode)
+        .init(values: FacePresentation.presenting(values, mode: mode, blinkSource: blinkSource, mirrored: mirrorsTracking), mode: mode)
     }
 
     public func sendFaceValues(_ values: [Float], mode: TrackingMode) {
@@ -463,7 +464,6 @@ public final class Tracking {
                 isHandTrackingEnabled: usesVCamMocapHandTracking,
                 useEyeTracking: useEyeTracking,
                 useVowelEstimation: useVowelEstimation,
-                mirrorsTracking: mirrorsTracking,
                 handConfiguration: webCamera.handTracking.configuration
             )
         }
