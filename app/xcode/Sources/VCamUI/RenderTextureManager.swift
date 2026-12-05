@@ -9,8 +9,8 @@ public final class RenderTextureManager {
     private var recorders: [Int32: any RenderTextureRenderer] = [:]
     private var textures: [Int32: any MTLTexture] = [:]
     /// A new texture holds whatever its memory last held, often the texture of an object the
-    /// previous scene freed, and the compositor reads it from another command queue. So it is
-    /// published only once its first write has completed on the GPU.
+    /// previous scene freed, and the compositor may read it before its first write is committed.
+    /// So it is published only once that write has completed on the GPU.
     private var unwrittenTextures: [Int32: any MTLTexture] = [:]
     private var staticTextureWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     /// Renderers whose pixels outgrew the texture on screen, until a texture of the new size is written
@@ -20,7 +20,10 @@ public final class RenderTextureManager {
     private let mtlDevice = MTLCreateSystemDefaultDevice()!
     // Streaming inputs differ every frame, so intermediate caching only wastes memory
     private lazy var ciContext = CIContext(mtlDevice: mtlDevice, options: [.cacheIntermediates: false, .name: "RenderTextureManager"])
-    private lazy var commandQueue = mtlDevice.makeCommandQueue()!
+    /// Streams rewrite their texture in place every frame, and Metal orders a write before a read of
+    /// the same texture only within one queue, so a reader encodes on this queue to never see a
+    /// texture half-written
+    public private(set) lazy var commandQueue = mtlDevice.makeCommandQueue()!
 
     public func add(_ recorder: any RenderTextureRenderer) -> Int32 {
         let id = Int32.random(in: 0..<Int32.max)
