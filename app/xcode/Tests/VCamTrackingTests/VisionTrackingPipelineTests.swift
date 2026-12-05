@@ -47,6 +47,30 @@ struct VisionTrackingPipelineTests {
     }
 
     @Test
+    func faceLandmarksOnlyAnchorHandsWhenNothingReadsTheFace() {
+        var configuration = makeConfiguration(usage: .handTracking)
+        configuration.usesAlternativeHandMapper = true
+        #expect(configuration.needsFaceLandmarksOnlyForHandAnchor)
+
+        var faceConfiguration = makeConfiguration(usage: [.faceTracking, .handTracking])
+        faceConfiguration.usesAlternativeHandMapper = true
+        #expect(!faceConfiguration.needsFaceLandmarksOnlyForHandAnchor)
+
+        var emotionConfiguration = makeConfiguration(usage: .handTracking, isEmotionEnabled: true)
+        emotionConfiguration.usesAlternativeHandMapper = true
+        #expect(!emotionConfiguration.needsFaceLandmarksOnlyForHandAnchor)
+
+        #expect(!makeConfiguration(usage: .handTracking).needsFaceLandmarksOnlyForHandAnchor)
+    }
+
+    @Test
+    func handAnchorRefreshesOnTheFirstFrameAndThenAtItsInterval() {
+        var cadence = HandAnchorCadence()
+        let refreshes = (0..<7).map { _ in cadence.refreshesAnchor() }
+        #expect(refreshes == (0..<7).map { $0 % HandAnchorCadence.framesBetweenRefreshes == 0 })
+    }
+
+    @Test
     func captureUsesBGRAOnlyWhileAlternativeHandMapperIsActive() {
         var configuration = makeConfiguration(usage: .handTracking)
         configuration.usesAlternativeHandMapper = true

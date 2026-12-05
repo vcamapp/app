@@ -72,6 +72,11 @@ struct VisionTrackingConfigurationSnapshot: Sendable, Equatable {
         shouldOutputFace || shouldUseAlternativeHandMapper
     }
 
+    /// Nothing reads the face itself; the landmarks only anchor the alternative hand backend
+    var needsFaceLandmarksOnlyForHandAnchor: Bool {
+        shouldUseAlternativeHandMapper && !shouldOutputFace && !isEmotionEnabled
+    }
+
     var needsHandPose: Bool {
         shouldOutputHands || shouldOutputFingers
     }
@@ -166,6 +171,7 @@ actor VisionTrackingPipeline {
     private let frameStream: VisionFrameStream
     private var processingTask: Task<Void, Never>?
     private var faceMapper = FaceObservationMapper()
+    private var handAnchorCadence = HandAnchorCadence()
     private let handProcessor: HandProcessor
     private let faceTrackingProviderFactory: (@Sendable () -> sending any FaceTrackingProvider)?
     private var alternativeFaceProvider: (any FaceTrackingProvider)?
@@ -253,10 +259,13 @@ actor VisionTrackingPipeline {
                 let hands = try await handProcessor.process(frame, face: nil)
                 return makeOutput(face: (nil, nil), hands: hands)
             }
-            // The hand backend anchors to the previous frame's face observation;
-            // the anchor is smoothed and gated, so the one-frame lag is negligible
+            // The hand backend anchors to the latest face observation, from the previous frame or,
+            // when the face only anchors the hands, a few frames back
             let latestFace = faceMapper.latestFace
             async let hands = handProcessor.process(frame, face: latestFace)
+            if configuration.needsFaceLandmarksOnlyForHandAnchor, !handAnchorCadence.refreshesAnchor() {
+                return makeOutput(face: (nil, nil), hands: try await hands)
+            }
             let face = try await processFace(frame, configuration: configuration)
             return makeOutput(face: face, hands: try await hands)
         }
