@@ -10,16 +10,20 @@ public struct ColorEditField: View {
     @Binding var value: Color
 
     public var body: some View {
-        ColorPicker(selection: $value) {
+        LabeledContent {
+            // Forms line up the label with the control's first text baseline, which a color well puts
+            // at its bottom edge, so a line of hidden text gives the well a baseline at its center
+            ZStack {
+                Text(verbatim: " ").bold()
+                    .hidden()
+                ColorPicker(selection: $value) {
+                    Text(label)
+                }
+                .labelsHidden()
+            }
+        } label: {
             Text(label).bold()
                 .lineLimit(1)
-                .modifier { view in
-                    if #available(macOS 26.0, *) {
-                        view.offset(x: 0, y: -8)
-                    } else {
-                        view
-                    }
-                }
         }
     }
 }
