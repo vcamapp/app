@@ -20,7 +20,6 @@ public enum AvatarControl {
         }
     }
 
-    /// Only for a listener, since the engine path that has no listener never reports the end
     private static func noteLoadStarted(_ avatarId: UUID?) {
         if onLoad != nil {
             loadsInProgress.append(avatarId)
