@@ -221,14 +221,34 @@ public extension VCamScene {
 
     /// The light that falls on the avatars, fixed to the background so it keeps matching it: a 2D background
     /// stays in front of the camera however the camera turns around the avatar, so the light stays with the camera too.
-    /// The light's color and intensity belong to the display parameters instead
+    /// A scene without it lights the avatars with the color and intensity of the display parameters
     struct Lighting: Codable, Equatable, Sendable {
-        public init(azimuth: Float, elevation: Float, shadow: Float, shadowColor: VCamColor, rim: Rim?) {
+        public init(
+            azimuth: Float, elevation: Float, shadow: Float, shadowColor: VCamColor, rim: Rim?,
+            color: VCamColor = .white, intensity: Float = 1, castsShadows: Bool = false, showsGroundShadow: Bool = false
+        ) {
             self.azimuth = azimuth
             self.elevation = elevation
             self.shadow = shadow
             self.shadowColor = shadowColor
             self.rim = rim
+            self.color = color
+            self.intensity = intensity
+            self.castsShadows = castsShadows
+            self.showsGroundShadow = showsGroundShadow
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            azimuth = try container.decode(Float.self, forKey: .azimuth)
+            elevation = try container.decode(Float.self, forKey: .elevation)
+            shadow = try container.decode(Float.self, forKey: .shadow)
+            shadowColor = try container.decode(VCamColor.self, forKey: .shadowColor)
+            rim = try container.decodeIfPresent(Rim.self, forKey: .rim)
+            color = try container.decodeIfPresent(VCamColor.self, forKey: .color) ?? .white
+            intensity = try container.decodeIfPresent(Float.self, forKey: .intensity) ?? 1
+            castsShadows = try container.decodeIfPresent(Bool.self, forKey: .castsShadows) ?? false
+            showsGroundShadow = try container.decodeIfPresent(Bool.self, forKey: .showsGroundShadow) ?? false
         }
 
         /// Degrees around the avatar as seen from the background: 0 lights it from the camera's side,
@@ -238,8 +258,17 @@ public extension VCamScene {
         public var elevation: Float
         /// 0...1: 0 lights the avatar evenly, 1 leaves the side away from the light unlit
         public var shadow: Float
+        /// The color of the shadow at the feet. The shadows the hair, the clothes and the body cast take on its hue
         public var shadowColor: VCamColor
         public var rim: Rim?
+        /// The color of the key light
+        public var color: VCamColor
+        /// The intensity of the key light, 1 by default
+        public var intensity: Float
+        /// Whether the hair, the clothes and the body cast shadows over the avatar
+        public var castsShadows: Bool
+        /// Whether the avatar casts a shadow on the floor at its feet
+        public var showsGroundShadow: Bool
 
         /// A light from behind that outlines the avatar's silhouette
         public struct Rim: Codable, Equatable, Sendable {

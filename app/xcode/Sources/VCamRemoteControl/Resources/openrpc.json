@@ -3472,11 +3472,32 @@
             "description": "From 0 to 1: 0 lights the avatar evenly, 1 leaves the side away from the light unlit."
           },
           "shadowColor": {
-            "type": "string"
+            "type": "string",
+            "description": "The color of the shadow at the feet. The shadows the hair, the clothes and the body cast take on its hue."
           },
           "rim": {
             "$ref": "#/components/schemas/SceneLightingRim",
             "description": "A light from behind that outlines the silhouette. Absent turns it off."
+          },
+          "color": {
+            "type": "string",
+            "description": "The color of the key light. Absent is white.",
+            "x-vcam-since": "0.1.1"
+          },
+          "intensity": {
+            "type": "number",
+            "description": "The intensity of the key light, from 0. Absent is 1.",
+            "x-vcam-since": "0.1.1"
+          },
+          "castsShadows": {
+            "type": "boolean",
+            "description": "Whether the hair, the clothes and the body cast shadows over the avatar. The MToon shader does not draw them. Absent is false.",
+            "x-vcam-since": "0.1.1"
+          },
+          "showsGroundShadow": {
+            "type": "boolean",
+            "description": "Whether the avatar casts a shadow on the floor at its feet. Absent is false.",
+            "x-vcam-since": "0.1.1"
           }
         }
       },

@@ -15,21 +15,33 @@ enum SceneLightingMapping {
             shadow: Float(lighting.shadow),
             shadowColor: try TextStyleMapping.color(lighting.shadowColor),
             rim: try lighting.rim.map { rim in
-                guard rim.intensity.isFinite, rim.intensity >= 0 else {
-                    throw TextStyleMapping.invalidParameter("intensity", "expected a non-negative number")
-                }
-                return .init(color: try TextStyleMapping.color(rim.color), intensity: Float(rim.intensity))
-            }
+                .init(color: try TextStyleMapping.color(rim.color), intensity: try intensity(rim.intensity))
+            },
+            color: try lighting.color.map(TextStyleMapping.color) ?? .white,
+            intensity: try lighting.intensity.map(intensity) ?? 1,
+            castsShadows: lighting.castsShadows ?? false,
+            showsGroundShadow: lighting.showsGroundShadow ?? false
         )
     }
 
     static func apiLighting(_ lighting: VCamScene.Lighting) -> SceneLighting {
         SceneLighting(
             azimuth: Double(lighting.azimuth),
+            castsShadows: lighting.castsShadows,
+            color: TextStyleMapping.hex(lighting.color),
             elevation: Double(lighting.elevation),
+            intensity: Double(lighting.intensity),
             rim: lighting.rim.map { SceneLightingRim(color: TextStyleMapping.hex($0.color), intensity: Double($0.intensity)) },
             shadow: Double(lighting.shadow),
-            shadowColor: TextStyleMapping.hex(lighting.shadowColor)
+            shadowColor: TextStyleMapping.hex(lighting.shadowColor),
+            showsGroundShadow: lighting.showsGroundShadow
         )
+    }
+
+    private static func intensity(_ value: Double) throws -> Float {
+        guard value.isFinite, value >= 0 else {
+            throw TextStyleMapping.invalidParameter("intensity", "expected a non-negative number")
+        }
+        return Float(value)
     }
 }

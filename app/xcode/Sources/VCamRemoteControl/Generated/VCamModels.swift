@@ -191,19 +191,32 @@ package struct Scene: Codable, Hashable, Sendable {
 package struct SceneLighting: Codable, Hashable, Sendable {
     /// Degrees around the avatar as seen from the background: 0 lights it from the camera's side, negative from the left of the screen, 180 from behind.
     package var azimuth: Double
+    /// Whether the hair, the clothes and the body cast shadows over the avatar. The MToon shader does not draw them. Absent is false.
+    package var castsShadows: Bool?
+    /// The color of the key light. Absent is white.
+    package var color: String?
     /// Degrees above the horizon: 90 is straight overhead.
     package var elevation: Double
+    /// The intensity of the key light, from 0. Absent is 1.
+    package var intensity: Double?
     package var rim: SceneLightingRim?
     /// From 0 to 1: 0 lights the avatar evenly, 1 leaves the side away from the light unlit.
     package var shadow: Double
+    /// The color of the shadow at the feet. The shadows the hair, the clothes and the body cast take on its hue.
     package var shadowColor: String
+    /// Whether the avatar casts a shadow on the floor at its feet. Absent is false.
+    package var showsGroundShadow: Bool?
 
-    package init(azimuth: Double, elevation: Double, rim: SceneLightingRim? = nil, shadow: Double, shadowColor: String) {
+    package init(azimuth: Double, castsShadows: Bool? = nil, color: String? = nil, elevation: Double, intensity: Double? = nil, rim: SceneLightingRim? = nil, shadow: Double, shadowColor: String, showsGroundShadow: Bool? = nil) {
         self.azimuth = azimuth
+        self.castsShadows = castsShadows
+        self.color = color
         self.elevation = elevation
+        self.intensity = intensity
         self.rim = rim
         self.shadow = shadow
         self.shadowColor = shadowColor
+        self.showsGroundShadow = showsGroundShadow
     }
 }
 
