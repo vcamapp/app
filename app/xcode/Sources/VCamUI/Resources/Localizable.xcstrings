@@ -3382,6 +3382,29 @@
         }
       }
     },
+    "failedToAddImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to add the image."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を追加できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지를 추가하지 못했습니다."
+          }
+        }
+      }
+    },
     "failedToAddModel": {
       "extractionState": "manual",
       "localizations": {

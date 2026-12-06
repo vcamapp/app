@@ -143,6 +143,27 @@ struct VideoFileRendererTests {
     }
 
     @Test
+    func aHiddenVideoSendsNoFramesUntilShown() async throws {
+        let url = try await Self.writeVideo(name: "hidden-frames.mp4", seconds: 3)
+        let renderer = VideoFileRenderer(url: url, size: .init(width: 64, height: 32), isLooping: true, isMuted: true)
+        defer { renderer.stopRendering() }
+        var frames = 0
+        renderer.setRenderTexture { _ in frames += 1 }
+        try await waitUntil { frames > 0 }
+
+        renderer.isObjectHidden = true
+        try await Task.sleep(for: .milliseconds(200))
+        let hiddenFrames = frames
+        renderer.seek(to: 2)
+        try await Task.sleep(for: .milliseconds(500))
+
+        #expect(frames == hiddenFrames)
+
+        renderer.isObjectHidden = false
+        try await waitUntil { frames > hiddenFrames }
+    }
+
+    @Test
     func theLengthComesFromTheFile() async throws {
         let url = try await Self.writeVideo(name: "length.mp4", seconds: 1)
         let renderer = VideoFileRenderer(url: url, size: .init(width: 64, height: 32), isLooping: false, isMuted: true)

@@ -11,7 +11,7 @@ import FoundationEssentials
 import Foundation
 #endif
 
-public struct ImageFilterConfiguration: Codable, Sendable {
+public struct ImageFilterConfiguration: Codable, Equatable, Sendable {
     public init(filters: [ImageFilterConfiguration.Filter]) {
         self.filters = filters
     }

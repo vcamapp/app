@@ -3,7 +3,7 @@ import VCamEntity
 
 public extension WebRenderer.Resource {
     /// The object only ever has one of the two set
-    init(web: SceneObject.Web) {
+    init(web: VCamScene.Web) {
         if let url = web.url {
             self = .url(url)
         } else {

@@ -61,6 +61,21 @@ public final class ScreenRecorder: NSObject {
         var croppedCIImage: CIImage {
             CIImage(ioSurface: surfaceRef).cropped(to: contentRect.applying(.init(scaleX: scaleFactor, y: scaleFactor)))
         }
+
+        /// The same pixels as `croppedCIImage` cropped to `crop`, as a part of the surface
+        func surfaceFrame(crop: CGRect) -> SurfaceFrame? {
+            guard let pixelBuffer = retainedSampleBuffer.imageBuffer else { return nil }
+            let content = contentRect.applying(.init(scaleX: scaleFactor, y: scaleFactor))
+            let surfaceHeight = CGFloat(IOSurfaceGetHeight(surfaceRef))
+            // Core Image counts rows from the bottom of the surface, and the crop from the top of the content
+            let region = CGRect(
+                x: crop.minX * content.width,
+                y: surfaceHeight - content.height + crop.minY * content.height,
+                width: crop.width * content.width,
+                height: crop.height * content.height
+            )
+            return SurfaceFrame(pixelBuffer: pixelBuffer, region: region, contentSize: content.size, owner: retainedSampleBuffer)
+        }
     }
 
     struct ScreenRecorderError: LocalizedError {
@@ -72,6 +87,7 @@ public final class ScreenRecorder: NSObject {
     }
 
     @ObservationIgnored private var didVideoOutput: (@MainActor (CapturedFrame) -> Void)?
+    @ObservationIgnored private var surfaceOutput: ((SurfaceFrame) -> Void)?
     @ObservationIgnored private var didAudioOutput: (@MainActor (CMSampleBuffer) -> Void)?
     /// Frames for a live preview are delivered through a callback rather than an observable
     /// property, so that the preview doesn't re-render its SwiftUI hierarchy at capture rate
@@ -213,6 +229,11 @@ public final class ScreenRecorder: NSObject {
             streamConfig.height = display.height * 2
         }
 
+        // The compositor reads the surface as sRGB without a conversion of its own
+        if let name = CGColorSpace.sRGB.name {
+            streamConfig.colorSpaceName = name
+        }
+
         // Increase the depth of the frame queue to ensure high fps at the expense of increasing
         // the memory footprint of WindowServer.
         streamConfig.queueDepth = 5
@@ -293,11 +314,19 @@ extension ScreenRecorder: SCStreamDelegate {
     }
 }
 
-extension ScreenRecorder: RenderTextureRenderer {
+extension ScreenRecorder: SurfaceFrameSource {
+    public func setSurfaceOutput(_ output: @escaping (SurfaceFrame) -> Void) {
+        surfaceOutput = output
+    }
+
     public func setRenderTexture(updator: @escaping (CIImage) -> Void) {
         didVideoOutput = { [weak self] frame in
             guard let self = self else { return }
-            updator(filtered(frame.croppedCIImage))
+            if filter == nil, let surfaceOutput, let surfaceFrame = frame.surfaceFrame(crop: cropRect) {
+                surfaceOutput(surfaceFrame)
+            } else {
+                updator(filtered(frame.croppedCIImage))
+            }
         }
         Task {
             await refreshScreen() // Call this because if not updated, the screen may become transparent when added.

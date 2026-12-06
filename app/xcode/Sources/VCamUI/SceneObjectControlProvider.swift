@@ -30,7 +30,7 @@ struct SceneObjectControlProvider: SceneObjectControlling {
                 name: object.name,
                 isHidden: object.isHidden,
                 isLocked: object.isLocked,
-                placement: object.type.normalizedPlacement
+                placement: object.placement
             )
         }
     }
@@ -41,7 +41,7 @@ struct SceneObjectControlProvider: SceneObjectControlling {
         case .image: .image
         case .video: .video
         case .screen: .screen
-        case .videoCapture: .videoCapture
+        case .captureDevice: .videoCapture
         case .web: .web
         case .text: .text
         case .wind: .wind
@@ -59,24 +59,26 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     }
 
     func update(id: Int32, change: SceneObjectControl.Change) throws {
-        var object = try object(id: id)
+        let object = try object(id: id)
         guard !object.isLocked || change.isAllowedWhileLocked else { throw SceneObjectControlError.locked }
 
-        if let placement = change.placement {
+        let placement = try change.placement.map { try target(of: $0, for: object) }
+        if placement != nil {
             placementAnimations.slots[id]?.cancel()
-            object.type.normalizedPlacement = try target(of: placement, for: object)
         }
-        if let name = change.name {
-            object.name = name
+        manager.mutate(id: id) {
+            if let placement {
+                $0.placement = placement
+            }
+            if let name = change.name {
+                $0.name = name
+            }
+            if let isLocked = change.isLocked {
+                $0.isLocked = isLocked
+            }
         }
-        if let isLocked = change.isLocked {
-            object.isLocked = isLocked
-        }
-
-        if change.placement != nil {
-            commitPlacement(of: object)
-        } else {
-            manager.didChange(object)
+        if placement != nil {
+            manager.didEditGeometry(id: id)
         }
         if let isHidden = change.isHidden {
             visibilityAnimations.slots[id]?.cancel()
@@ -115,22 +117,19 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     func animatePlacement(id: Int32, placement: SceneObjectControl.PlacementChange, animation: ControlAnimation) async throws {
         let object = try unlockedObject(id: id)
         let target = try target(of: placement, for: object)
-        guard let start = object.type.normalizedPlacement else { throw SceneObjectControlError.noPlacement }
+        guard let start = object.placement else { throw SceneObjectControlError.noPlacement }
 
         let finished = await placementAnimations.slot(id: id).run(animation) { progress in
             // The object may be gone by now, along with the scene it was in
-            guard manager.objects.find(byId: id) != nil else { return }
-            object.type.normalizedPlacement = start.interpolated(to: target, progress: progress)
+            manager.mutate(id: id, isLive: true) { $0.placement = start.interpolated(to: target, progress: progress) }
         }
         guard finished else { return }
         placementAnimations.slots[id] = nil
-        if let current = manager.objects.find(byId: id) {
-            commitPlacement(of: current)
-        }
+        manager.didEditGeometry(id: id)
     }
 
     private func target(of placement: SceneObjectControl.PlacementChange, for object: SceneObject) throws -> CGRect {
-        guard let current = object.type.normalizedPlacement else { throw SceneObjectControlError.noPlacement }
+        guard let current = object.placement else { throw SceneObjectControlError.noPlacement }
         let width = placement.width ?? current.width
         return CGRect(
             x: placement.x ?? current.origin.x,
@@ -138,15 +137,6 @@ struct SceneObjectControlProvider: SceneObjectControlling {
             width: width,
             height: current.height * width / current.width
         )
-    }
-
-    private func commitPlacement(of object: SceneObject) {
-        if case .text = object.type {
-            // Text re-rasterizes at its new size so that the glyphs stay crisp
-            manager.update(object)
-        } else {
-            manager.didChange(object)
-        }
     }
 
     func move(id: Int32, toIndex index: Int) throws {
@@ -157,8 +147,8 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     }
 
     func duplicate(id: Int32) async throws -> Int32 {
-        let object = try object(id: id)
-        guard let duplicatedId = await manager.duplicate(object) else { throw SceneObjectControlError.notDuplicable }
+        _ = try object(id: id)
+        guard let duplicatedId = await manager.duplicate(id: id) else { throw SceneObjectControlError.notDuplicable }
         return duplicatedId
     }
 
@@ -194,12 +184,11 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     }
 
     func updateText(id: Int32, configuration: TextObjectConfiguration) throws {
-        let object = try unlockedObject(id: id)
-        let text = try text(of: object)
-        manager.updateText(configuration, of: object, payload: text)
+        _ = try text(of: unlockedObject(id: id))
+        manager.updateText(configuration, id: id)
     }
 
-    private func text(of object: SceneObject) throws -> SceneObject.Text {
+    private func text(of object: SceneObject) throws -> VCamScene.Text {
         guard case let .text(text) = object.type else { throw SceneObjectControlError.typeMismatch }
         return text
     }
@@ -218,9 +207,7 @@ struct SceneObjectControlProvider: SceneObjectControlling {
 
     func addImage(fileURL: URL) throws -> Int32 {
         guard CIImage(contentsOf: fileURL) != nil else { throw SceneObjectControlError.invalidImage }
-        // The renderer reads the file lazily, so it can't keep pointing at a file the caller removes
-        let url = try VCamSceneDataStore(sceneId: SceneManager.shared.currentSceneId).copyData(fromURL: fileURL)
-        return manager.addImage(url: url)
+        return try manager.addImage(url: fileURL)
     }
 
     func addWeb(url: URL, size: CGSize, fps: Int) -> Int32 {
@@ -230,15 +217,14 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     func updateWeb(id: Int32, url: URL?, size: CGSize?, fps: Int?) throws {
         let object = try unlockedObject(id: id)
         guard case let .web(web) = object.type else { throw SceneObjectControlError.typeMismatch }
-        if let url {
-            web.url = url
-            web.path = nil
-        }
-        if let fps {
-            web.fps = fps
-        }
-        let renderer = WebRenderer(resource: .init(web: web), size: size ?? web.textureSize, fps: web.fps, css: web.css, js: web.js)
-        manager.replaceRenderer(renderer, of: object)
+        let renderer = WebRenderer(
+            resource: url.map { .url($0) } ?? .init(web: web),
+            size: size ?? web.texture.textureSize,
+            fps: fps ?? web.fps,
+            css: web.css,
+            js: web.js
+        )
+        manager.replaceWeb(renderer, id: id)
     }
 
     func addVideo(fileURL: URL, isLooping: Bool, isMuted: Bool) async throws -> Int32 {
@@ -261,9 +247,9 @@ struct SceneObjectControlProvider: SceneObjectControlling {
     }
 
     func updateVideo(id: Int32, change: SceneObjectControl.VideoChange) throws {
-        let object = try unlockedObject(id: id)
+        _ = try unlockedObject(id: id)
         let (_, renderer) = try video(id: id)
-        manager.setVideoOptions(of: object, isLooping: change.isLooping, isMuted: change.isMuted)
+        manager.setVideoOptions(id: id, isLooping: change.isLooping, isMuted: change.isMuted)
         if let time = change.time {
             renderer.seek(to: time)
         }
@@ -272,8 +258,8 @@ struct SceneObjectControlProvider: SceneObjectControlling {
         }
     }
 
-    private func video(id: Int32) throws -> (SceneObject.Video, VideoFileRenderer) {
-        guard case let .video(video) = try object(id: id).type,
+    private func video(id: Int32) throws -> (VCamScene.Video, VideoFileRenderer) {
+        guard case let .video(_, video) = try object(id: id).type,
               let renderer = RenderTextureManager.shared.drawer(id: id) as? VideoFileRenderer
         else { throw SceneObjectControlError.typeMismatch }
         return (video, renderer)

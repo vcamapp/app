@@ -21,9 +21,7 @@ public struct VCamSceneListView: View {
                         placeholder: String(localized: .scene),
                         editingId: $editingId,
                         selectedId: selectedId
-                    ) {
-                        try? SceneManager.shared.saveCurrentSceneAndObjects()
-                    }
+                    )
                     .modifier(EditSceneViewModifier(scene: scene))
                     .tag(scene.id)
                 }

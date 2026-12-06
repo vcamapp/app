@@ -17,7 +17,15 @@ public final class RenderTextureManager {
     private var pendingResizes: Set<Int32> = []
     /// Where the texture on screen was drawn before its content changed, see `holdPlacement`
     private var heldPlacements: [Int32: CGRect] = [:]
+    /// Frames shown from the source's own surface instead of the object's texture.
+    /// The frame before stays alive too, as the GPU may still be reading it when the next one arrives
+    private var surfaceContents: [Int32: (current: SurfaceContent, previous: SurfaceContent?)] = [:]
     private let mtlDevice = MTLCreateSystemDefaultDevice()!
+    private lazy var surfaceTextureCache: CVMetalTextureCache? = {
+        var cache: CVMetalTextureCache?
+        CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, mtlDevice, nil, &cache)
+        return cache
+    }()
     // Streaming inputs differ every frame, so intermediate caching only wastes memory
     private lazy var ciContext = CIContext(mtlDevice: mtlDevice, options: [.cacheIntermediates: false, .name: "RenderTextureManager"])
     /// Streams rewrite their texture in place every frame, and Metal orders a write before a read of
@@ -45,10 +53,59 @@ public final class RenderTextureManager {
         recorders[id]
     }
 
-    /// Holds what Core Image writes: sRGB-encoded color, premultiplied in that encoding.
-    /// A plain format, so that a reader gets those values to unpremultiply before decoding them
-    public func texture(id: Int32) -> (any MTLTexture)? {
-        textures[id]
+    /// What to draw for an object
+    public struct Content {
+        /// Holds sRGB-encoded color, premultiplied in that encoding, as Core Image writes it and
+        /// as a captured surface stores it. A plain format, so that a reader gets those values
+        /// to unpremultiply before decoding them
+        public let texture: any MTLTexture
+        /// The part of the texture to draw, each side as a fraction of the texture
+        public let region: CGRect
+        /// Whether row 0 is the top of the content instead of its bottom
+        public let isTopDown: Bool
+        /// Keeps the texture's pixels from being rewritten. A reader that draws the texture after
+        /// this call returns, such as on another thread, holds it until that draw is encoded
+        public let backing: AnyObject?
+    }
+
+    public func content(id: Int32) -> Content? {
+        if let surface = surfaceContents[id]?.current {
+            return Content(texture: surface.texture, region: surface.region, isTopDown: true, backing: surface)
+        }
+        return textures[id].map { Content(texture: $0, region: .unit, isTopDown: false, backing: nil) }
+    }
+
+    private final class SurfaceContent {
+        let texture: any MTLTexture
+        let region: CGRect
+        /// Keep the surface mapped for the GPU and unwritten by its source
+        let mapping: CVMetalTexture
+        let owner: AnyObject
+
+        init(texture: any MTLTexture, region: CGRect, mapping: CVMetalTexture, owner: AnyObject) {
+            self.texture = texture
+            self.region = region
+            self.mapping = mapping
+            self.owner = owner
+        }
+    }
+
+    private func show(_ frame: SurfaceFrame, id: Int32) {
+        let width = CVPixelBufferGetWidth(frame.pixelBuffer)
+        let height = CVPixelBufferGetHeight(frame.pixelBuffer)
+        var mapping: CVMetalTexture?
+        guard let surfaceTextureCache, width > 0, height > 0,
+              CVMetalTextureCacheCreateTextureFromImage(
+                  kCFAllocatorDefault, surfaceTextureCache, frame.pixelBuffer, nil, .bgra8Unorm, width, height, 0, &mapping
+              ) == kCVReturnSuccess, let mapping, let texture = CVMetalTextureGetTexture(mapping) else { return }
+        let region = CGRect(
+            x: frame.region.minX / CGFloat(width), y: frame.region.minY / CGFloat(height),
+            width: frame.region.width / CGFloat(width), height: frame.region.height / CGFloat(height)
+        )
+        let content = SurfaceContent(texture: texture, region: region, mapping: mapping, owner: frame.owner)
+        surfaceContents[id] = (content, surfaceContents[id]?.current)
+        // Nothing is waiting to be written into the object's texture
+        finishResize(id: id)
     }
 
     /// A new content decides its placement before its pixels exist, and the previous texture stays
@@ -153,51 +210,68 @@ public final class RenderTextureManager {
         let targetHeight = texture.height
         let hasMipmaps = texture.mipmapLevelCount > 1
 
-        recorder.setRenderTexture { [self] image in
-            let width = image.extent.width
-            let height = image.extent.height
-            if recorder.updateTextureSizeIfNeeded(imageWidth: width, imageHeight: height) {
+        /// Whether the texture still has the size of what the source delivers. A source that changed
+        /// its size stops delivering until the object is set up again for the new one
+        func fits(_ size: CGSize) -> Bool {
+            if recorder.updateTextureSizeIfNeeded(imageWidth: size.width, imageHeight: size.height) {
                 Logger.log("updateTextureSizeIfNeeded")
                 // iPhone's screen size initially becomes 0x0, so reconfigure when a texture is retrieved.
-                if let object = SceneObjectManager.shared.object(byId: id), let texture = object.type.croppableTexture {
-                    texture.crop = recorder.cropRect
-                    texture.region = .init(origin: .zero, size: .invalid)
+                if SceneObjectManager.shared.object(byId: id)?.texture != nil {
                     recorder.disableRenderTexture()
                     Task { @MainActor in
-                        SceneObjectManager.shared.update(object)
+                        SceneObjectManager.shared.mutate(id: id) {
+                            $0.texture?.crop = .init(rect: recorder.cropRect)
+                            $0.texture?.region = .unplaced
+                        }
+                        SceneObjectManager.shared.configure(id)
                     }
-                    return
+                    return false
                 }
             }
 
-            let (camWidth, camHeight) = (Int(width * recorder.cropRect.width), Int(height * recorder.cropRect.height))
-            if targetWidth == camWidth, targetHeight == camHeight {
-                let croppedImage = recorder.cropped(of: image)
-                guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
-                ciContext.render(croppedImage, to: texture, commandBuffer: commandBuffer, bounds: croppedImage.extent, colorSpace: .sRGB)
-                // Core Image only writes the base level, so the blit rides the same command buffer
-                // to stay ordered
-                if hasMipmaps, let blit = commandBuffer.makeBlitCommandEncoder() {
-                    blit.generateMipmaps(for: texture)
-                    blit.endEncoding()
-                }
-                if unwrittenTextures[id] === texture {
-                    let written = ObjectIdentifier(texture)
-                    commandBuffer.addCompletedHandler { _ in
-                        Task { @MainActor in
-                            self.publishWrittenTexture(written, id: id)
-                        }
+            let (camWidth, camHeight) = (Int(size.width * recorder.cropRect.width), Int(size.height * recorder.cropRect.height))
+            guard targetWidth != camWidth || targetHeight != camHeight else { return true }
+            Logger.log("setRenderTexture change size: \(targetWidth) == \(camWidth), \(targetHeight) == \(camHeight), \(size.width)")
+            pendingResizes.insert(id)
+            recorder.disableRenderTexture()
+            Task { @MainActor in
+                self.allocateTexture(id: id, width: camWidth, height: camHeight)
+            }
+            return false
+        }
+
+        recorder.setRenderTexture { [self] image in
+            guard fits(image.extent.size) else { return }
+            let croppedImage = recorder.cropped(of: image)
+            guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
+            ciContext.render(croppedImage, to: texture, commandBuffer: commandBuffer, bounds: croppedImage.extent, colorSpace: .sRGB)
+            if surfaceContents[id] != nil {
+                // A filter was turned on: the surface stays on screen until the filtered frame is written
+                commandBuffer.addCompletedHandler { _ in
+                    Task { @MainActor in
+                        self.surfaceContents[id] = nil
                     }
                 }
-                commandBuffer.commit()
-            } else {
-                Logger.log("setRenderTexture change size: \(targetWidth) == \(camWidth), \(targetHeight) == \(camHeight), \(width)")
-                pendingResizes.insert(id)
-                recorder.disableRenderTexture()
-                Task { @MainActor in
-                    self.allocateTexture(id: id, width: camWidth, height: camHeight)
+            }
+            // Core Image only writes the base level, so the blit rides the same command buffer
+            // to stay ordered
+            if hasMipmaps, let blit = commandBuffer.makeBlitCommandEncoder() {
+                blit.generateMipmaps(for: texture)
+                blit.endEncoding()
+            }
+            if unwrittenTextures[id] === texture {
+                let written = ObjectIdentifier(texture)
+                commandBuffer.addCompletedHandler { _ in
+                    Task { @MainActor in
+                        self.publishWrittenTexture(written, id: id)
+                    }
                 }
             }
+            commandBuffer.commit()
+        }
+        (recorder as? any SurfaceFrameSource)?.setSurfaceOutput { [self] frame in
+            guard fits(frame.contentSize) else { return }
+            show(frame, id: id)
         }
     }
 
@@ -206,6 +280,7 @@ public final class RenderTextureManager {
         recorder.stopRendering()
         recorders.removeValue(forKey: id)
         textures.removeValue(forKey: id)
+        surfaceContents.removeValue(forKey: id)
         unwrittenTextures.removeValue(forKey: id)
         finishResize(id: id)
         resumeStaticTextureWaitersIfWritten()

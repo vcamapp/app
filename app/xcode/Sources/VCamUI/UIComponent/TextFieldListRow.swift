@@ -4,14 +4,13 @@ import SwiftUI
 public struct TextFieldListRow<ID: Equatable>: View {
     /// - Parameter onClick: Takes over what a click on the name does, told whether the row was
     ///   already selected. Without it, a click on the selected row starts renaming right away.
-    public init(id: ID, text: Binding<String>, placeholder: String, editingId: Binding<ID?>, selectedId: ID?, onClick: ((_ isSelected: Bool) -> Void)? = nil, onCommit: @escaping () -> Void) {
+    public init(id: ID, text: Binding<String>, placeholder: String, editingId: Binding<ID?>, selectedId: ID?, onClick: ((_ isSelected: Bool) -> Void)? = nil) {
         self.id = id
         self._text = text
         self.placeholder = placeholder
         self._editingId = editingId
         self.selectedId = selectedId
         self.onClick = onClick
-        self.onCommit = onCommit
     }
 
     let id: ID
@@ -20,7 +19,6 @@ public struct TextFieldListRow<ID: Equatable>: View {
     @Binding var editingId: ID?
     let selectedId: ID?
     let onClick: ((Bool) -> Void)?
-    let onCommit: () -> Void
 
     @FocusState private var isFocused: Bool
 
@@ -32,7 +30,6 @@ public struct TextFieldListRow<ID: Equatable>: View {
                 }
                 .onSubmit {
                     editingId = nil
-                    onCommit()
                 }
                 .font(.subheadline)
                 .focused($isFocused)
@@ -44,7 +41,6 @@ public struct TextFieldListRow<ID: Equatable>: View {
                 .onChange(of: isFocused) { _, isFocused in
                     guard !isFocused, editingId == id else { return }
                     editingId = nil
-                    onCommit()
                 }
             } else if selectedId == id {
                 label

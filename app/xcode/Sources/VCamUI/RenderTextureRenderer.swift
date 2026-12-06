@@ -27,6 +27,32 @@ public protocol RenderTextureRenderer: AnyObject {
     func stopRendering()
 }
 
+/// A frame that already sits in a surface the GPU can read, with the part of it to show
+public struct SurfaceFrame {
+    public var pixelBuffer: CVPixelBuffer
+    /// In pixels of the surface, from its top-left
+    public var region: CGRect
+    /// The pixel size of the source's whole content, of which `region` is the cropped part
+    public var contentSize: CGSize
+    /// Whatever keeps the source from writing its next frame into the surface
+    public var owner: AnyObject
+
+    public init(pixelBuffer: CVPixelBuffer, region: CGRect, contentSize: CGSize, owner: AnyObject) {
+        self.pixelBuffer = pixelBuffer
+        self.region = region
+        self.contentSize = contentSize
+        self.owner = owner
+    }
+}
+
+/// A stream whose frames need no drawing to be shown, unless a filter changes their pixels
+@MainActor
+public protocol SurfaceFrameSource: RenderTextureRenderer {
+    /// A frame that needs no drawing goes to `output` as it is, instead of to the updator of
+    /// `setRenderTexture` as an image to draw
+    func setSurfaceOutput(_ output: @escaping (SurfaceFrame) -> Void)
+}
+
 public extension RenderTextureRenderer {
     var textureSize: CGSize { size }
 

@@ -4,7 +4,11 @@ import os
 public final class MainTexture: @unchecked Sendable {
     public static let shared = MainTexture()
 
+    /// The finished frame, top-down (row 0 = top of the image)
     public private(set) var mtlTexture: (any MTLTexture)?
+    /// The pixel buffer `mtlTexture` draws into. Holding it keeps the frame from being reused
+    /// for a later one.
+    public private(set) var pixelBuffer: CVPixelBuffer?
 
     /// Kept apart from the frame so that an object configured before the first frame exists
     /// still resolves its geometry against the right size.
@@ -43,11 +47,12 @@ public final class MainTexture: @unchecked Sendable {
     /// reading while it is still running can tear the image.
     public func snapshot() -> CIImage? {
         waitForLatestFrame?()
-        guard let mtlTexture else { return nil }
-        return CIImage(mtlTexture: mtlTexture, options: nil)
+        guard let pixelBuffer else { return nil }
+        return CIImage(cvPixelBuffer: pixelBuffer)
     }
 
-    public func setTexture(_ texture: any MTLTexture) {
+    public func setFrame(_ texture: any MTLTexture, pixelBuffer: CVPixelBuffer?) {
         mtlTexture = texture
+        self.pixelBuffer = pixelBuffer
     }
 }

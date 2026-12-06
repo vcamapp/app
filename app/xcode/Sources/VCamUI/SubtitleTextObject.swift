@@ -44,7 +44,7 @@ enum SubtitleTextObject {
     // text sits noticeably higher than the region's bottom edge
     private static let defaultBottomY = -0.47
 
-    private static var current: (object: SceneObject, payload: SceneObject.Text)? {
+    private static var current: (object: SceneObject, payload: VCamScene.Text)? {
         guard let object = SceneObjectManager.shared.subtitleObject, case let .text(payload) = object.type else { return nil }
         return (object, payload)
     }
@@ -56,8 +56,8 @@ enum SubtitleTextObject {
         configuration.text = UniState.shared.subtitle
         let placement = TextPlacementSupport(hint: .subtitleDragHint, setEditing: setEditing, reset: resetPlacement)
         TextRenderer.showPreferences(configuration: configuration, allowsEmptyText: true, resetConfiguration: TextObjectPreset.subtitleDefault, placement: placement) { configuration in
-            if let current, !configuration.text.isEmpty {
-                apply(configuration, to: current.object, payload: current.payload)
+            if current != nil, !configuration.text.isEmpty {
+                apply(configuration)
                 persistStyle()
             } else {
                 persist(configuration: configuration)
@@ -102,10 +102,12 @@ enum SubtitleTextObject {
             guard let current, let renderer = RenderTextureManager.shared.textRenderer(id: current.object.id) else { return }
             // From the bitmap rather than the last frame's box, since the text can change on the way
             let size = renderer.size * (value(start.size, style.size) / start.size) / MainTexture.shared.canvasSize
-            current.payload.region = .init(
-                origin: .init(x: value(start.x, style.x), y: value(start.bottomY, style.bottomY) + size.height / 2),
-                size: size
-            )
+            SceneObjectManager.shared.mutate(id: current.object.id) {
+                $0.placement = .init(
+                    origin: .init(x: value(start.x, style.x), y: value(start.bottomY, style.bottomY) + size.height / 2),
+                    size: size
+                )
+            }
         }
         if finished {
             setStyle(style)
@@ -131,15 +133,14 @@ enum SubtitleTextObject {
     /// one stays until the new pixels replace it
     private static func restyleShown(_ style: Style) -> Bool {
         guard let current, let renderer = RenderTextureManager.shared.textRenderer(id: current.object.id) else { return false }
-        let shownPlacement = current.object.type.normalizedPlacement
         let layout = layout(of: style, text: current.payload.configuration.text)
         renderer.layout = layout
-        if let shownPlacement {
+        if let shownPlacement = current.object.placement {
             RenderTextureManager.shared.holdPlacement(shownPlacement, id: current.object.id)
         }
-        current.payload.configuration = layout.configuration
-        current.payload.region = region(of: style, bitmapSize: renderer.size)
-        SceneObjectManager.shared.addSubtitle(current.object)
+        var object = current.object
+        object.type = .text(state: .init(region: .init(rect: region(of: style, bitmapSize: renderer.size)), configuration: layout.configuration))
+        SceneObjectManager.shared.addSubtitle(object)
         return true
     }
 
@@ -175,7 +176,7 @@ enum SubtitleTextObject {
     /// Remembers the current style and placement, so they survive scene switches and restarts
     static func persistStyle() {
         guard let current, let renderer = RenderTextureManager.shared.textRenderer(id: current.object.id) else { return }
-        let region = current.payload.region
+        let region = current.payload.region.rect
         save(Style(
             configuration: current.payload.configuration,
             scale: renderer.layout.displayScale,
@@ -221,7 +222,7 @@ enum SubtitleTextObject {
             guard current.payload.configuration.text != text else { return }
             var configuration = current.payload.configuration
             configuration.text = text
-            apply(configuration, to: current.object, payload: current.payload)
+            apply(configuration)
         } else {
             let style = loadStyle() ?? Style(configuration: TextObjectPreset.subtitleDefault)
             let layout = layout(of: style, text: text)
@@ -229,8 +230,8 @@ enum SubtitleTextObject {
             RenderTextureManager.shared.set(renderer, id: SceneObject.subtitleID)
             manager.addSubtitle(.init(
                 id: SceneObject.subtitleID,
-                type: .text(.init(configuration: layout.configuration, region: region(of: style, bitmapSize: renderer.size))),
                 name: String(localized: .subtitle),
+                type: .text(state: .init(region: .init(rect: region(of: style, bitmapSize: renderer.size)), configuration: layout.configuration)),
                 isHidden: false,
                 isLocked: !isStyleEditorOpen
             ))
@@ -239,13 +240,13 @@ enum SubtitleTextObject {
 
     /// Re-renders with a new configuration while keeping the glyph scale and the bottom
     /// edge, so a longer text wraps and grows instead of shrinking to the previous width
-    private static func apply(_ configuration: TextObjectConfiguration, to object: SceneObject, payload: SceneObject.Text) {
-        guard let renderer = RenderTextureManager.shared.textRenderer(id: object.id) else { return }
+    private static func apply(_ configuration: TextObjectConfiguration) {
+        guard let renderer = RenderTextureManager.shared.textRenderer(id: SceneObject.subtitleID) else { return }
         var configuration = configuration
         configuration.wrapCharacters = TextObjectPlacement.wrapCharacters(forScale: renderer.layout.displayScale, fontSize: configuration.fontSize)
         // Broadcast-style: always centered above a fixed bottom edge, regardless of alignment
-        SceneObjectManager.shared.applyText(configuration, to: object, payload: payload, horizontal: .center, vertical: .bottom)
-        SceneObjectManager.shared.addSubtitle(object)
+        SceneObjectManager.shared.applyText(configuration, id: SceneObject.subtitleID, horizontal: .center, vertical: .bottom)
+        SceneObjectManager.shared.configure(SceneObject.subtitleID)
     }
 
     private static func loadStyle() -> Style? {
@@ -263,7 +264,7 @@ extension SceneObjectManager {
     /// The subtitle lives outside the scenes, so nothing is persisted here.
     func addSubtitle(_ object: SceneObject) {
         subtitleObject = object
-        configure(object)
+        configure(object.id)
     }
 
     func removeSubtitle() {

@@ -38,7 +38,10 @@ public final class VideoFileRenderer {
     }
     /// A hidden video pauses, so that nothing unseen keeps sounding
     public var isObjectHidden: Bool {
-        didSet { applyPlayback() }
+        didSet {
+            applyPlayback()
+            applyPolling()
+        }
     }
 
     public private(set) var isPlaying = true
@@ -133,19 +136,20 @@ public final class VideoFileRenderer {
         item.videoComposition = composition
     }
 
-    private func startPolling() {
-        guard pollTask == nil else { return }
-        pollTask = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.outputNewFrame()
-                try? await Task.sleep(for: Self.pollInterval)
+    /// Polling goes on while paused by the user, so that a seek still shows its frame
+    private func applyPolling() {
+        if didFrameOutput != nil, !isObjectHidden, !isSystemPaused {
+            guard pollTask == nil else { return }
+            pollTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    self?.outputNewFrame()
+                    try? await Task.sleep(for: Self.pollInterval)
+                }
             }
+        } else {
+            pollTask?.cancel()
+            pollTask = nil
         }
-    }
-
-    private func stopPolling() {
-        pollTask?.cancel()
-        pollTask = nil
     }
 
     private func outputNewFrame() {
@@ -167,7 +171,7 @@ extension VideoFileRenderer: RenderTextureRenderer {
     public func setRenderTexture(updator: @escaping (CIImage) -> Void) {
         didFrameOutput = updator
         outputLastFrame()
-        startPolling()
+        applyPolling()
     }
 
     public func snapshot() -> CIImage {
@@ -182,21 +186,19 @@ extension VideoFileRenderer: RenderTextureRenderer {
 
     public func disableRenderTexture() {
         didFrameOutput = nil
-        stopPolling()
+        applyPolling()
     }
 
     public func pauseRendering() {
         isSystemPaused = true
         applyPlayback()
-        stopPolling()
+        applyPolling()
     }
 
     public func resumeRendering() {
         isSystemPaused = false
         applyPlayback()
-        if didFrameOutput != nil {
-            startPolling()
-        }
+        applyPolling()
     }
 
     public func stopRendering() {

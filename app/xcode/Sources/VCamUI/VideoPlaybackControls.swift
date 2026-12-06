@@ -8,14 +8,14 @@ public struct VideoPlaybackControls: View {
     /// The player reports neither time nor state changes, so the bar reads them on this beat
     private static let refreshInterval: TimeInterval = 0.1
 
-    private let object: SceneObject
+    private let objectID: Int32
     private let renderer: VideoFileRenderer
 
     @State private var duration: Double = 0
     @State private var scrubbingTime: Double?
 
-    public init(object: SceneObject, renderer: VideoFileRenderer) {
-        self.object = object
+    public init(objectID: Int32, renderer: VideoFileRenderer) {
+        self.objectID = objectID
         self.renderer = renderer
     }
 
@@ -62,7 +62,7 @@ public struct VideoPlaybackControls: View {
 
     private var muteButton: some View {
         Button {
-            SceneObjectManager.shared.setVideoOptions(of: object, isMuted: !renderer.isMuted)
+            SceneObjectManager.shared.setVideoOptions(id: objectID, isMuted: !renderer.isMuted)
         } label: {
             Label { Text(.muteVideo) } icon: {
                 Image(systemName: renderer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")

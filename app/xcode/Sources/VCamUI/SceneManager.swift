@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VCamEntity
 import VCamBridge
@@ -25,11 +26,31 @@ public final class SceneManager {
         currentScene.lighting
     }
 
-    /// Changes only what is in memory, so a value that follows a drag can be saved once at the end
-    /// with ``saveCurrentSceneAndObjects()``
     public func setCurrentLighting(_ lighting: VCamScene.Lighting?) {
+        updateCurrentScene { $0.lighting = lighting }
+    }
+
+    /// Every edit of the current scene comes through here or through ``scenes``, and reaches the disk by itself.
+    /// - Parameter isLive: For a value that follows a drag and so changes on every frame. The frames read it, but
+    ///   what observes the scenes is told only once, by ``finishLiveEdit()``
+    public func updateCurrentScene(isLive: Bool = false, _ change: (inout VCamScene) -> Void) {
+        let isLandscape = MainTexture.shared.isLandscape
+        var scenes = scenesByOrientation[isLandscape: isLandscape]
         guard let index = scenes.index(ofId: currentSceneId) else { return }
-        scenes[index].lighting = lighting
+        let previous = scenes[index]
+        change(&scenes[index])
+        // An unchanged scene would still redraw whatever observes the scenes
+        guard scenes[index] != previous else { return }
+        if isLive {
+            scenesByOrientation[isLandscape: isLandscape] = scenes
+            scheduleSave()
+        } else {
+            self.scenes = scenes
+        }
+    }
+
+    public func finishLiveEdit() {
+        withMutation(keyPath: \.scenes) {}
     }
 
     /// Scenes are kept per orientation so each keeps its own order.
@@ -50,12 +71,28 @@ public final class SceneManager {
         }
     }
 
-    private var scenesByOrientation: OrientedScenes
+    /// Observed as ``scenes``, so that a live edit can change it without telling the observers
+    @ObservationIgnored private var scenesByOrientation: OrientedScenes
     // The slice for the current orientation, so the working copy never drifts from the backing store.
     public var scenes: [VCamScene] {
-        get { scenesByOrientation[isLandscape: MainTexture.shared.isLandscape] }
-        set { scenesByOrientation[isLandscape: MainTexture.shared.isLandscape] = newValue }
+        get {
+            access(keyPath: \.scenes)
+            return scenesByOrientation[isLandscape: MainTexture.shared.isLandscape]
+        }
+        set {
+            withMutation(keyPath: \.scenes) {
+                scenesByOrientation[isLandscape: MainTexture.shared.isLandscape] = newValue
+            }
+            scheduleSave()
+        }
     }
+
+    /// What the disk holds, so that only the scenes that differ from it are written
+    @ObservationIgnored private var savedScenes: [Int32: VCamScene]
+    @ObservationIgnored private var savedSceneOrder: [Int32]
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    /// A drag changes the scene on every frame, so the changes of this long are written at once
+    private static let saveInterval: Duration = .milliseconds(500)
 
     private init() {
         NotificationCenter.default.addObserver(
@@ -65,6 +102,15 @@ public final class SceneManager {
         ) { _ in
             MainActor.assumeIsolated {
                 SceneManager.shared.changeAspectRatio()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                SceneManager.shared.saveLoggingError()
             }
         }
 
@@ -80,15 +126,28 @@ public final class SceneManager {
             loadedScenes = []
         }
 
+        // A scene migrated while it was read counts as saved: its new form reaches the disk with its next change
+        var savedScenes = Dictionary(loadedScenes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var landscape = loadedScenes.scenes(isLandscape: true)
         var portrait = loadedScenes.scenes(isLandscape: false)
-        if landscape.isEmpty {
-            landscape = [Self.createAndSaveNewScene(isLandscape: true)]
-        }
-        if portrait.isEmpty {
-            portrait = [Self.createAndSaveNewScene(isLandscape: false)]
+        for isLandscape in [true, false] where (isLandscape ? landscape : portrait).isEmpty {
+            let scene = Self.createNewScene(isLandscape: isLandscape)
+            do {
+                try VCamSceneDataStore(sceneId: scene.id).saveNew(scene)
+                savedScenes[scene.id] = scene
+            } catch {
+                // Left unsaved, so the next save writes it
+                Logger.error(error)
+            }
+            if isLandscape {
+                landscape = [scene]
+            } else {
+                portrait = [scene]
+            }
         }
         let orientedScenes = OrientedScenes(landscape: landscape, portrait: portrait)
+        self.savedScenes = savedScenes
+        self.savedSceneOrder = (landscape + portrait).map(\.id)
         // The output size follows the persisted resolution, which UniState applies on creation.
         // Make sure that happened before reading the orientation.
         _ = UniState.shared
@@ -99,17 +158,6 @@ public final class SceneManager {
     private static func createNewScene(isLandscape: Bool) -> VCamScene {
         let dataStore = VCamSceneDataStore(sceneId: .random(in: 0..<Int32.max))
         return dataStore.makeNewScene(isLandscape: isLandscape)
-    }
-
-    private static func createAndSaveNewScene(isLandscape: Bool) -> VCamScene {
-        let scene = createNewScene(isLandscape: isLandscape)
-        do {
-            try VCamSceneDataStore(sceneId: scene.id).saveNew(scene)
-        } catch {
-            // The ID is registered before the file is written, so a failure here leaves an ID without data
-            Logger.error(error)
-        }
-        return scene
     }
 
     @discardableResult
@@ -124,6 +172,7 @@ public final class SceneManager {
         Logger.log("")
         let dataStore = VCamSceneDataStore(sceneId: scene.id)
         try dataStore.saveNew(scene)
+        savedScenes[scene.id] = scene
         scenes.append(scene)
     }
 
@@ -154,13 +203,6 @@ public final class SceneManager {
         try? VCamSceneDataStore(sceneId: sceneID).delete()
     }
 
-    public func update(_ scene: VCamScene) {
-        guard let index = scenes.index(ofId: scene.id) else {
-            return
-        }
-        scenes[index] = scene
-    }
-
     /// Each orientation must always keep at least one scene, so the last one can't be removed.
     public func remove(byId id: Int32) async {
         guard scenes.count > 1, let scene = scenes.find(byId: id) else {
@@ -175,72 +217,88 @@ public final class SceneManager {
             Logger.error(error)
             return
         }
+        savedScenes[scene.id] = nil
         scenes.remove(byId: scene.id)
-        logAnyError { try save() }
         if selectedSceneId == scene.id {
             try? await loadCurrentScene()
-        } else {
-            logAnyError { try saveCurrentSceneAndObjects() }
         }
     }
 
     public func move(byId id: Int32, up: Bool) {
-        if scenes.move(byId: id, up: up) {
-            logAnyError { try save() }
-        }
+        scenes.move(byId: id, up: up)
     }
 
     public func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         scenes.move(fromOffsets: source, toOffset: destination)
-        logAnyError { try save() }
-    }
-
-    /// Persistence failures here can't be recovered by the caller, but they must not be silent
-    private func logAnyError(_ body: () throws -> Void) {
-        do {
-            try body()
-        } catch {
-            Logger.error(error)
-        }
     }
 
     public func loadScene(id: Int32) async throws {
-        // Abort the switch when saving fails so the current scene's edits are not lost.
-        // The current scene no longer exists right after its removal; nothing to save then.
-        if selectedSceneId != id, scenes.find(byId: selectedSceneId) != nil {
-            try saveCurrentSceneAndObjects()
-        }
         let scene = try scenes.find(byId: id).orThrow(NSError.vcam(message: "invalid scene id: \(id)"))
         uniDebugLog("\(scene.id) \(scene.objects.count)")
         Logger.log("\(scene.id) \(scene.objects.count)")
         selectedSceneId = id
-        await SceneObjectManager.shared.loadObjects(scene)
+        await SceneObjectManager.shared.loadObjects()
     }
 
     public func loadCurrentScene() async throws {
         try await loadScene(id: currentSceneId)
     }
 
-    public func saveCurrentSceneAndObjects() throws {
-        // The object list is empty while a scene loads, so saving then would drop every object of the scene
-        guard !SceneObjectManager.shared.isLoading else { return }
-        // Object edits reach the subtitle too, which persists outside the scene
-        SubtitleTextObject.persistStyle()
-        try saveCurrentScene(objects: SceneObjectManager.shared.objects)
+    private func scheduleSave() {
+        guard pendingSave == nil else { return }
+        pendingSave = Task {
+            try? await Task.sleep(for: Self.saveInterval)
+            guard !Task.isCancelled else { return }
+            saveLoggingError()
+        }
     }
 
-    /// Callers can save a new object list before applying it to memory, so a failed save
-    /// changes nothing.
-    public func saveCurrentScene(objects: [SceneObject]) throws {
-        let dataStore = VCamSceneDataStore(sceneId: currentSceneId)
-        let scene = try dataStore.makeScene(updating: currentScene, objects: objects)
-        try dataStore.save(scene)
-        update(scene)
+    /// A failed save keeps its changes in memory, and the next one writes them again
+    private func saveLoggingError() {
+        do {
+            try save()
+        } catch {
+            Logger.error(error)
+        }
     }
 
-    private func save() throws {
-        let loadedIds = (scenesByOrientation.landscape + scenesByOrientation.portrait).map(\.id)
-        try VCamSceneDataStore.saveSceneOrder(loadedIds)
+    /// Writes what changed since the last save without waiting for the next periodic one, for a caller whose next
+    /// step depends on the disk. Tries everything and throws the first failure
+    public func save() throws {
+        pendingSave?.cancel()
+        pendingSave = nil
+
+        var failure: (any Error)?
+        for isLandscape in [true, false] {
+            for index in scenesByOrientation[isLandscape: isLandscape].indices {
+                var scene = scenesByOrientation[isLandscape: isLandscape][index]
+                guard savedScenes[scene.id] != scene else { continue }
+                // The ratio is what sorts a scene into an orientation, and the scene on screen is of the current one
+                if scene.id == currentSceneId, scene.aspectRatio != MainTexture.shared.aspectRatio {
+                    scene.aspectRatio = MainTexture.shared.aspectRatio
+                    scenesByOrientation[isLandscape: isLandscape][index] = scene
+                }
+                do {
+                    try VCamSceneDataStore(sceneId: scene.id).save(scene)
+                    savedScenes[scene.id] = scene
+                } catch {
+                    failure = failure ?? error
+                }
+            }
+        }
+
+        let sceneOrder = (scenesByOrientation.landscape + scenesByOrientation.portrait).map(\.id)
+        if sceneOrder != savedSceneOrder {
+            do {
+                try VCamSceneDataStore.saveSceneOrder(sceneOrder)
+                savedSceneOrder = sceneOrder
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let failure {
+            throw failure
+        }
     }
 
     func changeAspectRatio() {
@@ -278,11 +336,8 @@ extension SceneManager: SceneControlling {
     }
 
     public func renameScene(id: Int32, name: String) throws {
-        var scene = try scenes.find(byId: id).orThrow(SceneControlError.notFound)
-        scene.name = name
-        // Unlike the list row, which edits the selected scene, this can reach any scene
-        try VCamSceneDataStore(sceneId: id).save(scene)
-        update(scene)
+        let index = try scenes.index(ofId: id).orThrow(SceneControlError.notFound)
+        scenes[index].name = name
     }
 
     public func moveScene(id: Int32, toIndex index: Int) throws {
@@ -299,7 +354,6 @@ extension SceneManager: SceneControlling {
 
     public func setLighting(_ lighting: VCamScene.Lighting?) throws {
         setCurrentLighting(lighting)
-        try saveCurrentSceneAndObjects()
     }
 
     public var lighting: VCamScene.Lighting? { currentLighting }

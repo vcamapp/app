@@ -36,9 +36,7 @@ public struct VCamMainObjectListView: View {
                         editingId: $editingId,
                         selectedId: selectedId,
                         onClick: { isSelected in handleClick(on: object, isSelected: isSelected) }
-                    ) {
-                        try? SceneManager.shared.saveCurrentSceneAndObjects()
-                    }
+                    )
                     .opacity(object.isHidden ? 0.5 : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .trailing) {
@@ -115,7 +113,7 @@ private struct VCamMainObjectListAddButton: View {
         Menu {
             if let url = pasteboard.imageURL {
                 Button {
-                    SceneObjectManager.shared.addImage(url: url)
+                    AddableSceneObject.addImageOrVideo(url: url)
                 } label: {
                     Image(systemName: "photo")
                     Text(.clipboard)
@@ -198,17 +196,15 @@ private struct EditSceneObjectButton: View {
 
 private struct FilterSceneObjectButton: View {
     let object: SceneObject
-    // Resolved when tapped: the cached context menu can outlive a filter change,
-    // so capturing the configuration at build time would show a stale filter list
-    let configuration: () -> ImageFilterConfiguration?
-    let filter: (ImageFilter) -> Void
     var body: some View {
         Button {
             Task { @MainActor in
                 let image = await RenderTextureManager.shared.drawer(id: object.id)?.croppedSnapshot() ?? .init()
-                showImageFilterView(image: image, configuration: configuration()) { filter in
-                    RenderTextureManager.shared.drawer(id: object.id)?.filter = filter
-                    self.filter(filter)
+                // Read when tapped: the cached context menu can outlive a filter change, so the object it was built
+                // with would show a stale filter list
+                let configuration = SceneObjectManager.shared.object(byId: object.id)?.filter
+                showImageFilterView(image: image, configuration: configuration) { filter in
+                    SceneObjectManager.shared.setFilter(filter, id: object.id)
                 }
             }
         } label: {
@@ -283,37 +279,34 @@ private struct SceneObjectMenuItems: View {
                 Image(systemName: "arrow.uturn.backward")
                 Text(.moveInitialPosition)
             }
-        case let .image(image):
+        case .image:
             Button {
-                setAsBackground(image)
+                setAsBackground()
             } label: {
                 Image(systemName: "person.and.background.dotted")
                 Text(.setAsBackground)
             }
             Divider()
             editButton
-            filterAndFooterItems(configuration: { image.filter?.configuration }) { image.filter = $0 }
-        case let .video(video):
+            filterAndFooterItems
+        case let .video(_, video):
             Toggle(isOn: .init(
                 get: { video.isLooping },
-                set: { SceneObjectManager.shared.setVideoOptions(of: object, isLooping: $0) }
+                set: { SceneObjectManager.shared.setVideoOptions(id: object.id, isLooping: $0) }
             )) {
                 Text(.loopPlayback)
             }
             Toggle(isOn: .init(
                 get: { video.isMuted },
-                set: { SceneObjectManager.shared.setVideoOptions(of: object, isMuted: $0) }
+                set: { SceneObjectManager.shared.setVideoOptions(id: object.id, isMuted: $0) }
             )) {
                 Text(.muteVideo)
             }
-            filterAndFooterItems(configuration: { video.filter?.configuration }) { video.filter = $0 }
-        case let .screen(screen):
+            filterAndFooterItems
+        case .screen, .captureDevice:
             editButton
-            filterAndFooterItems(configuration: { screen.filter?.configuration }) { screen.filter = $0 }
-        case let .videoCapture(videoCapture):
-            editButton
-            filterAndFooterItems(configuration: { videoCapture.filter?.configuration }) { videoCapture.filter = $0 }
-        case let .web(web):
+            filterAndFooterItems
+        case .web:
             editButton
             Button {
                 guard let renderer = RenderTextureManager.shared.drawer(id: object.id) as? WebRenderer else { return }
@@ -322,15 +315,15 @@ private struct SceneObjectMenuItems: View {
                 Image(systemName: "network")
                 Text(.interact)
             }
-            filterAndFooterItems(configuration: { web.filter?.configuration }) { web.filter = $0 }
+            filterAndFooterItems
         case .text:
             editButton
             Divider()
             footerItems
-        case let .wind(wind):
+        case .wind:
             EditSceneObjectButton(key: .changeWindDirection, isLocked: object.isLocked) {
-                wind.direction = SceneObject.Wind.random.direction
-                SceneObjectManager.shared.update(object)
+                SceneObjectManager.shared.mutate(id: object.id) { $0.type = .randomWind }
+                SceneObjectManager.shared.configure(object.id)
             }
             Divider()
             footerItems
@@ -344,11 +337,8 @@ private struct SceneObjectMenuItems: View {
     }
 
     @ViewBuilder
-    private func filterAndFooterItems(configuration: @escaping () -> ImageFilterConfiguration?, setFilter: @escaping (ImageFilter) -> Void) -> some View {
-        FilterSceneObjectButton(object: object, configuration: configuration) { filter in
-            setFilter(filter)
-            SceneObjectManager.shared.didChange(object)
-        }
+    private var filterAndFooterItems: some View {
+        FilterSceneObjectButton(object: object)
         Divider()
         footerItems
     }
@@ -357,7 +347,7 @@ private struct SceneObjectMenuItems: View {
     private var footerItems: some View {
         DuplicateMenuButton {
             Task {
-                await SceneObjectManager.shared.duplicate(object)
+                await SceneObjectManager.shared.duplicate(id: object.id)
             }
         }
         DeleteMenuButton(isDisabled: object.isLocked) {
@@ -365,16 +355,16 @@ private struct SceneObjectMenuItems: View {
         }
     }
 
-    private func setAsBackground(_ image: SceneObject.Image) {
-        if image.size.width > image.size.height {
-            image.size = .init(width: image.size.width / image.size.height, height: 1)
-        } else {
-            image.size = .init(width: 1, height: image.size.height / image.size.width)
+    private func setAsBackground() {
+        guard let size = object.placement?.size else { return }
+        let coveringSize: CGSize = size.width > size.height
+            ? .init(width: size.width / size.height, height: 1)
+            : .init(width: 1, height: size.height / size.width)
+        SceneObjectManager.shared.mutate(id: object.id) {
+            $0.placement = .init(origin: .zero, size: coveringSize)
+            $0.isLocked = true
         }
-        image.offset = .zero
-        var newObject = object
-        newObject.isLocked = true
-        SceneObjectManager.shared.update(newObject)
+        SceneObjectManager.shared.configure(object.id)
         SceneObjectManager.shared.moveToBack(id: object.id)
     }
 }
@@ -384,38 +374,33 @@ private func sceneObjectEditor(for object: SceneObject) -> (() -> Void)? {
     switch object.type {
     case .avatar:
         return MacWindowManager.shared.openAvatarEditor
-    case let .image(image):
+    case .image:
         return {
             guard let url = FileUtility.openFile(type: .image) else { return }
-            let renderTextureManager = RenderTextureManager.shared
-            image.url = url
-            image.size = .zero
-            if let imageRenderer = renderTextureManager.drawer(id: object.id) as? VCamUI.ImageRenderer {
-                renderTextureManager.set(ImageRenderer(imageURL: url, filter: imageRenderer.filter), id: object.id)
+            do {
+                try SceneObjectManager.shared.replaceImage(url: url, id: object.id)
+            } catch {
+                VCamAlert.showError(title: String(localized: .failedToAddImage), message: error.localizedDescription)
             }
-            SceneObjectManager.shared.update(object)
         }
     case .video:
         return nil
-    case let .screen(screen):
+    case .screen:
         return {
             showScreenRecorderPreferenceView { recorder in
-                guard let screenId = recorder.captureConfig?.id else { return }
-                screen.id = screenId
-                SceneObjectManager.shared.replaceRenderer(recorder, of: object)
+                SceneObjectManager.shared.replaceScreenCapture(recorder, id: object.id)
             }
         }
-    case let .videoCapture(videoCapture):
+    case .captureDevice:
         return {
             CaptureDeviceRenderer.selectDevice { drawer in
-                videoCapture.id = drawer.id
-                SceneObjectManager.shared.replaceRenderer(drawer, of: object)
+                SceneObjectManager.shared.replaceVideoCapture(drawer, id: object.id)
             }
         }
     case let .web(web):
         return {
-            WebRenderer.showPreferences(url: web.url?.absoluteString, bookmarkData: web.path, width: Int(web.textureSize.width), height: Int(web.textureSize.height), fps: web.fps, css: web.css, js: web.js) { renderer in
-                SceneObjectManager.shared.replaceRenderer(renderer, of: object)
+            WebRenderer.showPreferences(url: web.url?.absoluteString, bookmarkData: web.path, width: Int(web.texture.width), height: Int(web.texture.height), fps: web.fps, css: web.css, js: web.js) { renderer in
+                SceneObjectManager.shared.replaceWeb(renderer, id: object.id)
             }
         }
     case let .text(text):
@@ -424,7 +409,7 @@ private func sceneObjectEditor(for object: SceneObject) -> (() -> Void)? {
                 configuration: text.configuration,
                 resetConfiguration: TextObjectPreset.textDefault
             ) { configuration in
-                SceneObjectManager.shared.updateText(configuration, of: object, payload: text)
+                SceneObjectManager.shared.updateText(configuration, id: object.id)
             }
         }
     case .wind:

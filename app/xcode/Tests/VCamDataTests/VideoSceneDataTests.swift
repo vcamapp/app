@@ -85,23 +85,15 @@ struct VideoSceneDataTests {
     }
 
     @Test
-    func aVideoObjectKeepsItsFileNameAndOptionsWhenLoaded() throws {
+    func onlyImagesAndVideosNameAFileOfTheScene() {
         let store = makeStore()
-        let plane = VCamScene.Plane(x: 0.1, y: 0.2, width: 0.3, height: 0.4)
-        let object = VCamScene.Object(id: 3, name: "Clip", type: .video(id: "ABC.mp4", state: .init(
-            texture: .init(width: 640, height: 360, region: plane, crop: .init(x: 0, y: 0, width: 1, height: 1), filter: nil),
-            isLooping: false,
-            isMuted: true
-        )), isHidden: false, isLocked: false)
+        let texture = VCamScene.RenderTexture(width: 640, height: 360, region: .unplaced, crop: .init(rect: .unit), filter: nil)
+        let video = VCamScene.Object(type: .video(id: "ABC.mp4", state: .init(texture: texture, isLooping: false, isMuted: true)))
+        let image = VCamScene.Object(type: .image(id: "DEF", state: .unplaced(size: .init(width: 1, height: 1))))
+        let camera = VCamScene.Object(type: .captureDevice(id: "0000", state: texture))
 
-        let sceneObject = object.sceneObject(dataStore: store)
-
-        guard case let .video(video) = sceneObject.type else {
-            Issue.record("Unexpected type: \(sceneObject.type)")
-            return
-        }
-        #expect(video.url == store.dataURL(id: "ABC.mp4"))
-        #expect(video.isLooping == false)
-        #expect(video.textureSize == CGSize(width: 640, height: 360))
+        #expect(store.dataURL(of: video) == store.dataURL(id: "ABC.mp4"))
+        #expect(store.dataURL(of: image) == store.dataURL(id: "DEF"))
+        #expect(store.dataURL(of: camera) == nil)
     }
 }

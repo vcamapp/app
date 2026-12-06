@@ -58,7 +58,11 @@ enum AddableSceneObject: Int, CaseIterable {
     static func addImageOrVideo(url: URL) {
         let objectManager = SceneObjectManager.shared
         guard isVideoFile(url) else {
-            objectManager.addImage(url: url)
+            do {
+                try objectManager.addImage(url: url)
+            } catch {
+                VCamAlert.showError(title: String(localized: .failedToAddImage), message: error.localizedDescription)
+            }
             return
         }
         Task {
@@ -89,7 +93,7 @@ enum AddableSceneObject: Int, CaseIterable {
         case .text:
             TextRenderer.showPreferencesForAdding()
         case .wind:
-            objectManager.add(.init(type: .wind(), isHidden: false, isLocked: false))
+            objectManager.add(.init(type: .randomWind))
         }
     }
 }

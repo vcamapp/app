@@ -5,8 +5,9 @@ import Metal
 import Testing
 @testable import VCamMedia
 
-/// Core Image is the oracle: `CIImage(mtlTexture:)` rendered into the same pixel buffer
-/// must give the same bytes as the Metal copy.
+/// Core Image is the oracle: `CIImage(mtlTexture:)`, which reads row 0 as the bottom, flipped
+/// to the frame's top-down rows and rendered into the same pixel buffer must give the same
+/// bytes as the Metal copy.
 ///
 /// Lives with the virtual camera's tests because that is the writer's main caller and
 /// VCamMedia has no test target of its own.
@@ -24,23 +25,23 @@ struct MetalPixelBufferWriterTests {
 
         let queue = try #require(device.makeCommandQueue())
         let actual = try Self.makePixelBuffer(width: width, height: height)
-        let done = DispatchSemaphore(value: 0)
-        #expect(writer.encode(source, to: actual, mirrored: mirrored, on: queue) { done.signal() })
-        #expect(done.wait(timeout: .now() + 5) == .success)
+        let commandBuffer = try #require(queue.makeCommandBuffer())
+        #expect(writer.encode(source, to: actual, mirrored: mirrored, on: commandBuffer))
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
 
         let expected = try Self.makePixelBuffer(width: width, height: height)
         let image = try #require(CIImage(mtlTexture: source, options: nil))
         CIContext(options: [.cacheIntermediates: false])
-            .render(mirrored ? image.oriented(.upMirrored) : image, to: expected)
+            .render(image.oriented(mirrored ? .down : .downMirrored), to: expected)
 
         try Self.expectEqual(actual, expected)
     }
 
-    /// The recording appends frames in completion order, so the copies must land in the order
-    /// they were encoded. Command buffers committed to one queue complete in order; this
-    /// pins that assumption.
+    /// The recording appends frames in completion order. Command buffers committed to one
+    /// queue complete in order; this pins that assumption.
     @Test
-    func completionsRunInTheOrderTheyWereEncoded() throws {
+    func completionsRunInTheOrderTheyWereCommitted() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let writer = try #require(MetalPixelBufferWriter(device: device))
         let queue = try #require(device.makeCommandQueue())
@@ -51,10 +52,13 @@ struct MetalPixelBufferWriterTests {
         let done = DispatchSemaphore(value: 0)
         for index in 0..<frames {
             let buffer = try Self.makePixelBuffer(width: 64, height: 32)
-            #expect(writer.encode(source, to: buffer, mirrored: false, on: queue) {
+            let commandBuffer = try #require(queue.makeCommandBuffer())
+            #expect(writer.encode(source, to: buffer, mirrored: false, on: commandBuffer))
+            commandBuffer.addCompletedHandler { _ in
                 order.withLock { $0.append(index) }
                 done.signal()
-            })
+            }
+            commandBuffer.commit()
         }
         for _ in 0..<frames {
             #expect(done.wait(timeout: .now() + 5) == .success)

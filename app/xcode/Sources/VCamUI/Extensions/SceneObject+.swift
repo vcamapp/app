@@ -1,7 +1,7 @@
 import Foundation
 import VCamEntity
 
-extension SceneObject.ObjectType {
+extension VCamScene.ObjectType {
     var localizedName: String {
         switch self {
         case .avatar:
@@ -12,7 +12,7 @@ extension SceneObject.ObjectType {
             String(localized: .video)
         case .screen:
             String(localized: .screen)
-        case .videoCapture:
+        case .captureDevice:
             String(localized: .videoCapture)
         case .web:
             String(localized: .web)

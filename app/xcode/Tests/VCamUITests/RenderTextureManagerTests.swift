@@ -35,22 +35,22 @@ struct RenderTextureManagerTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(manager.heldPlacement(id: id) == nil)
-        #expect(manager.texture(id: id)?.width == Int(renderer.textureSize.width))
+        #expect(manager.content(id: id)?.texture.width == Int(renderer.textureSize.width))
     }
 
     /// A subtitle restyled to another size keeps something on screen until the new pixels exist
     @Test
     func aResizedTextShowsTheOldTextureUntilTheNewOneIsWritten() async throws {
         let (manager, renderer) = await shownText("VCam")
-        let shown = try #require(manager.texture(id: id))
+        let shown = try #require(manager.content(id: id)?.texture)
 
         renderer.layout = layout("VCam API demo")
-        #expect(manager.texture(id: id) === shown)
+        #expect(manager.content(id: id)?.texture === shown)
 
-        for _ in 0..<500 where manager.texture(id: id) === shown {
+        for _ in 0..<500 where manager.content(id: id)?.texture === shown {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(manager.texture(id: id)?.width == Int(renderer.textureSize.width))
+        #expect(manager.content(id: id)?.texture.width == Int(renderer.textureSize.width))
     }
 
     /// A same-sized texture is written in place, so the new content is on screen at once

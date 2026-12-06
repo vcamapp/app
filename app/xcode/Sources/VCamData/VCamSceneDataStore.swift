@@ -108,12 +108,16 @@ public struct VCamSceneDataStore {
         url.isDescendant(of: sceneRootURL)
     }
 
-    static func dataId(fromURL url: URL) throws -> UUID {
-        try UUID(uuidString: url.lastPathComponent).orThrow(NSError.vcam(message: "dataId:failed to generate UUID"))
-    }
-
     public func dataURL(id: String) -> URL {
         sceneRootURL.appending(path: id)
+    }
+
+    /// The file an image or a video object shows
+    public func dataURL(of object: SceneObject) -> URL? {
+        switch object.type {
+        case let .image(id, _), let .video(id, _): dataURL(id: id)
+        case .avatar, .screen, .captureDevice, .web, .text, .wind: nil
+        }
     }
 
     public func delete() throws {
@@ -143,15 +147,9 @@ extension VCamSceneDataStore {
         try metadata.save()
     }
 
-    public static var defaultObjects: [SceneObject] {
-        [
-            .init(id: SceneObject.avatarID, type: .avatar(.init()), isHidden: false, isLocked: false)
-        ]
-    }
-
     public func makeNewScene(isLandscape: Bool) -> VCamScene {
         .init(id: sceneId, name: "", objects: [
-            .init(id: SceneObject.avatarID, name: "", type: .avatar(state: .zero, zoom: nil, posture: nil), isHidden: false, isLocked: false)
+            .init(id: SceneObject.avatarID, type: .avatar(state: .zero, zoom: nil, posture: nil))
         ], aspectRatio: Self.aspectRatio(isLandscape: isLandscape, currentAspectRatio: MainTexture.shared.aspectRatio))
     }
 
@@ -164,18 +162,6 @@ extension VCamSceneDataStore {
         }
         let size = (isLandscape ? ScreenResolution.resolution1080p : .resolutionVertical1080p).size
         return Float(size.height) / Float(size.width)
-    }
-
-    /// Keeps everything of `scene` but its objects, so scene-level values (name, lighting) need no plumbing here.
-    /// Encoding is all-or-nothing so that an object which can't be converted is never
-    /// dropped from an otherwise successfully saved scene.
-    public func makeScene(updating scene: VCamScene, objects: [SceneObject]) throws -> VCamScene {
-        uniDebugLog("makeScene: \(objects.count)")
-        var scene = scene
-        scene.objects = try objects.map { try $0.encodeScene() }
-        scene.aspectRatio = MainTexture.shared.aspectRatio
-        scene.version = VCamScene.currentVersion
-        return scene
     }
 
     private func addSceneIdIfNeeded() throws {

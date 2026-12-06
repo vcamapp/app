@@ -7,8 +7,6 @@ public final class MetalPixelBufferWriter {
     /// A frame from another device needs its own writer
     public let device: any MTLDevice
 
-    /// Frames follow the compositor's convention (row 0 = bottom of the image) while
-    /// pixel buffers are top-down, so the copy always flips vertically
     private static let shaderSource = """
     #include <metal_stdlib>
     using namespace metal;
@@ -22,7 +20,7 @@ public final class MetalPixelBufferWriter {
         float2 corner = float2(vid & 1, vid >> 1);
         VertexOut out;
         out.position = float4(corner * 2 - 1, 0, 1);
-        out.uv = float2(mirrored == 0 ? corner.x : 1 - corner.x, corner.y);
+        out.uv = float2(mirrored == 0 ? corner.x : 1 - corner.x, 1 - corner.y);
         return out;
     }
 
@@ -58,17 +56,13 @@ public final class MetalPixelBufferWriter {
         pass.colorAttachments[0].storeAction = .store
     }
 
-    /// Encodes the copy and returns without waiting.
+    /// Encodes the copy of a top-down frame, scaled to the destination, as one more pass of
+    /// `commandBuffer`. The pixel buffer may be handed on once that buffer has completed.
     ///
-    /// - Parameter commandQueue: the queue the frame was composited on. Buffers committed to
-    ///   one queue run in order, so the copy sees the finished frame without a fence.
-    /// - Parameter completion: runs on a GPU thread once the copy has landed, which is
-    ///   when the pixel buffer may be handed on.
     /// - Returns: false when the frame could not be encoded; the caller should drop it
     @discardableResult
     public func encode(
-        _ source: any MTLTexture, to pixelBuffer: CVPixelBuffer, mirrored: Bool,
-        on commandQueue: any MTLCommandQueue, completion: @escaping @Sendable () -> Void
+        _ source: any MTLTexture, to pixelBuffer: CVPixelBuffer, mirrored: Bool, on commandBuffer: any MTLCommandBuffer
     ) -> Bool {
         var cvTexture: CVMetalTexture?
         let status = CVMetalTextureCacheCreateTextureFromImage(
@@ -79,8 +73,7 @@ public final class MetalPixelBufferWriter {
               let destination = CVMetalTextureGetTexture(cvTexture) else { return false }
 
         pass.colorAttachments[0].texture = destination
-        guard let commandBuffer = commandQueue.makeCommandBuffer(),
-              let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
         var mirroredFlag: UInt32 = mirrored ? 1 : 0
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&mirroredFlag, length: MemoryLayout<UInt32>.size, index: 0)
@@ -91,9 +84,7 @@ public final class MetalPixelBufferWriter {
         nonisolated(unsafe) let mapping = cvTexture
         commandBuffer.addCompletedHandler { _ in
             _ = mapping
-            completion()
         }
-        commandBuffer.commit()
         return true
     }
 }

@@ -9,7 +9,7 @@ import VCamTrackingCore
 public enum VCamUIPreviewStub {
     @MainActor
     public static func stub() {
-        MainTexture.shared.setTexture(MTLTextureStub.makeMainTexture())
+        MainTexture.shared.setFrame(MTLTextureStub.makeMainTexture(), pixelBuffer: nil)
 
         let engineView = NSView()
         engineView.wantsLayer = true

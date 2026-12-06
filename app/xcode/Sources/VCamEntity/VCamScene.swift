@@ -1,7 +1,7 @@
 #if canImport(Darwin)
 import Foundation
 
-public struct VCamScene: Codable, Identifiable, Sendable {
+public struct VCamScene: Codable, Equatable, Identifiable, Sendable {
     public init(id: Int32, name: String, objects: [VCamScene.Object], aspectRatio: Float, lighting: Lighting? = nil, version: Int = VCamScene.currentVersion) {
         self.id = id
         self.name = name
@@ -26,7 +26,7 @@ extension VCamScene: CustomStringConvertible {
 }
 
 public extension VCamScene {
-    struct Object: Codable, Identifiable, Sendable {
+    struct Object: Codable, Equatable, Identifiable, Sendable {
         public init(id: Int32, name: String, type: VCamScene.ObjectType, isHidden: Bool, isLocked: Bool) {
             self.id = id
             self.name = name
@@ -35,14 +35,23 @@ public extension VCamScene {
             self.isLocked = isLocked
         }
 
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(Int32.self, forKey: .id)
+            name = try container.decode(String.self, forKey: .name)
+            type = try container.decode(ObjectType.self, forKey: .type)
+            isHidden = try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
+            isLocked = try container.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        }
+
         public let id: Int32
         public var name: String
         public var type: ObjectType
-        public var isHidden: Bool? // [Added 0.9.4]
-        public var isLocked: Bool? // [Added 0.9.7]
+        public var isHidden: Bool // [Added 0.9.4]
+        public var isLocked: Bool // [Added 0.9.7]
     }
 
-    enum ObjectType: Codable, Sendable {
+    enum ObjectType: Codable, Equatable, Sendable {
         case avatar(state: Solid, zoom: Float?, posture: Posture?) // zoom: [Added 0.15.5] nil = 1, posture: [Added 0.16.1] nil = the renderer's default (standing)
         case image(id: String, state: Image)
         case video(id: String, state: Video) // id includes the file extension
@@ -81,7 +90,7 @@ public extension VCamScene {
         public static let zero = Solid(position: .zero, rotation: .zero)
     }
 
-    struct Image: Codable, Sendable {
+    struct Image: Codable, Equatable, Sendable {
         public init(x: Float, y: Float, width: Float, height: Float, filter: ImageFilterConfiguration?) {
             self.x = x
             self.y = y
@@ -101,7 +110,7 @@ public extension VCamScene {
         }
     }
 
-    struct Video: Codable, Sendable {
+    struct Video: Codable, Equatable, Sendable {
         public init(texture: RenderTexture, isLooping: Bool, isMuted: Bool) {
             self.texture = texture
             self.isLooping = isLooping
@@ -113,7 +122,7 @@ public extension VCamScene {
         public var isMuted: Bool
     }
 
-    struct Plane: Codable, Sendable {
+    struct Plane: Codable, Equatable, Sendable {
         public init(x: Float, y: Float, width: Float, height: Float) {
             self.x = x
             self.y = y
@@ -138,7 +147,7 @@ public extension VCamScene {
         }
     }
 
-    struct RenderTexture: Codable, Sendable {
+    struct RenderTexture: Codable, Equatable, Sendable {
         public init(width: Float, height: Float, region: VCamScene.Plane, crop: VCamScene.Plane, filter: ImageFilterConfiguration?) {
             self.width = width
             self.height = height
@@ -158,7 +167,7 @@ public extension VCamScene {
         }
     }
 
-    struct ScreenCapture: Codable, Sendable {
+    struct ScreenCapture: Codable, Equatable, Sendable {
         public init(captureType: VCamScene.ScreenCapture.CaptureType, texture: VCamScene.RenderTexture) {
             self.captureType = captureType
             self.texture = texture
@@ -172,7 +181,7 @@ public extension VCamScene {
         }
     }
 
-    struct Text: Codable, Sendable {
+    struct Text: Codable, Equatable, Sendable {
         public init(region: VCamScene.Plane, configuration: TextObjectConfiguration) {
             self.region = region
             self.configuration = configuration
@@ -182,7 +191,7 @@ public extension VCamScene {
         public var configuration: TextObjectConfiguration
     }
 
-    struct Web: Codable, Sendable {
+    struct Web: Codable, Equatable, Sendable {
         public init(url: URL?, path: Data?, fps: Int, css: String?, js: String?, texture: VCamScene.RenderTexture) {
             self.url = url
             self.path = path
@@ -216,6 +225,8 @@ public extension VCamScene {
         public var seat: String?
         /// nil = the chair's first color
         public var seatColor: String?
+        /// The black or white of the chair's body, which `seatColor` accents. nil = the chair's first base color
+        public var seatBaseColor: String?
         public var showsCushions: Bool?
     }
 
