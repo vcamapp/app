@@ -3382,6 +3382,29 @@
         }
       }
     },
+    "facialMocapDataMissingWarning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data is arriving from iFacialMocap. Check the IP address and that the iPhone is on the same network. If iFacialMocap shows it is streaming, restart iFacialMocap on the iPhone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iFacialMocap からデータが届いていません。IP アドレスと、iPhone が同じネットワークにつながっているかを確認してください。iFacialMocap がストリーミング中と表示している場合は、iPhone で iFacialMocap を再起動してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iFacialMocap에서 데이터가 들어오지 않습니다. IP 주소와 iPhone이 같은 네트워크에 연결되어 있는지 확인해 주세요. iFacialMocap에 스트리밍 중으로 표시되면 iPhone에서 iFacialMocap을 다시 시작해 주세요."
+          }
+        }
+      }
+    },
     "failedToAddImage": {
       "extractionState": "manual",
       "localizations": {

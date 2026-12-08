@@ -79,6 +79,16 @@ public struct VCamSettingsIntegrationView: View {
                 } label: {
                     Text(verbatim: "IP")
                 }
+
+                if facialMocapReceiver.isDataMissing {
+                    Label {
+                        Text(.facialMocapDataMissingWarning)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                }
             }
             Section {
                 // The slider eases in, so its position says little about the delay it actually adds
@@ -109,6 +119,7 @@ public struct VCamSettingsIntegrationView: View {
         }
         .formStyle(.grouped)
         // Rows come and go through the form only when the form that owns the setting animates it
+        .animation(.default, value: facialMocapReceiver.isDataMissing)
         .animation(.default, value: integrationVMCProtocol)
         .animation(.default, value: integrationExternalControl)
         .animation(.default, value: ExternalControlServer.shared.isRunning)

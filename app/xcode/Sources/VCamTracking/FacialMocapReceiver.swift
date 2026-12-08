@@ -14,17 +14,26 @@ public final class FacialMocapReceiver {
     @ObservationIgnored nonisolated private let faceRoute: FaceResamplerRoute
     @ObservationIgnored private let smoothingStorage: TrackingSmoothingStorage
     nonisolated private static let queue = DispatchQueue(label: "com.github.tattn.vcam.facialmocapreceiver")
-    /// Bumped on every stop so the handshake retry loop, which runs off the
-    /// MainActor, abandons itself once its session is gone.
+    /// Bumped on every stop so a start token still being sent for a stopped
+    /// session, off the MainActor, is dropped instead of starting the sender.
     nonisolated private let handshakeGeneration = Mutex(0)
 
     public private(set) var connectionStatus = ConnectionStatus.disconnected
+    /// Nothing arrived for a while after asking the sender to stream
+    public private(set) var isDataMissing = false
+
+    @ObservationIgnored private var handshakeTask: Task<Void, Never>?
+    /// Kept through restarts, which come back to the same missing data
+    @ObservationIgnored private var waitingForDataSince: ContinuousClock.Instant?
 
     @ObservationIgnored private var shouldAutoReconnect = true
     @ObservationIgnored private var lastConnectedIP: String?
     @ObservationIgnored private let timeoutWatchdog = DataTimeoutWatchdog(timeout: .seconds(2))
+    @ObservationIgnored private let restartRetry = ListenerRestartRetry()
 
     nonisolated private static let port = NWEndpoint.Port(integerLiteral: AppVariant.current.facialMocapPort)
+    private static let handshakeInterval = Duration.seconds(2)
+    private static let dataMissingDelay = Duration.seconds(6)
 
     public init(smoothing: TrackingSmoothing) {
         let smoothingStorage = TrackingSmoothingStorage(smoothing)
@@ -35,21 +44,31 @@ public final class FacialMocapReceiver {
     /// Throws only when the listener cannot be created. Failures after
     /// startup are handled by the state handlers, which restart the listener.
     public func connect(ip: String) async throws {
-        stopInternal()
+        restartRetry.cancel()
         shouldAutoReconnect = true
         lastConnectedIP = ip
-
-        try startServer()
-        requestConnection(ip: ip, generation: handshakeGeneration.withLock { $0 })
+        try start(ip: ip)
     }
 
     public func stop() async {
         shouldAutoReconnect = false
+        restartRetry.cancel()
         stopInternal()
+        waitingForDataSince = nil
+        isDataMissing = false
+    }
+
+    private func start(ip: String) throws {
+        stopInternal()
+        try startServer()
+        waitingForDataSince = waitingForDataSince ?? .now
+        repeatHandshakeUntilDataArrives(ip: ip)
     }
 
     private func stopInternal() {
         handshakeGeneration.withLock { $0 += 1 }
+        handshakeTask?.cancel()
+        handshakeTask = nil
         timeoutWatchdog.stop()
 
         session.stop()
@@ -67,20 +86,21 @@ public final class FacialMocapReceiver {
                 return self.connectionStatus != .disconnected
             },
             onTimeout: { [weak self] in
-                await self?.restartIfNeeded()
+                self?.restartIfNeeded()
             }
         )
     }
 
-    private func restartIfNeeded() async {
-        guard shouldAutoReconnect, let ip = lastConnectedIP else {
-            stopInternal()
-            return
-        }
-        do {
-            try await connect(ip: ip)
-        } catch {
-            Logger.log("Restart failed: \(error.localizedDescription)")
+    private func restartIfNeeded() {
+        restartRetry.cancel()
+        stopInternal()
+        guard shouldAutoReconnect, let ip = lastConnectedIP else { return }
+        // Stays stoppable from the connect button while the restart waits
+        connectionStatus = .connecting
+        restartRetry.start { [weak self] in
+            try self?.start(ip: ip)
+        } orRetry: { [weak self] in
+            self?.restartIfNeeded()
         }
     }
 
@@ -152,9 +172,7 @@ extension FacialMocapReceiver {
             on: Self.port,
             queue: Self.queue,
             onEnded: { [weak self] in
-                Task {
-                    await self?.restartIfNeeded()
-                }
+                self?.restartIfNeeded()
             },
             onConnectionStarted: { [weak self] in
                 guard let self else { return }
@@ -163,6 +181,8 @@ extension FacialMocapReceiver {
             onReady: { [weak self] in
                 guard let self else { return }
                 self.connectionStatus = .connected
+                self.waitingForDataSince = nil
+                self.isDataMissing = false
                 self.startTimeoutWatchdog()
             },
             receive: { [faceRoute] data, receivedAt in
@@ -177,23 +197,28 @@ extension FacialMocapReceiver {
 }
 
 extension FacialMocapReceiver {
+    /// The token goes over UDP, so its arrival is only known from the data that follows:
+    /// it is resent until then, which also starts a sender restarted while waiting
+    private func repeatHandshakeUntilDataArrives(ip: String) {
+        let generation = handshakeGeneration.withLock { $0 }
+        handshakeTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.connectionStatus == .connecting, let waitingSince = self.waitingForDataSince else { return }
+                self.isDataMissing = ContinuousClock.now - waitingSince >= Self.dataMissingDelay
+                self.requestConnection(ip: ip, generation: generation)
+                try? await Task.sleep(for: Self.handshakeInterval)
+            }
+        }
+    }
+
     /// Asks the sender to start streaming. Data arrives on the listener above,
-    /// so this connection is only needed until the token lands and a failure
-    /// here retries the handshake instead of restarting the listener.
+    /// so this connection is only needed until the token is sent.
     private nonisolated func requestConnection(ip: String, generation: Int) {
         let connection = NWConnection(host: NWEndpoint.Host(ip), port: Self.port, using: .udp)
 
         @Sendable func finish() {
             connection.stateUpdateHandler = nil
             connection.cancel()
-        }
-
-        @Sendable func retry() {
-            finish()
-            Self.queue.asyncAfter(deadline: .now() + 2) { [self] in
-                guard handshakeGeneration.withLock({ $0 }) == generation else { return }
-                requestConnection(ip: ip, generation: generation)
-            }
         }
 
         connection.stateUpdateHandler = { [self] state in
@@ -205,20 +230,18 @@ extension FacialMocapReceiver {
             case .setup, .preparing, .cancelled: ()
             case .waiting(let error):
                 Logger.log("Start token connection waiting: \(error.localizedDescription)")
-                retry()
+                finish()
             case .ready:
                 let token = "iFacialMocap_sahuasouryya9218sauhuiayeta91555dy3719|sendDataVersion=v2".data(using: .utf8)
                 connection.send(content: token, completion: .contentProcessed { error in
                     if let error {
                         Logger.log("Failed to send the start token: \(error.localizedDescription)")
-                        retry()
-                    } else {
-                        finish()
                     }
+                    finish()
                 })
             case .failed(let error):
                 Logger.log("Start token connection failed: \(error.localizedDescription)")
-                retry()
+                finish()
             @unknown default: ()
             }
         }
