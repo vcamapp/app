@@ -180,8 +180,8 @@ public final class VCamMotionReceiver {
         restartRetry.cancel()
         stopInternal()
         guard shouldAutoReconnect, let tracking, let settings else { return }
-        restartRetry.start {
-            try start(with: tracking, settings: settings)
+        restartRetry.start { [weak self] in
+            try self?.start(with: tracking, settings: settings)
         } orRetry: { [weak self] in
             self?.restartIfNeeded()
         }

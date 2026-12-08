@@ -172,8 +172,8 @@ public final class VMCProtocolReceiver {
         restartRetry.cancel()
         stopInternal()
         guard let port else { return }
-        restartRetry.start {
-            try start(port: Int(port.rawValue))
+        restartRetry.start { [weak self] in
+            try self?.start(port: Int(port.rawValue))
         } orRetry: { [weak self] in
             self?.restartIfNeeded()
         }
