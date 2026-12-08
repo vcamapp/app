@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation / ドキュメント
+    url: https://docs.vcamapp.com/en/vcam/
+    about: How to use VCam and VCam2D / VCam と VCam2D の使い方
+  - name: Private contact / 非公開のお問い合わせ
+    url: https://vcamapp.com/en
+    about: Questions about purchases or licenses, and anything you don't want to share publicly / 購入やライセンスについて、公開したくない内容のお問い合わせ

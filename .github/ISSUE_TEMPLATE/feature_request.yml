@@ -1,0 +1,40 @@
+name: Feature request / 機能の要望
+description: Suggest a new feature or an improvement / 新しい機能や改善を提案する
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Japanese.
+        英語でも日本語でも大丈夫です。
+  - type: dropdown
+    id: app
+    attributes:
+      label: App / アプリ
+      multiple: true
+      options:
+        - VCam
+        - VCam2D
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do / やりたいこと
+      description: What you want to do with the app, and what stops you now / アプリで何をしたいか、今は何ができずに困っているか
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Your idea / 提案する方法
+      description: How the app could make it possible / アプリでどうできるとよいか
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now / 今の代わりの方法
+      description: Any workaround or other app you use for this / 今使っている回避策や他のアプリ
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots or references / スクリーンショットや参考資料

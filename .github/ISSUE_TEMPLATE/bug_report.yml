@@ -1,0 +1,85 @@
+name: Bug report / 不具合の報告
+description: Report something that doesn't work as expected / 期待どおりに動かないことを報告する
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check [Known Issues](https://docs.vcamapp.com/en/vcam/known-issues/) and the [FAQ](https://docs.vcamapp.com/en/vcam/faq/) first. You can write in English or Japanese.
+        報告の前に[既知の不具合](https://docs.vcamapp.com/vcam/known-issues/)と[よくある質問](https://docs.vcamapp.com/vcam/faq/)をご確認ください。英語でも日本語でも大丈夫です。
+  - type: dropdown
+    id: app
+    attributes:
+      label: App / アプリ
+      options:
+        - VCam
+        - VCam2D
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version / アプリのバージョン
+      description: Choose "About VCam" from the VCam menu / VCam メニューの「VCam について」で確認できます
+      placeholder: "0.15.9"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version / macOS のバージョン
+      description: Choose "About This Mac" from the Apple menu / アップルメニューの「この Mac について」で確認できます
+      placeholder: "macOS 26.1"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model / Mac の機種
+      placeholder: "MacBook Air (M2, 2022)"
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Related apps and devices / 関係するアプリと機器
+      description: For example the tracking app and its version, iPhone model and iOS version, camera, or streaming app / トラッキングアプリとそのバージョン、iPhone の機種と iOS のバージョン、カメラ、配信アプリなど
+      placeholder: "iFacialMocap 1.2.0, iPhone 15 (iOS 26.1), OBS 31"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened / 起きたこと
+      description: Include any error message / エラーメッセージが出た場合はその内容も書いてください
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 再現する手順
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / 期待する動作
+    validations:
+      required: true
+  - type: dropdown
+    id: after-restart
+    attributes:
+      label: Does it still happen after restarting the app and your Mac? / アプリと Mac を再起動しても起きますか？
+      options:
+        - "Yes / はい"
+        - "No / いいえ"
+        - "Not tried / 試していない"
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots or videos / スクリーンショットや動画
+      description: Drag and drop files here / ファイルをここにドラッグ＆ドロップしてください
