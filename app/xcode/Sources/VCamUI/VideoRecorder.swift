@@ -494,7 +494,12 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
             try? FileManager.default.removeItem(at: temporaryOutputURL)
         }
         state = .idle
-        Logger.error(error)
+        // A folder the system does not let the app create the file in is the user's to change, and the alert tells them
+        if let error = error as? URLError, error.code == .cannotCreateFile {
+            Logger.log("Recording failed, the file could not be created: \(error)")
+        } else {
+            Logger.error(error)
+        }
     }
 }
 

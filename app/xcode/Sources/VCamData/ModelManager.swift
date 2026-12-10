@@ -142,7 +142,9 @@ public final class ModelManager {
             throw error
         }
         do {
-            return try addModel(modelInfo, thumbnail: image)
+            let item = try addModel(modelInfo, thumbnail: image)
+            Logger.log("Model added: \(id)")
+            return item
         } catch {
             // The directory was created solely for this import, so don't leave it behind
             try? FileManager.default.removeItem(at: modelInfo.rootURL)
@@ -278,6 +280,7 @@ public final class ModelManager {
                 lastModelId = nil
             }
         }
+        Logger.log("Model deleted: \(item.id)")
         if FileManager.default.fileExists(at: modelDirectory) {
             try FileManager.default.removeItem(at: modelDirectory)
         }
@@ -355,6 +358,7 @@ public final class ModelManager {
             } else {
                 try FileManager.default.moveItem(at: staged, to: model.modelURL)
             }
+            Logger.log("Model file replaced: \(model.id)")
             if !FileManager.default.fileExists(at: model.thumbnailURL), let embedded = await metadata.value?.image,
                let image = await Self.thumbnail(ofImageData: embedded) {
                 try? saveThumbnail(image, for: model)
