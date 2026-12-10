@@ -121,7 +121,7 @@ private extension AppMenu {
 
     @objc private func quit() {
         Logger.log("")
-        AvatarBackends.current.quit()
+        VCamSystem.shared.quit()
     }
 
     @objc private func about() {

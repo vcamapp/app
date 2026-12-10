@@ -112,6 +112,12 @@ public final class VCamSystem {
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; sleep 0.5; open -n \"$0\"", Bundle.main.bundlePath]
         try? process.run()
+        quit()
+    }
+
+    /// The renderer may end the process without the app hearing of it, so what still waits to be saved is written first
+    public func quit() {
+        SceneManager.shared.saveLoggingError()
         AvatarBackends.current.quit()
     }
 

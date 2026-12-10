@@ -19,20 +19,12 @@ public extension VCamScene {
     private mutating func migrateCropToUnitRect() {
         for index in objects.indices {
             switch objects[index].type {
-            case let .screen(id, state):
-                var state = state
-                state.texture.migrateCropToUnitRect()
-                objects[index].type = .screen(id: id, state: state)
-            case let .captureDevice(id, state):
-                var state = state
-                state.migrateCropToUnitRect()
-                objects[index].type = .captureDevice(id: id, state: state)
-            case let .web(state):
-                var state = state
+            case .screen, .captureDevice:
+                objects[index].texture?.migrateCropToUnitRect()
+            case .web:
                 // Web textures always render the whole page, and version 1 stored them
                 // normalized by the longer side instead, so reset rather than convert
-                state.texture.crop = .init(x: 0, y: 0, width: 1, height: 1)
-                objects[index].type = .web(state: state)
+                objects[index].texture?.crop = .init(x: 0, y: 0, width: 1, height: 1)
             case .avatar, .image, .video, .text, .wind:
                 break
             }

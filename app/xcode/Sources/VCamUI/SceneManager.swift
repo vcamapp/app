@@ -32,7 +32,7 @@ public final class SceneManager {
 
     /// Every edit of the current scene comes through here or through ``scenes``, and reaches the disk by itself.
     /// - Parameter isLive: For a value that follows a drag and so changes on every frame. The frames read it, but
-    ///   what observes the scenes is told only once, by ``finishLiveEdit()``
+    ///   what observes the scenes is told only once, by ``finishLiveEdit()``, and nothing is written meanwhile
     public func updateCurrentScene(isLive: Bool = false, _ change: (inout VCamScene) -> Void) {
         let isLandscape = MainTexture.shared.isLandscape
         var scenes = scenesByOrientation[isLandscape: isLandscape]
@@ -43,7 +43,7 @@ public final class SceneManager {
         guard scenes[index] != previous else { return }
         if isLive {
             scenesByOrientation[isLandscape: isLandscape] = scenes
-            scheduleSave()
+            deferredSave.schedule(postponing: true)
         } else {
             self.scenes = scenes
         }
@@ -51,6 +51,7 @@ public final class SceneManager {
 
     public func finishLiveEdit() {
         withMutation(keyPath: \.scenes) {}
+        deferredSave.schedule()
     }
 
     /// Scenes are kept per orientation so each keeps its own order.
@@ -83,16 +84,17 @@ public final class SceneManager {
             withMutation(keyPath: \.scenes) {
                 scenesByOrientation[isLandscape: MainTexture.shared.isLandscape] = newValue
             }
-            scheduleSave()
+            deferredSave.schedule()
         }
     }
 
     /// What the disk holds, so that only the scenes that differ from it are written
     @ObservationIgnored private var savedScenes: [Int32: VCamScene]
     @ObservationIgnored private var savedSceneOrder: [Int32]
-    @ObservationIgnored private var pendingSave: Task<Void, Never>?
-    /// A drag changes the scene on every frame, so the changes of this long are written at once
-    private static let saveInterval: Duration = .milliseconds(500)
+    /// Changes come in runs, such as a name typed letter by letter, so those of this long are written at once
+    @ObservationIgnored private let deferredSave = DeferredSave(delay: .milliseconds(500)) {
+        SceneManager.shared.saveLoggingError()
+    }
 
     private init() {
         NotificationCenter.default.addObserver(
@@ -244,17 +246,8 @@ public final class SceneManager {
         try await loadScene(id: currentSceneId)
     }
 
-    private func scheduleSave() {
-        guard pendingSave == nil else { return }
-        pendingSave = Task {
-            try? await Task.sleep(for: Self.saveInterval)
-            guard !Task.isCancelled else { return }
-            saveLoggingError()
-        }
-    }
-
     /// A failed save keeps its changes in memory, and the next one writes them again
-    private func saveLoggingError() {
+    func saveLoggingError() {
         do {
             try save()
         } catch {
@@ -265,8 +258,7 @@ public final class SceneManager {
     /// Writes what changed since the last save without waiting for the next periodic one, for a caller whose next
     /// step depends on the disk. Tries everything and throws the first failure
     public func save() throws {
-        pendingSave?.cancel()
-        pendingSave = nil
+        deferredSave.cancel()
 
         var failure: (any Error)?
         for isLandscape in [true, false] {

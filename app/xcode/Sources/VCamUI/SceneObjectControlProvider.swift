@@ -78,7 +78,7 @@ struct SceneObjectControlProvider: SceneObjectControlling {
             }
         }
         if placement != nil {
-            manager.didEditGeometry(id: id)
+            manager.applyEditedGeometry(id: id)
         }
         if let isHidden = change.isHidden {
             visibilityAnimations.slots[id]?.cancel()

@@ -17,6 +17,8 @@ package enum FaceTransformValues {
         static let blinkLeft = 6
         static let blinkRight = 7
         static let eyeX = 9
+        /// What turns the other way when the face is seen from the other side
+        static let horizontal = [posX, yaw, roll, eyeX]
     }
 
     /// Positions in `TrackingMappingEntry.trackingValueKeys(for: .perfectSync)` order
@@ -77,7 +79,7 @@ package enum FaceTransformValues {
     /// its landmarks after the subject's own sides.
     package static func anatomical(imageSpaceValues: [Float]) -> [Float] {
         var values = imageSpaceValues
-        for index in [LegacyIndex.posX, LegacyIndex.yaw, LegacyIndex.roll, LegacyIndex.eyeX] {
+        for index in LegacyIndex.horizontal {
             values[index].negate()
         }
         return values
@@ -89,7 +91,7 @@ package enum FaceTransformValues {
         var values = values
         switch mode {
         case .blendShape:
-            for index in [LegacyIndex.posX, LegacyIndex.yaw, LegacyIndex.roll, LegacyIndex.eyeX] {
+            for index in LegacyIndex.horizontal {
                 values[index].negate()
             }
             values.swapAt(LegacyIndex.blinkLeft, LegacyIndex.blinkRight)

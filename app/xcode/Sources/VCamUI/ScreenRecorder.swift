@@ -341,6 +341,7 @@ extension ScreenRecorder: SurfaceFrameSource {
 
     public func disableRenderTexture() {
         didVideoOutput = nil
+        surfaceOutput = nil
     }
 
     public func pauseRendering() {
@@ -358,7 +359,7 @@ extension ScreenRecorder: SurfaceFrameSource {
     }
 
     public func stopRendering() {
-        didVideoOutput = nil
+        disableRenderTexture()
         Task {
             await stopCapture()
         }
@@ -394,7 +395,7 @@ public extension ScreenRecorder {
 
         let screenRecorder = ScreenRecorder()
         screenRecorder.cropRect = screenCapture.texture.crop.rect
-        screenRecorder.filter = screenCapture.texture.filter.map(ImageFilter.init(configuration:))
+        screenRecorder.filter = ImageFilter(applying: screenCapture.texture.filter)
         try await screenRecorder.startCapture(with: configuration)
         uniDebugLog("ScreenRecorder.create: \(screenRecorder)")
         return screenRecorder

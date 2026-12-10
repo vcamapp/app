@@ -139,10 +139,15 @@ public final class SceneObjectManager {
         AvatarBackends.current.setAvatarHidden(object.isHidden)
     }
 
-    /// Text re-rasterizes at its new size so that the glyphs stay crisp instead of a bitmap drawn
-    /// for another size being scaled.
+    /// Ends the live edit that moved or resized the object
     public func didEditGeometry(id: Int32) {
         SceneManager.shared.finishLiveEdit()
+        applyEditedGeometry(id: id)
+    }
+
+    /// Text re-rasterizes at its new size so that the glyphs stay crisp instead of a bitmap drawn
+    /// for another size being scaled.
+    func applyEditedGeometry(id: Int32) {
         guard let object = object(byId: id) else { return }
         if case .text = object.type {
             configure(id)
@@ -184,7 +189,7 @@ public final class SceneObjectManager {
         regionSize.scaleToFit(size: renderer.size)
         texture.region = .init(rect: .init(origin: texture.region.rect.origin, size: regionSize))
         texture.crop = .init(rect: renderer.cropRect)
-        renderer.filter = texture.filter.map(ImageFilter.init(configuration:))
+        renderer.filter = ImageFilter(applying: texture.filter)
         mutate(id: id) { $0.type = retype(texture) }
         configure(id)
     }
@@ -193,16 +198,37 @@ public final class SceneObjectManager {
     public func replaceImage(url: URL, id: Int32) throws {
         guard let object = object(byId: id), case let .image(_, image) = object.type else { return }
         let storedURL = try currentDataStore.copyData(fromURL: url)
-        RenderTextureManager.shared.set(ImageRenderer(imageURL: storedURL, filter: image.filter.map(ImageFilter.init(configuration:))), id: id)
+        let renderer = ImageRenderer(imageURL: storedURL, filter: ImageFilter(applying: image.filter))
+        RenderTextureManager.shared.set(renderer, id: id)
+        let size = renderer.size / MainTexture.shared.canvasSize
         mutate(id: id) {
-            $0.type = .image(id: storedURL.lastPathComponent, state: .init(x: image.x, y: image.y, width: 0, height: 0, filter: image.filter))
+            $0.type = .image(id: storedURL.lastPathComponent, state: .init(
+                x: image.x, y: image.y, width: Float(size.width), height: Float(size.height), filter: image.filter
+            ))
         }
         configure(id)
+
+        // As in `remove(_:)`, the scene on the disk stops naming the previous file before it is deleted
+        do {
+            try SceneManager.shared.save()
+            removeDataIfUnused(of: object)
+        } catch {
+            Logger.error(error)
+        }
+    }
+
+    /// Deletes the file `object` showed, unless an object of the scene still shows it: a file picked from the
+    /// scene's own folder is used where it is, so two objects can name one file
+    private func removeDataIfUnused(of object: SceneObject) {
+        guard let url = currentDataStore.dataURL(of: object),
+              !objects.contains(where: { currentDataStore.dataURL(of: $0) == url }) else { return }
+        currentDataStore.removeManagedDataIfNeeded(at: url)
     }
 
     public func setFilter(_ filter: ImageFilter, id: Int32) {
+        let filter = ImageFilter(applying: filter.configuration)
         RenderTextureManager.shared.drawer(id: id)?.filter = filter
-        mutate(id: id) { $0.filter = filter.configuration }
+        mutate(id: id) { $0.filter = filter?.configuration }
     }
 
     /// Read by the compositor every frame
@@ -268,9 +294,7 @@ public final class SceneObjectManager {
             AvatarBackends.current.removeWind(id: object.id)
         case .image, .video:
             RenderTextureManager.shared.remove(id: object.id)
-            if let url = currentDataStore.dataURL(of: object) {
-                currentDataStore.removeManagedDataIfNeeded(at: url)
-            }
+            removeDataIfUnused(of: object)
         case .screen, .captureDevice, .web, .text:
             RenderTextureManager.shared.remove(id: object.id)
         }
@@ -433,7 +457,7 @@ extension SceneObjectManager {
     /// The renderer of the types that are made from the object alone. nil for the others and for a capture device
     /// that went away
     private func makeRenderer(_ object: SceneObject) -> (any RenderTextureRenderer)? {
-        let filter = object.filter.map(ImageFilter.init(configuration:))
+        let filter = ImageFilter(applying: object.filter)
         switch object.type {
         case .avatar, .screen, .text, .wind:
             return nil
@@ -576,6 +600,7 @@ extension SceneObjectManager {
 
     /// The copy with what shows it already registered under its ID
     private func makeDuplicate(of object: SceneObject) async -> SceneObject? {
+        let sceneId = SceneManager.shared.currentSceneId
         func copy(type: VCamScene.ObjectType) -> SceneObject {
             .init(id: .random(in: 0..<Int32.max), name: object.name, type: type, isHidden: object.isHidden, isLocked: object.isLocked)
         }
@@ -612,6 +637,11 @@ extension SceneObjectManager {
                 return copy(type: object.type)
             }
             guard let renderer else { return nil }
+            // A capture takes a while to set up, and the copy belongs to the scene it was asked in
+            guard SceneManager.shared.currentSceneId == sceneId else {
+                renderer.stopRendering()
+                return nil
+            }
             renderTextureManager.set(renderer, id: duplicated.id)
             return duplicated
         } catch {

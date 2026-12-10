@@ -289,15 +289,15 @@ private struct SceneObjectMenuItems: View {
             Divider()
             editButton
             filterAndFooterItems
-        case let .video(_, video):
+        case .video:
             Toggle(isOn: .init(
-                get: { video.isLooping },
+                get: { currentVideo?.isLooping ?? false },
                 set: { SceneObjectManager.shared.setVideoOptions(id: object.id, isLooping: $0) }
             )) {
                 Text(.loopPlayback)
             }
             Toggle(isOn: .init(
-                get: { video.isMuted },
+                get: { currentVideo?.isMuted ?? false },
                 set: { SceneObjectManager.shared.setVideoOptions(id: object.id, isMuted: $0) }
             )) {
                 Text(.muteVideo)
@@ -355,8 +355,14 @@ private struct SceneObjectMenuItems: View {
         }
     }
 
+    /// Read when shown, as the cached context menu can outlive a change of the options
+    private var currentVideo: VCamScene.Video? {
+        guard case let .video(_, video) = SceneObjectManager.shared.object(byId: object.id)?.type else { return nil }
+        return video
+    }
+
     private func setAsBackground() {
-        guard let size = object.placement?.size else { return }
+        guard let size = SceneObjectManager.shared.object(byId: object.id)?.placement?.size else { return }
         let coveringSize: CGSize = size.width > size.height
             ? .init(width: size.width / size.height, height: 1)
             : .init(width: 1, height: size.height / size.width)
@@ -369,6 +375,8 @@ private struct SceneObjectMenuItems: View {
     }
 }
 
+/// The editors read the object when they open: the cached context menu can outlive an edit, so the object it was
+/// built with would open them on what the edit replaced
 @MainActor
 private func sceneObjectEditor(for object: SceneObject) -> (() -> Void)? {
     switch object.type {
@@ -397,14 +405,16 @@ private func sceneObjectEditor(for object: SceneObject) -> (() -> Void)? {
                 SceneObjectManager.shared.replaceVideoCapture(drawer, id: object.id)
             }
         }
-    case let .web(web):
+    case .web:
         return {
+            guard case let .web(web) = SceneObjectManager.shared.object(byId: object.id)?.type else { return }
             WebRenderer.showPreferences(url: web.url?.absoluteString, bookmarkData: web.path, width: Int(web.texture.width), height: Int(web.texture.height), fps: web.fps, css: web.css, js: web.js) { renderer in
                 SceneObjectManager.shared.replaceWeb(renderer, id: object.id)
             }
         }
-    case let .text(text):
+    case .text:
         return {
+            guard case let .text(text) = SceneObjectManager.shared.object(byId: object.id)?.type else { return }
             TextRenderer.showPreferences(
                 configuration: text.configuration,
                 resetConfiguration: TextObjectPreset.textDefault

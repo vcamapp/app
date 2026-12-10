@@ -24,6 +24,12 @@ public struct ImageFilter {
         }
     }
 
+    /// nil without any filter to apply, so that a source knows its pixels are shown as they are
+    public init?(applying configuration: ImageFilterConfiguration?) {
+        guard let configuration, !configuration.filters.isEmpty else { return nil }
+        self.init(configuration: configuration)
+    }
+
     public let configuration: ImageFilterConfiguration
     let filters: [CIFilter]
 

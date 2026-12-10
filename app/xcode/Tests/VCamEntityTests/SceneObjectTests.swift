@@ -50,6 +50,16 @@ struct SceneObjectTests {
         #expect(object.filter == filter)
     }
 
+    /// A source shows its frames without drawing them only while it has no filter
+    @Test
+    func aConfigurationWithoutFiltersMakesNoFilter() {
+        #expect(ImageFilter(applying: nil) == nil)
+        #expect(ImageFilter(applying: .init(filters: [])) == nil)
+
+        let configuration = ImageFilterConfiguration(filters: [.init(type: .blur(.init(radius: 4)))])
+        #expect(ImageFilter(applying: configuration)?.configuration == configuration)
+    }
+
     @Test
     func theCameraOfTheAvatarKeepsItsPostureAndLeavesOutTheDefaultZoom() {
         var posture = VCamScene.Posture()

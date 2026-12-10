@@ -62,16 +62,14 @@ public struct VCamSettingsIntegrationView: View {
                     .labelsHidden()
 
                     Button {
-                        Task {
-                            if facialMocapReceiver.connectionStatus == .disconnected {
-                                do {
-                                    try await Tracking.shared.iFacialMocapReceiver.connect(ip: integrationFacialMocapIp)
-                                } catch {
-                                    Logger.error(error)
-                                }
-                            } else {
-                                await Tracking.shared.iFacialMocapReceiver.stop()
+                        if facialMocapReceiver.connectionStatus == .disconnected {
+                            do {
+                                try facialMocapReceiver.connect(ip: integrationFacialMocapIp)
+                            } catch {
+                                Logger.error(error)
                             }
+                        } else {
+                            facialMocapReceiver.stop()
                         }
                     } label: {
                         Text(facialMocapConnectTitle)

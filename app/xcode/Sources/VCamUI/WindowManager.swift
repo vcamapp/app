@@ -222,7 +222,7 @@ public final class WindowManager {
     }
 
     @objc public func quit() {
-        AvatarBackends.current.quit()
+        VCamSystem.shared.quit()
     }
 
     /// Only for a standalone host; an engine handles the close button on its side

@@ -43,14 +43,14 @@ public final class FacialMocapReceiver {
 
     /// Throws only when the listener cannot be created. Failures after
     /// startup are handled by the state handlers, which restart the listener.
-    public func connect(ip: String) async throws {
+    public func connect(ip: String) throws {
         restartRetry.cancel()
         shouldAutoReconnect = true
         lastConnectedIP = ip
         try start(ip: ip)
     }
 
-    public func stop() async {
+    public func stop() {
         shouldAutoReconnect = false
         restartRetry.cancel()
         stopInternal()
