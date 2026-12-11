@@ -91,6 +91,29 @@ public final class MotionLibrary {
     }
 
     public func importMotion(from sourceURL: URL, displayName: String, translationAxes: TranslationAxisMask, isLoop: Bool, isPose: Bool = false) async throws -> ImportedMotionRecord {
+        try await importMotion(displayName: displayName, translationAxes: translationAxes, isLoop: isLoop, isPose: isPose) { id in
+            if let converter = converter(for: sourceURL) {
+                try await store.stageMotionFile(data: Self.convert(sourceURL, with: converter, name: displayName), id: id)
+            } else {
+                try await store.stageMotionFile(from: sourceURL, id: id)
+            }
+        }
+    }
+
+    /// Imports VRMA data that is not in a file, such as a motion made in the app
+    public func importMotion(data: Data, displayName: String, translationAxes: TranslationAxisMask, isLoop: Bool, isPose: Bool = false) async throws -> ImportedMotionRecord {
+        try await importMotion(displayName: displayName, translationAxes: translationAxes, isLoop: isLoop, isPose: isPose) { id in
+            try await store.stageMotionFile(data: data, id: id)
+        }
+    }
+
+    private func importMotion(
+        displayName: String,
+        translationAxes: TranslationAxisMask,
+        isLoop: Bool,
+        isPose: Bool,
+        stagingFile: (UUID) async throws -> URL
+    ) async throws -> ImportedMotionRecord {
         let id = UUID()
         let record = ImportedMotionRecord(
             id: id,
@@ -99,11 +122,7 @@ public final class MotionLibrary {
             isLoop: isLoop,
             isPose: isPose
         )
-        let fileURL = if let converter = converter(for: sourceURL) {
-            try await store.stageMotionFile(data: Self.convert(sourceURL, with: converter, name: displayName), id: id)
-        } else {
-            try await store.stageMotionFile(from: sourceURL, id: id)
-        }
+        let fileURL = try await stagingFile(id)
         do {
             try Task.checkCancellation()
             try await AvatarBackends.current.registerImportedMotion(.init(
