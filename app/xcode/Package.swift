@@ -18,6 +18,8 @@ let package = Package(
         .library(name: "VCamLogger", targets: ["VCamLogger"]),
         .library(name: "VCamLibrary", targets: ["VCamLibrary"]),
         .library(name: "VCamControl", targets: ["VCamControl"]),
+        .library(name: "VCamTextDesign", targets: ["VCamTextDesign"]),
+        .library(name: "VCamTextDesignKit", targets: ["VCamTextDesignKit"]),
 
         .library(name: "VCamStub", targets: ["VCamStub"]),
     ],
@@ -28,7 +30,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "VCamUI", dependencies: [
-            "VCamTracking", "VCamCamera", "VCamData", "VCamBridge", "VCamControl", "VCamRemoteControl",
+            "VCamTracking", "VCamCamera", "VCamData", "VCamBridge", "VCamControl", "VCamRemoteControl", "VCamTextDesignKit",
         ], resources: [
             .process("Resources"),
         ]),
@@ -50,6 +52,10 @@ let package = Package(
             "VCamEntity", "VCamMotionV1", "VCamLogger", .product(name: "SIMDCompat", package: "swift-simd-compat"),
         ]),
         .target(name: "VCamMotionV1", dependencies: [.product(name: "SIMDCompat", package: "swift-simd-compat")]),
+        // The look of styled text and where its lines go, platform-independent so every app lays text out the same
+        .target(name: "VCamTextDesign", dependencies: [.product(name: "SIMDCompat", package: "swift-simd-compat")]),
+        // Draws VCamTextDesign with Core Text
+        .target(name: "VCamTextDesignKit", dependencies: ["VCamTextDesign"]),
         .target(name: "VCamCamera", dependencies: ["VCamMedia", "VCamData", "VCamLogger"]),
 
         // Keeps imported items in a directory each with their settings, platform-independent so every app stores them the same
@@ -70,6 +76,8 @@ let package = Package(
         .testTarget(name: "VCamLibraryTests", dependencies: ["VCamLibrary"]),
         .testTarget(name: "VCamTrackingTests", dependencies: ["VCamTracking", "VCamTrackingCore", "VCamBridgeTesting"]),
         .testTarget(name: "VCamCameraTests", dependencies: ["VCamCamera", "VCamMedia"]),
+        .testTarget(name: "VCamTextDesignTests", dependencies: ["VCamTextDesign"]),
+        .testTarget(name: "VCamTextDesignKitTests", dependencies: ["VCamTextDesignKit"]),
     ],
     swiftLanguageModes: [.v6]
 )

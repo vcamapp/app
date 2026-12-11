@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 import VCamEntity
 @testable import VCamUI
@@ -52,5 +53,44 @@ struct TextRendererTests {
         renderer.setScale(display: .nan, render: 2)
 
         #expect(renderer.textureSize == textureSize)
+    }
+
+    /// A scene keeps only the region its text was shown in, so the room a text takes must not change
+    @Test
+    func outlinesGrowTheBitmapWithoutMovingTheLinesApart() {
+        let plain = TextObjectConfiguration(text: "A\nB", fontSize: 64)
+        var outlined = plain
+        outlined.outlines = [.init(width: 10)]
+
+        let (plainSize, outlinedSize) = (TextRenderer.measure(plain), TextRenderer.measure(outlined))
+
+        #expect(outlinedSize.width == plainSize.width + 20)
+        #expect(outlinedSize.height == plainSize.height + 20)
+    }
+
+    @Test
+    func textWrapsAtTheCharacterLimit() {
+        let whole = TextObjectConfiguration(text: "あいうえおかきくけこ", fontName: "HiraginoSans-W6", fontSize: 64)
+        var wrapped = whole
+        wrapped.wrapCharacters = 5
+
+        #expect(TextRenderer.measure(whole) == CGSize(width: 640, height: 64))
+        #expect(TextRenderer.measure(wrapped) == CGSize(width: 320, height: 128))
+    }
+
+    @Test
+    func aLineHeightAddsItsRoomAboveTheFirstLine() {
+        var configuration = TextObjectConfiguration(text: "あ\nい", fontName: "HiraginoSans-W6", fontSize: 64)
+        configuration.lineHeight = 1.5
+
+        #expect(TextRenderer.measure(configuration) == CGSize(width: 64, height: 192))
+    }
+
+    @Test
+    func textOfOnlyWhitespaceKeepsTheHeightOfALine() {
+        let empty = TextObjectConfiguration(text: "", fontName: "HiraginoSans-W6", fontSize: 64)
+
+        #expect(TextRenderer.measure(empty).height == 64)
+        #expect(TextRenderer.renderImage(empty).extent.height == 64)
     }
 }
