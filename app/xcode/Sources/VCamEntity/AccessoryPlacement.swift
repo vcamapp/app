@@ -36,7 +36,17 @@ public struct AccessoryPlacement: Codable, Equatable, Sendable {
         }
     }
 
-    public var bone: String
+    /// Where an accessory attaches. The engine resolves the raw value by name
+    public enum Bone: String, Codable, CaseIterable, Identifiable, Sendable {
+        case head
+        case body
+        case leftHand
+        case rightHand
+
+        public var id: Self { self }
+    }
+
+    public var bone: Bone
     /// Path of a model to load. Empty for placements referencing `nodeName`
     public var sourcePath: String
     /// Name of an existing node under a `vcam_accessory` group, for updating
@@ -46,7 +56,7 @@ public struct AccessoryPlacement: Codable, Equatable, Sendable {
     public var rotation: Quaternion
     public var scale: Vector3
 
-    public init(bone: String, sourcePath: String, nodeName: String, position: Vector3, rotation: Quaternion, scale: Vector3) {
+    public init(bone: Bone, sourcePath: String, nodeName: String, position: Vector3, rotation: Quaternion, scale: Vector3) {
         self.bone = bone
         self.sourcePath = sourcePath
         self.nodeName = nodeName
