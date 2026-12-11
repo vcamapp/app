@@ -530,6 +530,52 @@
         }
       }
     },
+    "archiveHasNoModel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ZIP file doesn’t contain a VRM."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIPファイルにVRMが入っていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 파일에 VRM이 들어 있지 않습니다."
+          }
+        }
+      }
+    },
+    "archiveTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ZIP file is too large to open."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIPファイルが大きすぎるため、開けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 파일이 너무 커서 열 수 없습니다."
+          }
+        }
+      }
+    },
     "asHorizontalVideo": {
       "extractionState": "manual",
       "localizations": {

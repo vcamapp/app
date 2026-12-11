@@ -16,8 +16,15 @@ public final class ModelManager {
     /// Writes the edits to a setup that the renderer saves after a pause, before the setup is copied or the app quits
     public static var writePendingSetup: () -> Void = {}
 
+    /// The files a model can be taken out of besides a package, such as an archive. Must be set before the UI is built.
+    public static var importFormats: [ModelImportFormat] = []
+
     /// The files that can be added as a model
-    public static var fileExtensions: [String] { ["vrm"] + [packageFormat?.fileExtension].compactMap(\.self) }
+    public static var fileExtensions: [String] { ["vrm"] + allImportFormats.map(\.fileExtension) }
+
+    private static var allImportFormats: [ModelImportFormat] {
+        [packageFormat?.importFormat].compactMap(\.self) + importFormats
+    }
 
     public private(set) var modelItems: [ModelItem] = []
     public private(set) var lastLoadedModelId: UUID?
@@ -72,7 +79,8 @@ public final class ModelManager {
     public func saveModel(from source: URL, name: String? = nil) async throws -> ModelItem {
         // A model added now would be in no list after the next launch, and lose its name
         guard !isMetaReadOnly else { throw ModelManagerError.modelListFromNewerApp }
-        guard let format = Self.packageFormat, source.pathExtension.lowercased() == format.fileExtension else {
+        let fileExtension = source.pathExtension.lowercased()
+        guard let format = Self.allImportFormats.first(where: { $0.fileExtension == fileExtension }) else {
             return try await saveModel(from: source, name: name, setupURL: nil, thumbnail: nil)
         }
         // Hidden in the library, so that a force quit leaves nothing the next launch doesn't remove,
@@ -561,11 +569,14 @@ public enum ModelManagerError: Error {
     case modelTooLarge
     /// A newer version of the app saved the model list, which this one only reads
     case modelListFromNewerApp
+    case archiveHasNoModel
+    case archiveTooLarge
 
     /// The file the user picked is the cause, not a bug
     public var isCausedByFile: Bool {
         switch self {
-        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge: true
+        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge, .archiveHasNoModel,
+             .archiveTooLarge: true
         case .modelURLNotFound, .invalidImage, .invalidModelDirectory, .modelListFromNewerApp: false
         }
     }

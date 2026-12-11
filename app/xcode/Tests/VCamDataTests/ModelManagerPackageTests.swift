@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 @testable import VCamData
 
-/// Adding a package file to the library. The package format is global, so the tests run one at a time
+/// Adding a package file or a file of an import format to the library. The formats are global, so the tests run one at a time
 @MainActor
 @Suite(.serialized)
 struct ModelManagerPackageTests {
@@ -60,6 +60,26 @@ struct ModelManagerPackageTests {
     }
 
     @Test
+    func aModelIsTakenOutOfAFileOfAnImportFormat() async throws {
+        let model = model
+        let manager = ModelManager(models: [])
+        let source = try makeSource(named: "a.zip")
+        defer { try? FileManager.default.removeItem(at: root) }
+        ModelManager.importFormats = [ModelImportFormat(fileExtension: "zip") { _, directory in
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try model.write(to: directory.appending(path: "Plum.vrm"))
+            return .init(modelURL: directory.appending(path: "Plum.vrm"), name: "Plum", thumbnailURL: nil, setupURL: nil)
+        }]
+        defer { ModelManager.importFormats = [] }
+
+        #expect(ModelManager.fileExtensions == ["vrm", "zip"])
+        let item = try await manager.saveModel(from: source)
+        defer { try? manager.deleteModel(item) }
+        #expect(try Data(contentsOf: item.model.modelURL) == model)
+        #expect(item.model.displayName == "Plum")
+    }
+
+    @Test
     func aReceivedNameKeepsOnlyWhatIsShown() throws {
         #expect(ModelManager.receivedName(" \u{2066}Plum\u{2069}\u{200F} ") == "Plum")
         #expect(ModelManager.receivedName("Pl\u{0}um\u{1B}[31m") == "Plum[31m")
@@ -71,9 +91,9 @@ struct ModelManagerPackageTests {
         #expect(stacked.unicodeScalars.count <= 400)
     }
 
-    private func makeSource() throws -> URL {
+    private func makeSource(named name: String = "a.vcamavatar") throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let source = root.appending(path: "a.vcamavatar")
+        let source = root.appending(path: name)
         try Data().write(to: source)
         return source
     }

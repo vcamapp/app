@@ -16,28 +16,44 @@ public struct ModelPackageFormat: Sendable {
         }
     }
 
-    public let fileExtension: String
-    let extract: @Sendable (_ package: URL, _ directory: URL) throws -> Contents
+    let importFormat: ModelImportFormat
     let write: @Sendable (_ contents: Contents, _ package: URL) throws -> Void
+
+    public var fileExtension: String { importFormat.fileExtension }
 
     public init(
         fileExtension: String,
         extract: @escaping @Sendable (_ package: URL, _ directory: URL) throws -> Contents,
         write: @escaping @Sendable (_ contents: Contents, _ package: URL) throws -> Void
     ) {
-        self.fileExtension = fileExtension
-        self.extract = extract
+        importFormat = ModelImportFormat(fileExtension: fileExtension, extract: extract)
         self.write = write
     }
 
-    /// Reading and writing a model takes long enough to freeze the UI
-    @concurrent
-    nonisolated func contents(of url: URL, extractedTo directory: URL) async throws -> Contents {
-        try NSFileCoordinator.readItem(at: url) { try extract($0, directory) }
-    }
-
+    /// Writing a model takes long enough to freeze the UI
     @concurrent
     nonisolated func package(_ contents: Contents, to destination: URL) async throws {
         try write(contents, destination)
+    }
+}
+
+/// A file a model is taken out of when it is added, such as an archive holding one
+public struct ModelImportFormat: Sendable {
+    public let fileExtension: String
+    let extract: @Sendable (_ file: URL, _ directory: URL) throws -> ModelPackageFormat.Contents
+
+    /// - Parameter extract: Puts the model in the directory, which is removed once the model is added
+    public init(
+        fileExtension: String,
+        extract: @escaping @Sendable (_ file: URL, _ directory: URL) throws -> ModelPackageFormat.Contents
+    ) {
+        self.fileExtension = fileExtension
+        self.extract = extract
+    }
+
+    /// Reading a model takes long enough to freeze the UI
+    @concurrent
+    nonisolated func contents(of url: URL, extractedTo directory: URL) async throws -> ModelPackageFormat.Contents {
+        try NSFileCoordinator.readItem(at: url) { try extract($0, directory) }
     }
 }
