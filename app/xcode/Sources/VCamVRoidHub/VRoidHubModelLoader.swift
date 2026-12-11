@@ -1,5 +1,6 @@
 import Foundation
 import VCamData
+import VCamEntity
 import VCamVRoidHubCore
 import VRoidSDK
 
@@ -34,6 +35,6 @@ final class VRoidHubModelLoader {
 
         let model = try await decrypt()
         try await installModel(model.data)
-        VRoidModelReference.lastUsed = VRoidModelReference(model.reference)
+        VRoidHubModelReference.lastUsed = model.reference
     }
 }

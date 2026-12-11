@@ -1,6 +1,7 @@
 import Foundation
 import VCamBridge
 import VCamData
+import VCamEntity
 import VCamLogger
 
 @MainActor
@@ -79,7 +80,7 @@ public enum AvatarControl {
     /// The avatar is no longer the VRoid Hub one, so that reference is cleared
     private static func recordLoad(of item: ModelItem, modelManager: ModelManager) throws {
         Logger.log(event: .loadModelFile)
-        VRoidModelReference.lastUsed = nil
+        VRoidHubModelReference.lastUsed = nil
         try modelManager.setLastLoadedModel(item)
     }
 

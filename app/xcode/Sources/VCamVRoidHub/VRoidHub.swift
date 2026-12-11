@@ -61,48 +61,30 @@ public enum VRoidHub {
     /// the account over the network, the model itself resolves from the
     /// encrypted cache while its license is valid
     public static func currentModelData() async throws -> Data? {
-        guard let client, let reference = VRoidModelReference.lastUsed else { return nil }
+        guard let client, let reference = VRoidHubModelReference.lastUsed else { return nil }
         guard try await client.restoreSession() != nil else { return nil }
-        return try await client.decryptedModel(VRoidHubModelReference(reference)).data
+        return try await client.decryptedModel(reference).data
     }
 
     /// Whether a VRoid Hub model will be installed right after launch; see `LaunchAvatarRestore`
     public static var hasPendingRestore: Bool {
-        integration != nil && VRoidModelReference.lastUsed != nil
+        integration != nil && VRoidHubModelReference.lastUsed != nil
     }
 
     /// Reloads the last used VRoid Hub model through the SDK's encrypted cache,
     /// giving up on any failure — signing in again or reselecting the model recovers.
     /// `LaunchAvatarRestore` guarantees this runs at most once per launch
     public static func restoreLastModelOnLaunch() {
-        guard let client, let modelLoader, let reference = VRoidModelReference.lastUsed else { return }
+        guard let client, let modelLoader, let reference = VRoidHubModelReference.lastUsed else { return }
 
         Task {
             do {
                 guard try await client.restoreSession() != nil else { return }
-                try await modelLoader.useModel(VRoidHubModelReference(reference))
+                try await modelLoader.useModel(reference)
                 Logger.log("Restored the last VRoid Hub model")
             } catch {
                 Logger.log("VRoid Hub model restoration failed: \(error)")
             }
         }
-    }
-}
-
-extension VRoidHubModelReference {
-    init(_ reference: VRoidModelReference) {
-        self.init(
-            characterModelID: reference.characterModelID,
-            characterModelVersionID: reference.characterModelVersionID
-        )
-    }
-}
-
-extension VRoidModelReference {
-    init(_ reference: VRoidHubModelReference) {
-        self.init(
-            characterModelID: reference.characterModelID,
-            characterModelVersionID: reference.characterModelVersionID
-        )
     }
 }
