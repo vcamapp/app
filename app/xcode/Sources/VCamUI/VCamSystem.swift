@@ -47,7 +47,7 @@ public final class VCamSystem {
 
         UniState.shared.initializeToEngine()
         Self.initializeToEngine?()
-        Workaround.fixColorPickerOpacity_macOS14()
+        Workaround.fixColorPickerOpacity()
         windowManager.setUpWindow()
         windowManager.setUpView()
         AppMenu.shared.configure()

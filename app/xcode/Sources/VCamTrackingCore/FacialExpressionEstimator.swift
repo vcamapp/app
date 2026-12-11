@@ -3,8 +3,6 @@ import Vision
 import VCamEntity
 
 public struct FacialExpressionEstimator {
-    // Currently working on improving the model's accuracy and downsizing
-
     nonisolated(unsafe) public static var create: () -> FacialExpressionEstimator = {
         .init(
             estimate: { _, _ in

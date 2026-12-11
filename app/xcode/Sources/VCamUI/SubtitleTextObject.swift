@@ -33,8 +33,8 @@ enum SubtitleTextObject {
     private static var pendingUpdate: Task<Void, Never>?
     private static var isStyleEditorOpen = false
 
-    /// A scene rebuild drops the engine's object, so this recreates it instead of diffing
-    /// against what the engine had.
+    /// A scene rebuild drops the subtitle's renderer along with the others, so this recreates
+    /// the subtitle from the saved style instead of updating what was there.
     static func reapply() {
         subscribeIfNeeded()
         recreate()
@@ -168,7 +168,7 @@ enum SubtitleTextObject {
     private static func recreate() {
         pendingUpdate?.cancel()
         SceneObjectManager.shared.subtitleObject = nil
-        // Stops the renderer from asking the engine to resize a texture it no longer has
+        // Stops the old renderer and drops its texture, as an empty text adds no subtitle that replaces them
         RenderTextureManager.shared.remove(id: SceneObject.subtitleID)
         update(text: UniState.shared.subtitle)
     }
@@ -200,7 +200,7 @@ enum SubtitleTextObject {
         observer = NotificationCenter.default.addObserver(forName: .subtitleDidChange, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 // The field reports every keystroke, and each one rasterizes the bitmap and
-                // makes the engine reallocate the texture, so a burst is coalesced into one
+                // reallocates the texture, so a burst is coalesced into one
                 pendingUpdate?.cancel()
                 pendingUpdate = Task {
                     try? await Task.sleep(for: .milliseconds(150))

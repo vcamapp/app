@@ -8,7 +8,6 @@ public protocol HeadPoseEstimator {
 }
 
 public final class VisionHeadPoseEstimator: HeadPoseEstimator {
-    // Currently working on accuracy improvements. PRs are welcome.
     nonisolated(unsafe) public static var create: () -> any HeadPoseEstimator = {
         EmptyHeadPoseEstimator()
     }

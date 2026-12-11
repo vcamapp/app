@@ -4,7 +4,7 @@ import simd
 import VCamMotionV1
 
 /// The head transform uses the same convention as a VCamMotion packet (translation in the
-/// avatar's unit space, rotation as euler radians), and `blendShape` carries the full 52
+/// avatar's unit space, rotation as euler degrees), and `blendShape` carries the full 52
 /// coefficients plus gaze.
 public struct CameraFaceTrackingResult: Sendable {
     public var headTranslation: SIMD3<Float>

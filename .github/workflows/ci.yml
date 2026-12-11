@@ -44,5 +44,5 @@ jobs:
         if: success() || failure()
         with:
           name: xcresult-uitest
-          path: /tmp/*.xcresult
+          path: .build/results/*.xcresult
           if-no-files-found: error

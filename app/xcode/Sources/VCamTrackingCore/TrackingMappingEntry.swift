@@ -343,8 +343,8 @@ public extension TrackingMappingEntry {
             }
     }
 
-    /// Input keys in the order the `receiveVCamBlendShape` / `receivePerfectSync` arrays
-    /// are laid out. `FaceTransformValues` fills them by position, so the two move together
+    /// Input keys in the order the face arrays sent to the avatar are laid out.
+    /// `FaceTransformValues` fills them by position, so the two move together
     static func trackingValueKeys(for mode: TrackingMode) -> [String] {
         switch mode {
         case .perfectSync:

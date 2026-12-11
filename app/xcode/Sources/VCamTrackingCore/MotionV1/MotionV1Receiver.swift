@@ -13,7 +13,7 @@ package final class MotionV1Receiver: Sendable {
     package enum Packet: Sendable {
         /// Fully accepted here (session/sequence verified)
         case face(VCamMotion)
-        /// Only shape-validated; `V1HandPacketState` owns the final session/sequence decision
+        /// Only shape-validated; the avatar backend that receives the packet owns the final session/sequence decision
         case hands(Data)
         case rejected
         case notV1

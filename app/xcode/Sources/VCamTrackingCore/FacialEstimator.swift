@@ -25,8 +25,6 @@ public struct Facial {
 }
 
 public struct FacialEstimator {
-    // Currently working on accuracy improvements. PRs are welcome.
-
     nonisolated(unsafe) public static var create: () -> FacialEstimator = {
         .init(
             prevRawEyeballY: { 0 },
