@@ -29,6 +29,17 @@
             parallelizable = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "VCamLibraryTests"
+               BuildableName = "VCamLibraryTests"
+               BlueprintName = "VCamLibraryTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "VCamUITests"
                BuildableName = "VCamUITests"
                BlueprintName = "VCamUITests"

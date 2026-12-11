@@ -12,8 +12,5 @@ func makeTemporaryDirectory() throws -> URL {
 
 @MainActor
 func makeImportedMotionStore(in directory: URL) -> ImportedMotionStore {
-    ImportedMotionStore(
-        manifestURL: directory.appending(path: "manifest.json"),
-        filesDirectory: directory.appending(path: "files")
-    )
+    ImportedMotionStore(directory: directory)
 }

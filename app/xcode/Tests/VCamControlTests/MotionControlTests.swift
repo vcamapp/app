@@ -15,10 +15,7 @@ struct MotionControlTests {
             .appending(path: "MotionControlTests")
             .appending(path: UUID().uuidString)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return MotionLibrary(store: ImportedMotionStore(
-            manifestURL: directory.appending(path: "manifest.json"),
-            filesDirectory: directory.appending(path: "files")
-        ))
+        return MotionLibrary(store: ImportedMotionStore(directory: directory))
     }()
 
     private func recordedCalls(during body: () -> Void) -> [RecordingAvatarBackend.Call] {

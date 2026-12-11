@@ -1,40 +1,70 @@
 import Foundation
 import Observation
 import VCamEntity
+import VCamLibrary
 
 public enum ImportedMotionStoreError: Error {
     case motionNotFound
-    case manifestLoadFailed
-    case unsupportedSchemaVersion
+    case loadFailed
 }
 
+/// The imported motions, each kept with its settings in the motion library (`motions/library/<id>/`)
 @MainActor
 @Observable
 public final class ImportedMotionStore {
     public private(set) var records: [ImportedMotionRecord] = []
 
-    /// True when loading the manifest has failed. Writes are blocked so the existing manifest is not overwritten with an empty state
-    public private(set) var isManifestLoadFailed = false
+    /// True when the motions could not be read. Writes are blocked so that what is stored is not overwritten with an empty state
+    public private(set) var isLoadFailed = false
 
-    private let manifestURL: URL
-    private let filesDirectory: URL
+    private let library: LibraryStore<ImportedMotionSettings>
+    private let legacy: LegacyImportedMotions
 
-    public init(manifestURL: URL = .motionsManifest, filesDirectory: URL = .motionFilesDirectory) {
-        self.manifestURL = manifestURL
-        self.filesDirectory = filesDirectory
+    /// - Parameter directory: Holds the library, and the manifest and files of the versions that kept the motions in one manifest
+    public init(directory: URL = .motionsDirectory) {
+        library = LibraryStore(
+            root: directory,
+            directoryName: "library",
+            modelFileName: .fixed(Self.fileName),
+            temporaryDirectory: FileManager.default.temporaryDirectory.appending(path: "VCamMotionLibrary")
+        )
+        legacy = LegacyImportedMotions(directory: directory)
         loadRecords()
-        // Recover from crashes between staging a file and saving the manifest
-        removeOrphanedFiles()
     }
 
     private func loadRecords() {
         do {
-            records = try Self.loadManifest(at: manifestURL)?.motions ?? []
-            isManifestLoadFailed = false
+            try moveLegacyMotionsIntoLibrary()
+            guard let order = library.meta()?.order else { throw ImportedMotionStoreError.loadFailed }
+            // A motion staged when the app quit before it was added has no settings, and listing removes it
+            records = library.stored { $0.localizedStandardCompare($1) == .orderedAscending }
+                .sorted(byStoredOrder: order, id: \.id, unlistedFirst: false) {
+                    $0.settings.displayName.localizedStandardCompare($1.settings.displayName) == .orderedAscending
+                }
+                .compactMap { item in UUID(uuidString: item.id).map { item.settings.record(id: $0) } }
+            isLoadFailed = false
         } catch {
             records = []
-            isManifestLoadFailed = true
+            isLoadFailed = true
         }
+    }
+
+    /// The versions that kept the motions in one manifest still read it after going back to them, so it and its files stay.
+    /// The library's meta is written last and marks the move as done
+    private func moveLegacyMotionsIntoLibrary() throws {
+        guard !FileManager.default.fileExists(at: library.metaURL), let motions = try legacy.motions() else { return }
+        for record in motions where !FileManager.default.fileExists(at: library.settingsURL(of: Self.key(record.id))) {
+            let id = Self.key(record.id)
+            library.remove(id: id)
+            let source = legacy.fileURL(id: record.id)
+            try library.store(settings: ImportedMotionSettings(record), as: id) { destination in
+                guard FileManager.default.fileExists(at: source) else { return }
+                try FileManager.default.copyItem(at: source, to: destination)
+            }
+        }
+        var meta = LibraryMeta()
+        meta.order = motions.map { Self.key($0.id) }
+        try LibraryJSON.write(meta, to: library.metaURL)
     }
 
     public func record(id: UUID) -> ImportedMotionRecord? {
@@ -42,18 +72,22 @@ public final class ImportedMotionStore {
     }
 
     public func fileURL(for record: ImportedMotionRecord) -> URL {
-        filesDirectory.appending(path: Self.fileName(id: record.id))
+        fileURL(id: record.id)
     }
 
-    /// Add it to the manifest with addRecord only after the registration succeeds
+    private func fileURL(id: UUID) -> URL {
+        library.directory(of: Self.key(id)).appending(path: Self.fileName)
+    }
+
+    /// Add it with addRecord only after the registration succeeds
     public func stageMotionFile(from sourceURL: URL, id: UUID) async throws -> URL {
-        let destinationURL = filesDirectory.appending(path: Self.fileName(id: id))
+        let destinationURL = fileURL(id: id)
         try await Self.copyFile(from: sourceURL, to: destinationURL)
         return destinationURL
     }
 
     public func stageMotionFile(data: Data, id: UUID) async throws -> URL {
-        let destinationURL = filesDirectory.appending(path: Self.fileName(id: id))
+        let destinationURL = fileURL(id: id)
         try await Self.writeFile(data, to: destinationURL)
         return destinationURL
     }
@@ -75,21 +109,26 @@ public final class ImportedMotionStore {
     }
 
     public func discardStagedFile(id: UUID) {
-        try? FileManager.default.removeItem(at: filesDirectory.appending(path: Self.fileName(id: id)))
+        library.remove(id: Self.key(id))
     }
 
-    public static func fileName(id: UUID) -> String {
-        "\(id.uuidString).vrma"
+    private static let fileName = "model.vrma"
+
+    /// The motion's identifier in the library. Lowercase, as it names a directory
+    private static func key(_ id: UUID) -> String {
+        id.uuidString.lowercased()
     }
 
     public func addRecord(_ record: ImportedMotionRecord) throws {
         try update { records in
+            try library.save(ImportedMotionSettings(record), for: Self.key(record.id))
             records.remove(byId: record.id)
             records.append(record)
         }
+        saveOrder()
     }
 
-    /// Updates all the settings with a single manifest write to avoid partial saves
+    /// Updates all the settings with a single write to avoid partial saves
     public func updateSettings(id: UUID, displayName: String, translationAxes: TranslationAxisMask, isLoop: Bool, isPose: Bool) throws {
         try updateRecord(id: id) {
             $0.displayName = displayName
@@ -111,32 +150,16 @@ public final class ImportedMotionStore {
         try update { records in
             records.move(fromOffsets: source, toOffset: destination)
         }
+        saveOrder()
     }
 
     public func remove(id: UUID) throws {
-        guard let record = record(id: id) else { return }
+        guard record(id: id) != nil else { return }
         try update { records in
             records.remove(byId: id)
         }
-        try? FileManager.default.removeItem(at: fileURL(for: record))
-    }
-
-    public func removeOrphanedFiles() {
-        guard !isManifestLoadFailed else { return }
-        let validFileNames = Set(records.map { Self.fileName(id: $0.id) })
-        let fileNames = (try? FileManager.default.contentsOfDirectory(atPath: filesDirectory.path(percentEncoded: false))) ?? []
-        for fileName in fileNames where !validFileNames.contains(fileName) {
-            try? FileManager.default.removeItem(at: filesDirectory.appending(path: fileName))
-        }
-    }
-
-    // MARK: - Manifest
-
-    private struct Manifest: Codable {
-        static let currentSchemaVersion = 1
-
-        var schemaVersion: Int
-        var motions: [ImportedMotionRecord]
+        library.remove(id: Self.key(id))
+        library.removeFromOrder(Self.key(id))
     }
 
     private func updateRecord(id: UUID, _ transform: (inout ImportedMotionRecord) -> Void) throws {
@@ -145,41 +168,91 @@ public final class ImportedMotionStore {
                 throw ImportedMotionStoreError.motionNotFound
             }
             transform(&records[index])
+            try library.save(ImportedMotionSettings(records[index]), for: Self.key(id))
         }
     }
 
     /// Keeps records unchanged when saving fails
     private func update(_ transform: (inout [ImportedMotionRecord]) throws -> Void) throws {
-        if isManifestLoadFailed {
-            // Retry loading to recover from transient failures; if it still fails, skip writing to protect the existing manifest
+        if isLoadFailed {
+            // Retry loading to recover from transient failures; if it still fails, skip writing to protect what is stored
             loadRecords()
-            if isManifestLoadFailed {
-                throw ImportedMotionStoreError.manifestLoadFailed
+            if isLoadFailed {
+                throw ImportedMotionStoreError.loadFailed
             }
         }
         var newRecords = records
         try transform(&newRecords)
-        try saveManifest(motions: newRecords)
         records = newRecords
     }
 
-    private func saveManifest(motions: [ImportedMotionRecord]) throws {
-        let manifest = Manifest(schemaVersion: Manifest.currentSchemaVersion, motions: motions)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(manifest)
-        try FileManager.default.createDirectoryIfNeeded(at: manifestURL.deletingLastPathComponent())
-        try data.write(to: manifestURL, options: .atomic)
+    private func saveOrder() {
+        library.setOrder(records.map { Self.key($0.id) })
+    }
+}
+
+/// A motion's settings in the library (`<id>/settings.json`)
+private struct ImportedMotionSettings: LibrarySettings {
+    enum Kind: String, Codable {
+        /// A still pose: the head, hands and fingers keep following tracking on top of it
+        case pose
+        case motion
     }
 
-    private static func loadManifest(at url: URL) throws -> Manifest? {
+    static let currentVersion = 1
+
+    var version = Self.currentVersion
+    var displayName: String
+    var kind: Kind
+    var isLoop = false
+    var translationAxes = TranslationAxisMask.all
+
+    init(_ record: ImportedMotionRecord) {
+        displayName = record.displayName
+        kind = record.isPose ? .pose : .motion
+        isLoop = record.isLoop
+        translationAxes = record.translationAxes
+    }
+
+    /// A motion without a name or of a kind this version does not know cannot be read. The rest default when missing
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        kind = try container.decode(Kind.self, forKey: .kind)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? version
+        isLoop = try container.decodeIfPresent(Bool.self, forKey: .isLoop) ?? isLoop
+        translationAxes = try container.decodeIfPresent(TranslationAxisMask.self, forKey: .translationAxes) ?? translationAxes
+    }
+
+    func record(id: UUID) -> ImportedMotionRecord {
+        ImportedMotionRecord(
+            id: id, displayName: displayName, translationAxes: translationAxes, isLoop: isLoop, isPose: kind == .pose)
+    }
+}
+
+/// The motions of the versions that kept them in one manifest (`manifest.json`) with their files side by side (`files/<UUID>.vrma`)
+private struct LegacyImportedMotions {
+    private struct Manifest: Decodable {
+        static let currentSchemaVersion = 1
+
+        var schemaVersion: Int
+        var motions: [ImportedMotionRecord]
+    }
+
+    let directory: URL
+
+    /// nil when there is no manifest. Throws for one that is broken or was written by a newer version of that form
+    func motions() throws -> [ImportedMotionRecord]? {
+        let url = directory.appending(path: "manifest.json")
         guard FileManager.default.fileExists(at: url) else { return nil }
-        let data = try Data(contentsOf: url)
-        let manifest = try JSONDecoder().decode(Manifest.self, from: data)
-        // Refuse manifests written by a newer app so they are not overwritten with a downgraded format
+        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: url))
         guard manifest.schemaVersion <= Manifest.currentSchemaVersion else {
-            throw ImportedMotionStoreError.unsupportedSchemaVersion
+            throw ImportedMotionStoreError.loadFailed
         }
-        return manifest
+        return manifest.motions
+    }
+
+    func fileURL(id: UUID) -> URL {
+        directory.appending(path: "files").appending(path: "\(id.uuidString).vrma")
     }
 }

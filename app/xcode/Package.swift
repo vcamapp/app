@@ -16,6 +16,7 @@ let package = Package(
         .library(name: "VCamTrackingCore", targets: ["VCamTrackingCore"]),
         .library(name: "VCamEntity", targets: ["VCamEntity"]),
         .library(name: "VCamLogger", targets: ["VCamLogger"]),
+        .library(name: "VCamLibrary", targets: ["VCamLibrary"]),
         .library(name: "VCamControl", targets: ["VCamControl"]),
 
         .library(name: "VCamStub", targets: ["VCamStub"]),
@@ -35,7 +36,7 @@ let package = Package(
         .target(name: "VCamRemoteControl", dependencies: ["VCamControl", "VCamData", "VCamBridge", "VCamEntity", "VCamLogger", "VCamTrackingCore"], resources: [
             .copy("Resources/openrpc.json"),
         ]),
-        .target(name: "VCamData", dependencies: ["VCamBridge", "VCamEntity", "VCamLogger", "VCamTrackingCore"]),
+        .target(name: "VCamData", dependencies: ["VCamBridge", "VCamEntity", "VCamLibrary", "VCamLogger", "VCamTrackingCore"]),
         // Builds off Apple platforms too (without the settings in UserDefaults), so other apps can share the avatar types
         .target(name: "VCamEntity", dependencies: [
             .target(name: "VCamDefaults", condition: .when(platforms: [.macOS, .iOS])),
@@ -51,6 +52,8 @@ let package = Package(
         .target(name: "VCamMotionV1", dependencies: [.product(name: "SIMDCompat", package: "swift-simd-compat")]),
         .target(name: "VCamCamera", dependencies: ["VCamMedia", "VCamData", "VCamLogger"]),
 
+        // Keeps imported items in a directory each with their settings, platform-independent so every app stores them the same
+        .target(name: "VCamLibrary", dependencies: ["VCamLogger"]),
         .target(name: "VCamLogger", dependencies: []),
         .target(name: "VCamDefaults", dependencies: []),
 
@@ -64,6 +67,7 @@ let package = Package(
         .testTarget(name: "VCamControlTests", dependencies: ["VCamControl", "VCamBridge", "VCamBridgeTesting"]),
         .testTarget(name: "VCamRemoteControlTests", dependencies: ["VCamRemoteControl", "VCamBridge", "VCamBridgeTesting"]),
         .testTarget(name: "VCamDataTests", dependencies: ["VCamData"]),
+        .testTarget(name: "VCamLibraryTests", dependencies: ["VCamLibrary"]),
         .testTarget(name: "VCamTrackingTests", dependencies: ["VCamTracking", "VCamTrackingCore", "VCamBridgeTesting"]),
         .testTarget(name: "VCamCameraTests", dependencies: ["VCamCamera", "VCamMedia"]),
     ],
