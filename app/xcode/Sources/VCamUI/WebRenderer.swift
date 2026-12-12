@@ -31,7 +31,7 @@ public final class WebRenderer {
 
     private var delegator: WebViewDelegator?
 
-    private let viewHolder = NSWindow()
+    private let viewHolder = WebRenderer.makeViewHolder()
 
     // A unique key so that each web object can open its own interact window
     private let interactWindowId = "WebRendererInteract-\(UUID().uuidString)"
@@ -132,11 +132,24 @@ public final class WebRenderer {
         let containerView = NSView()
         containerView.addSubview(webView)
         containerView.frame.size = size
-        window.isReleasedWhenClosed = false
         window.contentView = containerView // It seems that the YouTube Live chat's JS won't work unless it belongs to a window and is not hidden.
-        window.setFrame(.init(x: 0, y: 0, width: 1, height: 1), display: true, animate: false) // A size of more than 1pt is required to make it visible.
-        window.makeKeyAndOrderFront(nil) // If not visible, processes on view-in won't work & JS execution priority decreases, causing issues like the clock's second hand stuttering
+        window.orderFrontRegardless()
         return webView
+    }
+
+    /// A window the page stays visible in, since WebKit treats an occluded window's page as hidden,
+    /// which stops CSS animations and requestAnimationFrame and throttles timers.
+    /// It is kept above every other window on all spaces and through hiding the app, and stays transparent and click-through.
+    private static func makeViewHolder() -> NSWindow {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1, height: 1), styleMask: .borderless, backing: .buffered, defer: false) // An empty window never counts as visible
+        window.isReleasedWhenClosed = false
+        window.level = .init(Int(CGWindowLevelForKey(.maximumWindow)))
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        window.canHide = false
+        window.isExcludedFromWindowsMenu = true
+        window.ignoresMouseEvents = true
+        window.alphaValue = 0
+        return window
     }
 
     private func makeTimer() -> Timer? {
