@@ -6,8 +6,8 @@ import VCamEntity
 /// The object, text, subtitle style, image, video and web methods of the public API
 @MainActor
 struct SceneObjectAPIHandler {
-    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff"]
-    private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
+    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff"]
+    static let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
     private static let defaultWebSize = CGSize(width: 800, height: 600)
     private static let defaultWebFPS = 6
     private static let webSizeRange = 1...7680
@@ -239,61 +239,41 @@ struct SceneObjectAPIHandler {
         }
     }
 
-    // MARK: - Images
+    // MARK: - Images and videos
 
-    func beginImageImport(filename: String) throws -> UUID {
+    func beginImport(filename: String, allowedExtensions: Set<String>) throws -> UUID {
         try UploadErrorMapping.begin {
-            try staging.begin(filename: filename, allowedExtensions: Self.imageExtensions, connectionID: connectionID)
+            try staging.begin(filename: filename, allowedExtensions: allowedExtensions, connectionID: connectionID)
+        }
+    }
+
+    func cancelImport(importId: UUID) throws {
+        try UploadErrorMapping.cancel {
+            try staging.cancel(importId: importId, connectionID: connectionID)
+        }
+    }
+
+    private func commitImport<Result>(importId: UUID, add: (URL, any SceneObjectControlling) async throws -> Result) async throws -> Result {
+        try await UploadErrorMapping.commit {
+            try await withProvider { provider in
+                try await staging.commit(importId: importId, connectionID: connectionID) { fileURL in
+                    try await add(fileURL, provider)
+                }
+            }
         }
     }
 
     func commitImageImport(importId: UUID, name: String?, placement: ObjectPlacementUpdate?) async throws -> Int {
-        do {
-            return try await withProvider { provider in
-                try await staging.commit(importId: importId, connectionID: connectionID) { fileURL in
-                    try finishAdding(provider.addImage(fileURL: fileURL), name: name, placement: placement, provider: provider)
-                }
-            }
-        } catch UploadError.importNotFound {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
-        } catch UploadError.invalidUpload {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
-        }
-    }
-
-    func cancelImageImport(importId: UUID) throws {
-        try UploadErrorMapping.cancel {
-            try staging.cancel(importId: importId, connectionID: connectionID)
-        }
-    }
-
-    // MARK: - Videos
-
-    func beginVideoImport(filename: String) throws -> UUID {
-        try UploadErrorMapping.begin {
-            try staging.begin(filename: filename, allowedExtensions: Self.videoExtensions, connectionID: connectionID)
+        try await commitImport(importId: importId) { fileURL, provider in
+            try finishAdding(provider.addImage(fileURL: fileURL), name: name, placement: placement, provider: provider)
         }
     }
 
     func commitVideoImport(importId: UUID, name: String?, placement: ObjectPlacementUpdate?, isLooping: Bool?, isMuted: Bool?) async throws -> VideoImportCommitResult {
-        do {
-            return try await withProvider { provider in
-                try await staging.commit(importId: importId, connectionID: connectionID) { fileURL in
-                    let id = try await provider.addVideo(fileURL: fileURL, isLooping: isLooping ?? true, isMuted: isMuted ?? true)
-                    let objectId = try finishAdding(id, name: name, placement: placement, provider: provider)
-                    return VideoImportCommitResult(duration: try await provider.videoState(id: id).duration, objectId: objectId)
-                }
-            }
-        } catch UploadError.importNotFound {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
-        } catch UploadError.invalidUpload {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
-        }
-    }
-
-    func cancelVideoImport(importId: UUID) throws {
-        try UploadErrorMapping.cancel {
-            try staging.cancel(importId: importId, connectionID: connectionID)
+        try await commitImport(importId: importId) { fileURL, provider in
+            let id = try await provider.addVideo(fileURL: fileURL, isLooping: isLooping ?? true, isMuted: isMuted ?? true)
+            let objectId = try finishAdding(id, name: name, placement: placement, provider: provider)
+            return VideoImportCommitResult(duration: try await provider.videoState(id: id).duration, objectId: objectId)
         }
     }
 

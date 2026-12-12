@@ -103,7 +103,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func avatarImportCommit(importId: UUID, load: Bool?) async throws -> AvatarImportCommitResult {
-        do {
+        try await UploadErrorMapping.commit(invalidContent: .invalidVrm(data: .errorCode("invalid_vrm"))) {
             let avatarId = try await importManager.commit(
                 importId: importId,
                 connectionID: connectionID,
@@ -111,12 +111,6 @@ package struct VCamAPIService: VCamHandler {
                 modelManager: modelManager
             )
             return AvatarImportCommitResult(avatarId: avatarId)
-        } catch UploadError.importNotFound {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
-        } catch UploadError.invalidContent {
-            throw VCamError.invalidVrm(data: .errorCode("invalid_vrm"))
-        } catch {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
         }
     }
 
@@ -445,7 +439,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func imageImportBegin(filename: String) async throws -> ImageImportBeginResult {
-        ImageImportBeginResult(importId: try sceneObjects.beginImageImport(filename: filename))
+        ImageImportBeginResult(importId: try sceneObjects.beginImport(filename: filename, allowedExtensions: SceneObjectAPIHandler.imageExtensions))
     }
 
     @MainActor
@@ -455,13 +449,13 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func imageImportCancel(importId: UUID) async throws -> Bool {
-        try sceneObjects.cancelImageImport(importId: importId)
+        try sceneObjects.cancelImport(importId: importId)
         return true
     }
 
     @MainActor
     package func videoImportBegin(filename: String) async throws -> VideoImportBeginResult {
-        VideoImportBeginResult(importId: try sceneObjects.beginVideoImport(filename: filename))
+        VideoImportBeginResult(importId: try sceneObjects.beginImport(filename: filename, allowedExtensions: SceneObjectAPIHandler.videoExtensions))
     }
 
     @MainActor
@@ -471,7 +465,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func videoImportCancel(importId: UUID) async throws -> Bool {
-        try sceneObjects.cancelVideoImport(importId: importId)
+        try sceneObjects.cancelImport(importId: importId)
         return true
     }
 

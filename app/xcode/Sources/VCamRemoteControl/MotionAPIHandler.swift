@@ -35,8 +35,8 @@ struct MotionAPIHandler {
     }
 
     func commitImport(importId: UUID, name: String?, loop: Bool?, isPose: Bool?) async throws -> MotionImportCommitResult {
-        do {
-            return try await staging.commit(importId: importId, connectionID: connectionID) { fileURL in
+        try await UploadErrorMapping.commit(invalidContent: .invalidMotion(data: .errorCode("invalid_motion"))) {
+            try await staging.commit(importId: importId, connectionID: connectionID) { fileURL in
                 let record: ImportedMotionRecord
                 do {
                     record = try await library.importMotion(
@@ -55,12 +55,6 @@ struct MotionAPIHandler {
                 }
                 return MotionImportCommitResult(duration: await MotionControl.duration(of: record.motionID), motionId: record.motionID)
             }
-        } catch UploadError.importNotFound {
-            throw VCamError.importNotFound(data: .errorCode("import_not_found"))
-        } catch UploadError.invalidContent {
-            throw VCamError.invalidMotion(data: .errorCode("invalid_motion"))
-        } catch {
-            throw VCamError.importFailed(data: .errorCode("import_failed"))
         }
     }
 
