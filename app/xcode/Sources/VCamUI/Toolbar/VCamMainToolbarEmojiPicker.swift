@@ -45,10 +45,10 @@ public struct VCamMainToolbarEmojiPicker: View {
     }
 
     private func sendEmoji(_ emoji: String) {
-        let action = VCamEmojiAction(configuration: .init(emoji: emoji))
+        let action = AnyVCamActionConfiguration.emoji(configuration: .init(emoji: emoji))
         Task {
             do {
-                try await action(context: .empty)
+                try await action.run(in: .create())
             } catch {
                 VCamAlert.showError(title: action.name, message: error.localizedDescription)
             }

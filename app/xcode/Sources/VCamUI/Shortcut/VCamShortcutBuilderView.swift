@@ -31,7 +31,7 @@ public struct VCamShortcutBuilderView: View {
                 ForEach(shortcut.configurations) { configuration in
                     VStack(spacing: 0) {
                         VCamShortcutBuilderActionItemView(shortcutID: shortcut.id, configuration: configurationBinding(configuration)) {
-                            configuration.action().deleteResources(shortcut: shortcut)
+                            configuration.deleteResources(in: shortcut)
                             shortcut.configurations.remove(byId: configuration.id)
                         }
 
@@ -57,7 +57,7 @@ public struct VCamShortcutBuilderView: View {
                 Text(.action)
                     .bold()
                     .padding()
-                List(allActions, id: \.id) { action in
+                List(AnyVCamActionConfiguration.templates) { action in
                     Button {
                         addAction(action)
                     } label: {
@@ -83,11 +83,11 @@ public struct VCamShortcutBuilderView: View {
         .frame(minWidth: 540, minHeight: 200)
     }
 
-    private func addAction(_ action: some VCamAction) {
+    private func addAction(_ template: AnyVCamActionConfiguration) {
         withAnimation {
-            var configuration = action.configuration
+            var configuration = template
             configuration.id = UUID()
-            shortcut.configurations.append(configuration.erased())
+            shortcut.configurations.append(configuration)
         }
     }
 
@@ -108,12 +108,11 @@ struct VCamShortcutBuilderActionItemView: View {
     let onDelete: () -> Void
 
     var body: some View {
-        let action = configuration.action()
         GroupBox {
             VStack {
                 HStack {
-                    action.icon
-                    Text(action.name)
+                    configuration.icon
+                    Text(configuration.name)
                         .bold()
                         .lineLimit(1)
                 }
@@ -164,7 +163,7 @@ struct VCamShortcutBuilderActionItemEditView: View {
         case let .loadScene(configuration):
             VCamActionEditorPicker(item: .init(configuration, keyPath: \.sceneId, to: $configuration), items: SceneManager.shared.scenes, mapValue: \.id, displayName: \.localizedDisplayName)
         case let .appleScript(configuration):
-            VCamActionEditorCodeEditor(id: shortcutID, actionId: configuration.id, name: VCamAppleScriptAction.scriptName)
+            VCamActionEditorCodeEditor(id: shortcutID, actionId: configuration.id, name: AnyVCamActionConfiguration.scriptName)
         }
     }
 }

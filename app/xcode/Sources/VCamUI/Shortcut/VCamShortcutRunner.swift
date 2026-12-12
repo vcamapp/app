@@ -10,9 +10,9 @@ public struct VCamShortcutRunner: Sendable {
     @concurrent
     func run(_ shortcut: VCamShortcut) async throws {
         Logger.log("")
-        for action in shortcut.configurations.map({ $0.action() }) {
+        for action in shortcut.configurations {
             do {
-                try await action(context: .init(shortcut: shortcut))
+                try await action.run(in: shortcut)
             } catch {
                 await VCamAlert.showError(title: action.name, message: error.localizedDescription)
                 throw error
