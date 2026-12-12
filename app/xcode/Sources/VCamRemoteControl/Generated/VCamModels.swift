@@ -667,7 +667,6 @@ package struct PoseSaveAsMotionResult: Codable, Hashable, Sendable {
 
 /// Errors declared in the OpenRPC document, mapped by error code.
 /// Clients catch these; handlers can throw them via the static factories.
-/// Undeclared codes surface as `JSONRPCError.server`.
 package enum VCamError: JSONRPCErrorConvertible, Hashable, Sendable {
     /// Avatar was not found. (code 1001)
     case avatarNotFound(JSONRPCErrorObject)
