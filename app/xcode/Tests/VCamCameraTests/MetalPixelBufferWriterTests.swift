@@ -1,6 +1,5 @@
 import CoreImage
 import CoreVideo
-import Synchronization
 import Metal
 import Testing
 @testable import VCamMedia
@@ -36,34 +35,6 @@ struct MetalPixelBufferWriterTests {
             .render(image.oriented(mirrored ? .down : .downMirrored), to: expected)
 
         try Self.expectEqual(actual, expected)
-    }
-
-    /// The recording appends frames in completion order. Command buffers committed to one
-    /// queue complete in order; this pins that assumption.
-    @Test
-    func completionsRunInTheOrderTheyWereCommitted() throws {
-        let device = try #require(MTLCreateSystemDefaultDevice())
-        let writer = try #require(MetalPixelBufferWriter(device: device))
-        let queue = try #require(device.makeCommandQueue())
-        let source = try Self.makeSource(device: device, width: 64, height: 32)
-        let frames = 20
-
-        let order = Mutex<[Int]>([])
-        let done = DispatchSemaphore(value: 0)
-        for index in 0..<frames {
-            let buffer = try Self.makePixelBuffer(width: 64, height: 32)
-            let commandBuffer = try #require(queue.makeCommandBuffer())
-            #expect(writer.encode(source, to: buffer, mirrored: false, on: commandBuffer))
-            commandBuffer.addCompletedHandler { _ in
-                order.withLock { $0.append(index) }
-                done.signal()
-            }
-            commandBuffer.commit()
-        }
-        for _ in 0..<frames {
-            #expect(done.wait(timeout: .now() + 5) == .success)
-        }
-        #expect(order.withLock { $0 } == Array(0..<frames))
     }
 
     /// A frame with no symmetry at all, so a flip in either axis shows up

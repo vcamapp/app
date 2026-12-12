@@ -10,9 +10,7 @@ struct VideoSceneDataTests {
     }
 
     private func makeSourceFile(named name: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: name)
+        let url = try makeTemporaryDirectory().appending(path: name)
         try Data("data".utf8).write(to: url)
         return url
     }

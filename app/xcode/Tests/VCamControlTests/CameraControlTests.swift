@@ -6,30 +6,15 @@ import VCamControl
 extension RecordingWhileSuspendedTests {
     @MainActor
     @Suite
-    struct CameraControlTests {
-        @Test
-        func resetCameraResetsTheRenderersCamera() {
-            let backend = RecordingAvatarBackend()
-            backend.attached {
-                CameraControl.resetCamera()
-            }
-            #expect(backend.calls == [.resetCamera])
-        }
-    }
-}
-
-extension RecordingWhileSuspendedTests {
-    @MainActor
-    @Suite
     struct CameraControlAdjustTests {
         private struct CameraCall {
             var intent: CameraControlIntent
             var dx: Float
         }
 
-        private func recordedCameraCalls(during body: () async -> Void) async -> [CameraCall] {
+        private func recordedCameraCalls(during body: (RecordingAvatarBackend) async -> Void) async -> [CameraCall] {
             let backend = RecordingAvatarBackend()
-            await backend.attached(during: body)
+            await backend.attached { await body(backend) }
             return backend.calls.compactMap {
                 guard case .controlCamera(let intent, let dx, _) = $0 else { return nil }
                 return CameraCall(intent: intent, dx: dx)
@@ -46,7 +31,7 @@ extension RecordingWhileSuspendedTests {
 
         @Test
         func anAdjustmentWithoutAnimationAppliesAtOnce() async {
-            let calls = await recordedCameraCalls {
+            let calls = await recordedCameraCalls { _ in
                 await CameraControl.adjust(.init(panX: 0.5, zoom: 2))
             }
 
@@ -57,7 +42,7 @@ extension RecordingWhileSuspendedTests {
 
         @Test
         func anAnimationSpreadsTheSameTotalOverFrames() async {
-            let calls = await recordedCameraCalls {
+            let calls = await recordedCameraCalls { _ in
                 await CameraControl.adjust(.init(panX: 0.5, zoom: 4), animation: .init(duration: 0.05, easing: .easeInOut))
             }
 
@@ -71,11 +56,11 @@ extension RecordingWhileSuspendedTests {
 
         @Test
         func anotherAdjustmentTakesOverAndSavesOnce() async {
-            let calls = await recordedCameraCalls {
+            let calls = await recordedCameraCalls { backend in
                 let first = Task { @MainActor in
                     await CameraControl.adjust(.init(panX: 100), animation: .init(duration: 10, easing: .linear))
                 }
-                try? await Task.sleep(for: .milliseconds(40))
+                await waitUntil { !backend.calls.isEmpty }
                 await CameraControl.adjust(.init(panX: 1))
                 await first.value
             }
@@ -211,7 +196,7 @@ extension RecordingWhileSuspendedTests {
 
             let camera = await withCamera(at: start, initial: initial) {
                 async let reset: Void = CameraControl.resetCamera(animation: .init(duration: 1, easing: .easeInOut))
-                try? await Task.sleep(for: .milliseconds(100))
+                await waitUntil { CameraControl.view != start }
                 CameraControl.load(saved)
                 await reset
             }

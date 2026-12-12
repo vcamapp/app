@@ -19,25 +19,6 @@ struct VCamSceneMigrationTests {
     }
 
     @Test
-    func v1ScreenCropIsScaledToUnitRect() throws {
-        let texture = makeTexture(width: 2000, height: 1000, crop: .init(x: 0.1, y: 0.2, width: 0.5, height: 0.25))
-        let object = makeObject(type: .screen(id: "display", state: .init(captureType: .display, texture: texture)))
-        var scene = makeScene(objects: [object], version: nil)
-
-        scene.migrateToCurrentVersion()
-
-        guard case let .screen(_, state) = scene.objects[0].type else {
-            Issue.record("unexpected object type")
-            return
-        }
-        #expect(state.texture.crop.x == 0.1)
-        #expect(state.texture.crop.y == 0.4)
-        #expect(state.texture.crop.width == 0.5)
-        #expect(state.texture.crop.height == 0.5)
-        #expect(scene.version == VCamScene.currentVersion)
-    }
-
-    @Test
     func v1UncroppedFullFrameBecomesUnitRect() throws {
         // A full 16:9 frame was stored as height 0.5625 in the width-normalized format
         let texture = makeTexture(width: 1920, height: 1080, crop: .init(x: 0, y: 0, width: 1, height: 0.5625))

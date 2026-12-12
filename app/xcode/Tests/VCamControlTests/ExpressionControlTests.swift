@@ -17,81 +17,51 @@ extension RecordingWhileSuspendedTests {
             }
         }
 
-        @Test
-        func applySendsExpressionName() {
-            let state = UniState()
-
-            let applied = appliedNames {
-                ExpressionControl.apply(name: "Joy", state: state)
+        private struct ExpressionChange: Sendable, CustomTestStringConvertible {
+            enum Action {
+                case apply(String)
+                case toggle(String)
+                case clear
             }
 
-            #expect(applied == ["Joy"])
-            #expect(state.currentExpressionName == "Joy")
+            var testDescription: String
+            var current: String?
+            var action: Action
+            var applied: String
+            var result: String?
         }
 
-        @Test
-        func applyingTheCurrentExpressionKeepsIt() {
+        @Test(arguments: [
+            ExpressionChange(testDescription: "apply sends the expression name",
+                             action: .apply("Joy"), applied: "Joy", result: "Joy"),
+            ExpressionChange(testDescription: "applying the current expression keeps it",
+                             current: "Joy", action: .apply("Joy"), applied: "Joy", result: "Joy"),
+            ExpressionChange(testDescription: "applying another expression replaces it",
+                             current: "Joy", action: .apply("Angry"), applied: "Angry", result: "Angry"),
+            ExpressionChange(testDescription: "clear takes the expression off",
+                             current: "Joy", action: .clear, applied: "", result: nil),
+            ExpressionChange(testDescription: "toggling the current expression clears it",
+                             current: "Joy", action: .toggle("Joy"), applied: "", result: nil),
+            ExpressionChange(testDescription: "toggling another expression replaces it",
+                             current: "Joy", action: .toggle("Angry"), applied: "Angry", result: "Angry"),
+        ])
+        private func anExpressionChangeReachesTheRendererAndTheState(change: ExpressionChange) {
             let state = UniState()
-            state.currentExpressionName = "Joy"
+            state.currentExpressionName = change.current
 
             let applied = appliedNames {
-                ExpressionControl.apply(name: "Joy", state: state)
+                switch change.action {
+                case .apply(let name):
+                    ExpressionControl.apply(name: name, state: state)
+                case .toggle(let name):
+                    ExpressionControl.toggle(name: name, state: state)
+                case .clear:
+                    ExpressionControl.clear(state: state)
+                }
             }
 
-            #expect(applied == ["Joy"])
-            #expect(state.currentExpressionName == "Joy")
-        }
-
-        @Test
-        func applyingAnotherExpressionReplacesIt() {
-            let state = UniState()
-            state.currentExpressionName = "Joy"
-
-            let applied = appliedNames {
-                ExpressionControl.apply(name: "Angry", state: state)
-            }
-
-            #expect(applied == ["Angry"])
-            #expect(state.currentExpressionName == "Angry")
-        }
-
-        @Test
-        func clearTakesTheExpressionOff() {
-            let state = UniState()
-            state.currentExpressionName = "Joy"
-
-            let applied = appliedNames {
-                ExpressionControl.clear(state: state)
-            }
-
-            #expect(applied == [""])
-            #expect(state.currentExpressionName == nil)
-        }
-
-        @Test
-        func togglingTheCurrentExpressionClearsIt() {
-            let state = UniState()
-            state.currentExpressionName = "Joy"
-
-            let applied = appliedNames {
-                ExpressionControl.toggle(name: "Joy", state: state)
-            }
-
-            #expect(applied == [""])
-            #expect(state.currentExpressionName == nil)
-        }
-
-        @Test
-        func togglingAnotherExpressionReplacesIt() {
-            let state = UniState()
-            state.currentExpressionName = "Joy"
-
-            let applied = appliedNames {
-                ExpressionControl.toggle(name: "Angry", state: state)
-            }
-
-            #expect(applied == ["Angry"])
-            #expect(state.currentExpressionName == "Angry")
+            #expect(applied == [change.applied])
+            #expect(state.currentExpressionName == change.result)
         }
 
         @Test

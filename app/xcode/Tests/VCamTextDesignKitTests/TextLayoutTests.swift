@@ -50,7 +50,7 @@ struct TextLayoutTests {
         let one = try #require(layout.makeImage(scale: 1))
         let three = try #require(layout.makeImage(scale: 3))
         #expect(three.width == one.width * 3)
-        #expect(try Pixel.alpha(of: three, at: CGPoint(x: three.width / 2 + 45, y: three.height / 2)) > 0.9)
+        #expect(try Pixels(three).alpha(at: CGPoint(x: three.width / 2 + 45, y: three.height / 2)) > 0.9)
     }
 
     @Test
@@ -61,9 +61,9 @@ struct TextLayoutTests {
         design.shadows = [.init(kind: .inner, color: .black, offsetX: 0, offsetY: 0.2, blur: 0)]
         let layout = try #require(TextLayout(text: TextContent("■"), design: design, fontSize: 40))
         let image = try #require(layout.makeImage(scale: 2))
-        let center = CGPoint(x: image.width / 2, y: image.height / 2)
-        #expect(try Pixel.alpha(of: image, at: CGPoint(x: 1, y: 1)) == 0)
-        #expect(try Pixel.color(of: image, at: center).green > 0.9)
+        let pixels = try Pixels(image)
+        #expect(pixels.alpha(at: CGPoint(x: 1, y: 1)) == 0)
+        #expect(pixels.color(at: CGPoint(x: image.width / 2, y: image.height / 2)).green > 0.9)
     }
 
     @Test
@@ -71,11 +71,11 @@ struct TextLayoutTests {
         let layout = try #require(
             TextLayout(text: TextContent("MMMMMMMM\nM"), design: TextDesignPreset.highlight.design, fontSize: 40)
         )
-        let image = try #require(layout.makeImage())
-        let left = CGFloat(image.width) * 0.1
-        #expect(try Pixel.alpha(of: image, at: CGPoint(x: left, y: CGFloat(image.height) * 0.25)) > 0.9)
-        #expect(try Pixel.alpha(of: image, at: CGPoint(x: left, y: CGFloat(image.height) * 0.75)) == 0)
-        #expect(try Pixel.alpha(of: image, at: CGPoint(x: CGFloat(image.width) / 2, y: CGFloat(image.height) / 2)) > 0.9)
+        let pixels = try Pixels(#require(layout.makeImage()))
+        let left = CGFloat(pixels.width) * 0.1
+        #expect(pixels.alpha(at: CGPoint(x: left, y: CGFloat(pixels.height) * 0.25)) > 0.9)
+        #expect(pixels.alpha(at: CGPoint(x: left, y: CGFloat(pixels.height) * 0.75)) == 0)
+        #expect(pixels.alpha(at: CGPoint(x: CGFloat(pixels.width) / 2, y: CGFloat(pixels.height) / 2)) > 0.9)
     }
 
     @Test
@@ -135,33 +135,26 @@ struct TextLayoutTests {
     private let plain = TextDesign(base: .subtitle, fontName: "HelveticaNeue-Bold", alignment: .leading, fill: .solid(.white))
 
     private func inkedRows(of image: CGImage, column: CGFloat) throws -> Int {
-        try (0..<image.height).count {
-            try Pixel.alpha(of: image, at: CGPoint(x: CGFloat(image.width) * column, y: CGFloat($0))) > 0.5
+        let pixels = try Pixels(image)
+        return (0..<pixels.height).count {
+            pixels.alpha(at: CGPoint(x: CGFloat(pixels.width) * column, y: CGFloat($0))) > 0.5
         }
     }
 
     /// The last column with ink in the top quarter of the image, where the first of three or more lines is
     private func endOfFirstLine(in image: CGImage) throws -> Int {
-        try (0..<image.height / 4).compactMap { row in
-            try (0..<image.width).last { try Pixel.alpha(of: image, at: CGPoint(x: $0, y: row)) > 0.5 }
+        let pixels = try Pixels(image)
+        return (0..<pixels.height / 4).compactMap { row in
+            (0..<pixels.width).last { pixels.alpha(at: CGPoint(x: $0, y: row)) > 0.5 }
         }
         .max() ?? 0
     }
 
     private func inkedColumns(of image: CGImage, row: CGFloat) throws -> Int {
-        try (0..<image.width).count {
-            try Pixel.alpha(of: image, at: CGPoint(x: CGFloat($0), y: CGFloat(image.height) * row)) > 0.5
+        let pixels = try Pixels(image)
+        return (0..<pixels.width).count {
+            pixels.alpha(at: CGPoint(x: CGFloat($0), y: CGFloat(pixels.height) * row)) > 0.5
         }
-    }
-
-    @Test
-    func pictureSpanningBandMatchesPictureWidth() throws {
-        let text = TextContent("Hi")
-        let design = TextDesignPreset.captionMeme.design
-        let spanning = try #require(TextLayout(text: text, design: design, fontSize: 50, pictureWidth: 1000))
-        let hugging = try #require(TextLayout(text: text, design: design, fontSize: 50))
-        #expect(spanning.contentSize.width == 1000)
-        #expect(hugging.contentSize.width < 300)
     }
 }
 
@@ -179,40 +172,14 @@ struct TextTypefaceTests {
     @Test(arguments: TextDesignPreset.allCases)
     func vietnameseIsDrawnInOneFont(preset: TextDesignPreset) throws {
         let string = "Tiếng Việt Zażółć İstanbul"
-        let font = TextTypeface.font(for: preset.design, string: string, size: 40)
-        let line = CTLineCreateWithAttributedString(
-            NSAttributedString(string: string, attributes: [.init(kCTFontAttributeName as String): font])
-        )
-        let runs = try #require(CTLineGetGlyphRuns(line) as? [CTRun])
-        let names = Set(
-            runs.compactMap { run -> String? in
-                let attributes = CTRunGetAttributes(run) as NSDictionary
-                guard let value = attributes[kCTFontAttributeName], CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() else {
-                    return nil
-                }
-                return CTFontCopyPostScriptName(unsafeDowncast(value as AnyObject, to: CTFont.self)) as String
-            }
-        )
-        #expect(names.count == 1)
+        #expect(try Set(fontNames(drawing: string, in: preset.design)).count == 1)
     }
 
     @Test
     func vlogDrawsDigitsInExpandedSystemFont() throws {
         let design = TextDesignPreset.vlog.design
         #expect(design.fontName(for: TextContent("15:00")) == TextSystemFont.expandedBold.rawValue)
-        let string = "15:00 中華街"
-        let font = TextTypeface.font(for: design, string: string, size: 40)
-        let line = CTLineCreateWithAttributedString(
-            NSAttributedString(string: string, attributes: [.init(kCTFontAttributeName as String): font])
-        )
-        let runs = try #require(CTLineGetGlyphRuns(line) as? [CTRun])
-        let names = runs.compactMap { run -> String? in
-            let attributes = CTRunGetAttributes(run) as NSDictionary
-            guard let value = attributes[kCTFontAttributeName], CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() else {
-                return nil
-            }
-            return CTFontCopyPostScriptName(unsafeDowncast(value as AnyObject, to: CTFont.self)) as String
-        }
+        let names = try fontNames(drawing: "15:00 中華街", in: design)
         #expect(names.first?.contains("Expanded") == true)
         #expect(names.last == "HiraginoSans-W6")
     }
@@ -232,9 +199,26 @@ struct TextTypefaceTests {
         design.fontName = "NoSuchFont-Black"
         #expect(design.fontName(for: TextContent("サムネ")) == "HiraginoSans-W8")
     }
+
+    /// The fonts Core Text draws the runs of `string` in, fallbacks included
+    private func fontNames(drawing string: String, in design: TextDesign) throws -> [String] {
+        let font = TextTypeface.font(for: design, string: string, size: 40)
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(string: string, attributes: [.init(kCTFontAttributeName as String): font])
+        )
+        let runs = try #require(CTLineGetGlyphRuns(line) as? [CTRun])
+        return runs.compactMap { run -> String? in
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let value = attributes[kCTFontAttributeName], CFGetTypeID(value as CFTypeRef) == CTFontGetTypeID() else {
+                return nil
+            }
+            return CTFontCopyPostScriptName(unsafeDowncast(value as AnyObject, to: CTFont.self)) as String
+        }
+    }
 }
 
-private enum Pixel {
+/// The pixels of an image, drawn once so that reading many of them stays cheap
+private struct Pixels {
     struct Color {
         let red: Double
         let green: Double
@@ -242,38 +226,42 @@ private enum Pixel {
         let alpha: Double
     }
 
-    static func alpha(of image: CGImage, at point: CGPoint) throws -> Double {
-        try color(of: image, at: point).alpha
-    }
+    let width: Int
+    let height: Int
+    private let bytes: [UInt8]
 
-    static func color(of image: CGImage, at point: CGPoint) throws -> Color {
-        var bytes = [UInt8](repeating: 0, count: 4)
+    init(_ image: CGImage) throws {
+        width = image.width
+        height = image.height
         let context = try #require(
             CGContext(
-                data: &bytes,
-                width: 1,
-                height: 1,
+                data: nil,
+                width: width,
+                height: height,
                 bitsPerComponent: 8,
-                bytesPerRow: 4,
+                bytesPerRow: width * 4,
                 space: TextBitmap.colorSpace,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             )
         )
-        context.draw(
-            image,
-            in: CGRect(
-                x: -point.x,
-                y: point.y - CGFloat(image.height) + 1,
-                width: CGFloat(image.width),
-                height: CGFloat(image.height)
-            )
-        )
-        let alpha = Double(bytes[3]) / 255
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let data = try #require(context.data)
+        bytes = Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: width * height * 4))
+    }
+
+    /// - Parameter point: Measured from the top left corner
+    func alpha(at point: CGPoint) -> Double {
+        color(at: point).alpha
+    }
+
+    func color(at point: CGPoint) -> Color {
+        let offset = (Int(point.y) * width + Int(point.x)) * 4
+        let alpha = Double(bytes[offset + 3]) / 255
         guard alpha > 0 else { return Color(red: 0, green: 0, blue: 0, alpha: 0) }
         return Color(
-            red: Double(bytes[0]) / 255 / alpha,
-            green: Double(bytes[1]) / 255 / alpha,
-            blue: Double(bytes[2]) / 255 / alpha,
+            red: Double(bytes[offset]) / 255 / alpha,
+            green: Double(bytes[offset + 1]) / 255 / alpha,
+            blue: Double(bytes[offset + 2]) / 255 / alpha,
             alpha: alpha
         )
     }

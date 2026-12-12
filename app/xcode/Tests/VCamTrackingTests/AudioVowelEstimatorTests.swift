@@ -16,26 +16,35 @@ struct AudioVowelEstimatorTests {
         (.a, 720, 1_160), (.i, 265, 2_290), (.u, 325, 1_180), (.e, 410, 2_090), (.o, 445, 620),
     ]
 
-    /// The voice is learned from speech, so each vowel is judged after hearing all of them
-    private static func estimatedVowels(of target: Vowel, voice: Voice, sampleRate: Double, noise: Float = 0) -> [Vowel] {
-        var estimator = AudioVowelEstimator()
-        // The noise level is measured from the quiet before the speech
-        let quiet = SyntheticVoice.noise(amplitude: max(noise, 0.0005), sampleRate: sampleRate, seconds: 0.3)
-        _ = feed(quiet, sampleRate: sampleRate, to: &estimator)
-        for entry in formants {
-            _ = estimate(entry, voice: voice, sampleRate: sampleRate, noise: noise, with: &estimator)
+    /// Synthesized once per voice and sample rate, since every judged vowel is heard after all of them
+    private struct Speech {
+        var quiet: [Float]
+        var vowels: [(vowel: Vowel, samples: [Float])]
+
+        init(voice: Voice, sampleRate: Double, noise: Float) {
+            // The noise level is measured from the quiet before the speech
+            quiet = SyntheticVoice.noise(amplitude: max(noise, 0.0005), sampleRate: sampleRate, seconds: 0.3)
+            vowels = AudioVowelEstimatorTests.formants.map { entry in
+                let samples = SyntheticVoice.vowel(pitch: voice.pitch,
+                                                   formant1: entry.formant1 * voice.formantScale,
+                                                   formant2: entry.formant2 * voice.formantScale,
+                                                   sampleRate: sampleRate, seconds: 0.5, noise: noise)
+                return (entry.vowel, samples)
+            }
         }
-        let entry = formants.first { $0.vowel == target }!
-        return estimate(entry, voice: voice, sampleRate: sampleRate, noise: noise, with: &estimator)
     }
 
-    private static func estimate(_ entry: (vowel: Vowel, formant1: Double, formant2: Double), voice: Voice,
-                                 sampleRate: Double, noise: Float, with estimator: inout AudioVowelEstimator) -> [Vowel] {
-        let samples = SyntheticVoice.vowel(pitch: voice.pitch,
-                                           formant1: entry.formant1 * voice.formantScale,
-                                           formant2: entry.formant2 * voice.formantScale,
-                                           sampleRate: sampleRate, seconds: 0.5, noise: noise)
-        return feed(samples, sampleRate: sampleRate, to: &estimator)
+    /// The voice is learned from speech, so each vowel is judged after hearing all of them
+    private static func expectEveryVowelRecognized(voice: Voice, sampleRate: Double, noise: Float = 0) {
+        let speech = Speech(voice: voice, sampleRate: sampleRate, noise: noise)
+        for target in speech.vowels {
+            var estimator = AudioVowelEstimator()
+            _ = feed(speech.quiet, sampleRate: sampleRate, to: &estimator)
+            for entry in speech.vowels {
+                _ = feed(entry.samples, sampleRate: sampleRate, to: &estimator)
+            }
+            expectMostly(feed(target.samples, sampleRate: sampleRate, to: &estimator), target.vowel, comment: "\(target.vowel)")
+        }
     }
 
     private static func feed(_ samples: [Float], sampleRate: Double, to estimator: inout AudioVowelEstimator) -> [Vowel] {
@@ -65,28 +74,17 @@ struct AudioVowelEstimatorTests {
         Voice(pitch: 330, formantScale: 1.3),
     ])
     private func recognizesEveryVowel(voice: Voice) {
-        for entry in Self.formants {
-            let vowels = Self.estimatedVowels(of: entry.vowel, voice: voice, sampleRate: 48_000)
-            Self.expectMostly(vowels, entry.vowel, comment: "\(entry.vowel)")
-        }
+        Self.expectEveryVowelRecognized(voice: voice, sampleRate: 48_000)
     }
 
     @Test(arguments: [16_000.0, 24_000, 44_100, 48_000, 96_000])
     func worksAtTheSampleRatesOfCommonMicrophones(sampleRate: Double) {
-        let voice = Voice(pitch: 130, formantScale: 1.2)
-        for entry in Self.formants {
-            let vowels = Self.estimatedVowels(of: entry.vowel, voice: voice, sampleRate: sampleRate)
-            Self.expectMostly(vowels, entry.vowel, comment: "\(entry.vowel)")
-        }
+        Self.expectEveryVowelRecognized(voice: Voice(pitch: 130, formantScale: 1.2), sampleRate: sampleRate)
     }
 
     @Test
     func toleratesRoomNoise() {
-        let voice = Voice(pitch: 130, formantScale: 1.2)
-        for entry in Self.formants {
-            let vowels = Self.estimatedVowels(of: entry.vowel, voice: voice, sampleRate: 48_000, noise: 0.003)
-            Self.expectMostly(vowels, entry.vowel, comment: "\(entry.vowel)")
-        }
+        Self.expectEveryVowelRecognized(voice: Voice(pitch: 130, formantScale: 1.2), sampleRate: 48_000, noise: 0.003)
     }
 
     /// The second formant of "o" sits right above the first, so pairing the first with the third reads as "e" if the pair is allowed to win

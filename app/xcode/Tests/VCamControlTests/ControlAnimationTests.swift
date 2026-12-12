@@ -45,7 +45,7 @@ struct ControlAnimationTests {
         let first = Task { @MainActor in
             await slot.run(.init(duration: 10, easing: .linear)) { firstProgresses.append($0) }
         }
-        try? await Task.sleep(for: .milliseconds(40))
+        await waitUntil { !firstProgresses.isEmpty }
 
         let secondFinished = await slot.run(.init(duration: 0.02, easing: .linear)) { _ in }
 

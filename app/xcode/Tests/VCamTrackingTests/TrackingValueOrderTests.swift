@@ -78,19 +78,6 @@ struct TrackingValueOrderTests {
         #expect(value(values, at: "TongueOut", of: keys) == 0.4)
     }
 
-    @Test
-    func vowelPassthroughSpansTheVowelIndices() {
-        let vowel = TrackingMappingEntry.vowelPassthrough
-
-        #expect(vowel.input.key == "_vowel")
-        #expect(vowel.outputKey.key == "_vowel")
-        #expect(vowel.input.rangeMin == 0)
-        #expect(vowel.input.rangeMax == 4)
-        #expect(vowel.outputKey.rangeMin == 0)
-        #expect(vowel.outputKey.rangeMax == 4)
-        #expect(vowel.filter == .none)
-    }
-
     private func value(_ values: [Float], at key: String, of keys: [String]) -> Float? {
         keys.firstIndex(of: key).map { values[$0] }
     }

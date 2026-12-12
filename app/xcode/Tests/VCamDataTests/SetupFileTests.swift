@@ -4,7 +4,7 @@ import VCamEntity
 
 /// The rules every setting file follows
 @Suite
-struct SetupFileTests {
+final class SetupFileTests {
     private struct Details: SetupFile {
         static let fileName = "details.json"
         static let currentVersion = 1
@@ -19,10 +19,17 @@ struct SetupFileTests {
         var isEmpty: Bool { name == nil && extras.isEmpty }
     }
 
-    private let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    private let directory: URL
+
+    init() throws {
+        directory = try makeTemporaryDirectory()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
 
     private func write(_ text: String) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(text.utf8).write(to: directory.appending(path: Details.fileName))
     }
 
@@ -33,7 +40,6 @@ struct SetupFileTests {
 
     @Test
     func theWriterIsWrittenInPlaceOfTheOneRead() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
         try write(#"{"version":1,"generator":"VCamNova 9.0.0 (1)","theme":"dark"}"#)
         let details = try #require(try Details.read(in: directory))
         #expect(details.extras.keys.sorted() == ["theme"])
@@ -46,7 +52,6 @@ struct SetupFileTests {
 
     @Test
     func aFileLargerThanAnySettingIsNotRead() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
         try write(#"{"version":1,"padding":""# + String(repeating: " ", count: SetupFileLimit.maximumSize) + #""}"#)
         #expect {
             try Details.read(in: directory)

@@ -4,7 +4,7 @@ import Testing
 @MainActor
 @Suite
 struct DeferredSaveTests {
-    private static let delay = Duration.milliseconds(500)
+    private static let delay = Duration.milliseconds(100)
 
     @MainActor
     private final class Saves {

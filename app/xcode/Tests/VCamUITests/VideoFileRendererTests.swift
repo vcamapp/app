@@ -118,7 +118,16 @@ struct VideoFileRendererTests {
         let renderer = VideoFileRenderer(url: url, size: .init(width: 64, height: 32), isLooping: true, isMuted: true)
         defer { renderer.stopRendering() }
 
-        try await Task.sleep(for: .milliseconds(700))
+        // The time going back means the end was reached and the video started over
+        var latest = 0.0
+        var hasStartedOver = false
+        try await waitUntil {
+            let time = renderer.time
+            hasStartedOver = hasStartedOver || time < latest
+            latest = time
+            return hasStartedOver
+        }
+        try await waitUntil { renderer.time > 0.05 }
 
         #expect(renderer.isPlaying)
     }

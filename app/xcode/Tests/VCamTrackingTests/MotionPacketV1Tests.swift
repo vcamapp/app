@@ -5,19 +5,26 @@ import VCamMotionV1
 
 @Suite
 struct MotionPacketV1Tests {
-    @Test
-    func validatesFixedHandPacketSize() throws {
-        var data = Data(repeating: 0, count: MotionPacketV1Constants.handsPacketSize)
-        let byteCount = UInt32(data.count)
+    /// A header written byte by byte as the wire defines it, followed by zeros
+    private func packet(_ type: MotionPacketTypeV1, byteCount: Int, sessionID: UInt32 = 0, sequence: UInt32 = 0,
+                        timestampNanoseconds: UInt64 = 0) -> Data {
+        var data = Data(repeating: 0, count: byteCount)
         data.withUnsafeMutableBytes { bytes in
             bytes.storeBytes(of: UInt32(0x314D4356).littleEndian, toByteOffset: 0, as: UInt32.self)
             bytes.storeBytes(of: UInt16(1).littleEndian, toByteOffset: 4, as: UInt16.self)
-            bytes.storeBytes(of: UInt8(2), toByteOffset: 6, as: UInt8.self)
-            bytes.storeBytes(of: byteCount.littleEndian, toByteOffset: 8, as: UInt32.self)
-            bytes.storeBytes(of: UInt32(0x11223344).littleEndian, toByteOffset: 12, as: UInt32.self)
-            bytes.storeBytes(of: UInt32(7).littleEndian, toByteOffset: 16, as: UInt32.self)
-            bytes.storeBytes(of: UInt64(123456789).littleEndian, toByteOffset: 24, as: UInt64.self)
+            bytes.storeBytes(of: type.rawValue, toByteOffset: 6, as: UInt8.self)
+            bytes.storeBytes(of: UInt32(byteCount).littleEndian, toByteOffset: 8, as: UInt32.self)
+            bytes.storeBytes(of: sessionID.littleEndian, toByteOffset: 12, as: UInt32.self)
+            bytes.storeBytes(of: sequence.littleEndian, toByteOffset: 16, as: UInt32.self)
+            bytes.storeBytes(of: timestampNanoseconds.littleEndian, toByteOffset: 24, as: UInt64.self)
         }
+        return data
+    }
+
+    @Test
+    func validatesFixedHandPacketSize() throws {
+        let data = packet(.hands, byteCount: MotionPacketV1Constants.handsPacketSize,
+                          sessionID: 0x11223344, sequence: 7, timestampNanoseconds: 123456789)
 
         let header = try #require(try MotionPacketV1Decoder.headerIfV1(data))
         #expect(header.type == .hands)
@@ -48,14 +55,7 @@ struct MotionPacketV1Tests {
 
     @Test
     func faceDecoderRejectsNonFiniteAndZeroQuaternion() throws {
-        var data = Data(repeating: 0, count: MotionPacketV1Constants.facePacketSize)
-        let byteCount = UInt32(data.count).littleEndian
-        data.withUnsafeMutableBytes { bytes in
-            bytes.storeBytes(of: UInt32(MotionPacketV1Constants.magic).littleEndian, toByteOffset: 0, as: UInt32.self)
-            bytes.storeBytes(of: UInt16(MotionPacketV1Constants.version).littleEndian, toByteOffset: 4, as: UInt16.self)
-            bytes.storeBytes(of: UInt8(MotionPacketTypeV1.face.rawValue), toByteOffset: 6, as: UInt8.self)
-            bytes.storeBytes(of: byteCount, toByteOffset: 8, as: UInt32.self)
-        }
+        var data = packet(.face, byteCount: MotionPacketV1Constants.facePacketSize)
         let header = try #require(try MotionPacketV1Decoder.headerIfV1(data))
         #expect(throws: MotionPacketV1Decoder.Error.self) {
             try MotionPacketV1Decoder.decodeFace(data, header: header)

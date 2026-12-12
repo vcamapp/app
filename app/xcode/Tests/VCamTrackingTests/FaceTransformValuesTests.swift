@@ -62,20 +62,20 @@ struct FaceTransformValuesTests {
 
     /// The look at point and the gaze shapes have to flip together, or a perfect
     /// sync model's eye meshes pull against the look at target.
-    @Test
-    func mirroringFlipsTheGazeWithTheFace() {
+    @Test(arguments: [true, false])
+    func theGazeFlipsWithTheFaceOnlyWhileMirrored(mirrored: Bool) {
         let values = perfectSync(
             translation: .zero, rotationEuler: .zero,
-            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true
+            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: mirrored
         )
 
-        #expect(values[Index.lookAtX] == -0.4)
+        #expect(values[Index.lookAtX] == (mirrored ? -0.4 : 0.4))
         #expect(values[Index.lookAtY] == -0.6)
 
         let lookInLeft = index(of: \.eyeLookInLeft)
         let lookOutLeft = index(of: \.eyeLookOutLeft)
-        #expect(values[lookOutLeft] == 0.7)
-        #expect(values[lookInLeft] == 0)
+        #expect(values[lookOutLeft] == (mirrored ? 0.7 : 0))
+        #expect(values[lookInLeft] == (mirrored ? 0 : 0.7))
     }
 
     /// The 12 element array drives the eyes through the same gaze convention.
@@ -107,17 +107,19 @@ struct FaceTransformValuesTests {
         #expect(values[10] == 0)
     }
 
-    @Test
-    func perfectSyncMirrorsTheSidedBlendShapes() {
+    @Test(arguments: [true, false])
+    func perfectSyncMirrorsTheHeadPoseAndTheSidesOnlyWhileMirrored(mirrored: Bool) {
         let values = perfectSync(
-            translation: .zero, rotationEuler: .zero,
-            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true
+            translation: .init(0.1, 0.2, 0.3), rotationEuler: .init(10, 20, 30),
+            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: mirrored
         )
+
+        #expect(Array(values.prefix(6)) == (mirrored ? [-0.1, 0.2, 0.3, 10, -20, -30] : [0.1, 0.2, 0.3, 10, 20, 30]))
 
         let blinkLeft = index(of: \.eyeBlinkLeft)
         let blinkRight = index(of: \.eyeBlinkRight)
-        #expect(values[blinkRight] == 1)
-        #expect(values[blinkLeft] == 0)
+        #expect(values[blinkLeft] == (mirrored ? 0 : 1))
+        #expect(values[blinkRight] == (mirrored ? 1 : 0))
         #expect(values.count == 60)
     }
 
@@ -134,120 +136,39 @@ struct FaceTransformValuesTests {
         #expect(values.count == 12)
     }
 
-    @Test
-    func perfectSyncMirrorsTheHeadPose() {
-        let values = perfectSync(
-            translation: .init(0.1, 0.2, 0.3), rotationEuler: .init(10, 20, 30),
-            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true
-        )
-
-        #expect(values[0] == -0.1)
-        #expect(values[1] == 0.2)
-        #expect(values[2] == 0.3)
-        #expect(values[3] == 10)
-        #expect(values[4] == -20)
-        #expect(values[5] == -30)
+    private struct BlinkCompensation: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var blink: SIMD2<Float>
+        var lookDown: SIMD2<Float> = .zero
+        var mirrored = true
+        var presentedBlink: SIMD2<Float>
     }
 
-    @Test
-    func disablingMirroringKeepsTheSubjectsSides() {
-        let values = perfectSync(
-            translation: .init(0.1, 0.2, 0.3), rotationEuler: .init(10, 20, 30),
-            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: false
-        )
-
-        #expect(values[0] == 0.1)
-        #expect(values[1] == 0.2)
-        #expect(values[2] == 0.3)
-        #expect(values[3] == 10)
-        #expect(values[4] == 20)
-        #expect(values[5] == 30)
-
-        let blinkLeft = index(of: \.eyeBlinkLeft)
-        let blinkRight = index(of: \.eyeBlinkRight)
-        #expect(values[blinkLeft] == 1)
-        #expect(values[blinkRight] == 0)
-    }
-
-    @Test
-    func disablingMirroringKeepsTheGaze() {
-        let values = perfectSync(
-            translation: .zero, rotationEuler: .zero,
-            blendShape: makeBlendShape(), useEyeTracking: true, mirrored: false
-        )
-
-        #expect(values[Index.lookAtX] == 0.4)
-        #expect(values[Index.lookAtY] == -0.6)
-
-        let lookInLeft = index(of: \.eyeLookInLeft)
-        #expect(values[lookInLeft] == 0.7)
-    }
-
-    @Test
-    func downwardGazeReducesTheLidFollowShareOfTheBlink() {
-        var blend = BlendShape()
-        blend.eyeBlinkLeft = 0.4
-        blend.eyeBlinkRight = 0.4
-        blend.eyeLookDownLeft = 0.8
-        blend.eyeLookDownRight = 0.8
-
-        let values = vcamHeadTransform(
-            translation: .zero, rotationEuler: .zero,
-            blendShape: blend, useEyeTracking: true, mirrored: true, vowel: .a
-        )
-
+    @Test(arguments: [
         // The 0.4 blink is entirely lid follow of the 0.8 downward gaze
-        #expect(values[6] == 0)
-        #expect(values[7] == 0)
-    }
-
-    /// The compensation pairs each blink with its own eye's downward gaze,
-    /// which must hold without the mirroring as well.
-    @Test
-    func blinkCompensationAppliesWithoutMirroring() {
+        BlinkCompensation(testDescription: "downward gaze reduces the lid follow share of the blink",
+                          blink: .init(0.4, 0.4), lookDown: .init(0.8, 0.8), presentedBlink: .zero),
+        // The compensation pairs each blink with its own eye's downward gaze,
+        // which must hold without the mirroring as well.
+        BlinkCompensation(testDescription: "blink compensation applies without mirroring",
+                          blink: .init(0.4, 0), lookDown: .init(0.8, 0), mirrored: false, presentedBlink: .zero),
+        BlinkCompensation(testDescription: "intentional blink still closes the eyes while looking down",
+                          blink: .init(1, 1), lookDown: .init(1, 1), presentedBlink: .init(1, 1)),
+        BlinkCompensation(testDescription: "blink is untouched without downward gaze",
+                          blink: .init(0.4, 0.4), presentedBlink: .init(0.4, 0.4)),
+    ])
+    private func blinkIsCompensatedForTheDownwardGaze(compensation: BlinkCompensation) {
         var blend = BlendShape()
-        blend.eyeBlinkLeft = 0.4
-        blend.eyeLookDownLeft = 0.8
+        (blend.eyeBlinkLeft, blend.eyeBlinkRight) = (compensation.blink.x, compensation.blink.y)
+        (blend.eyeLookDownLeft, blend.eyeLookDownRight) = (compensation.lookDown.x, compensation.lookDown.y)
 
         let values = vcamHeadTransform(
             translation: .zero, rotationEuler: .zero,
-            blendShape: blend, useEyeTracking: true, mirrored: false, vowel: .a
+            blendShape: blend, useEyeTracking: true, mirrored: compensation.mirrored, vowel: .a
         )
 
-        #expect(values[6] == 0)
-        #expect(values[7] == 0)
-    }
-
-    @Test
-    func intentionalBlinkStillClosesTheEyesWhileLookingDown() {
-        var blend = BlendShape()
-        blend.eyeBlinkLeft = 1
-        blend.eyeBlinkRight = 1
-        blend.eyeLookDownLeft = 1
-        blend.eyeLookDownRight = 1
-
-        let values = vcamHeadTransform(
-            translation: .zero, rotationEuler: .zero,
-            blendShape: blend, useEyeTracking: true, mirrored: true, vowel: .a
-        )
-
-        #expect(values[6] == 1)
-        #expect(values[7] == 1)
-    }
-
-    @Test
-    func blinkIsUntouchedWithoutDownwardGaze() {
-        var blend = BlendShape()
-        blend.eyeBlinkLeft = 0.4
-        blend.eyeBlinkRight = 0.4
-
-        let values = vcamHeadTransform(
-            translation: .zero, rotationEuler: .zero,
-            blendShape: blend, useEyeTracking: true, mirrored: true, vowel: .a
-        )
-
-        #expect(values[6] == 0.4)
-        #expect(values[7] == 0.4)
+        // Indices 6 and 7 are the left and right blink of the 12 element array
+        #expect(SIMD2(values[6], values[7]) == compensation.presentedBlink)
     }
 
     @Test

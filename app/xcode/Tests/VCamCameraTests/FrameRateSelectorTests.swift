@@ -4,69 +4,77 @@ import VCamCamera
 
 @Suite
 struct FrameRateSelectorTests {
-    @Test
-    func outOfRangeLow() {
-        let range = MockAVFrameRateRange(
-            minFrameDuration: CMTime(value: 1000000, timescale: 45000000),
-            maxFrameDuration: CMTime(value: 1000000, timescale: 30000000)
-        )
-        expectRecommendedFrameRate(targetFPS: 16, ranges: [range], min: range.maxFrameDuration, max: range.maxFrameDuration)
+    private struct SingleRange: Sendable, CustomTestStringConvertible {
+        var testDescription: String
+        var targetFPS: Float64
+        var range: MockAVFrameRateRange?
+        var frameDuration: CMTime
     }
 
-    @Test
-    func outOfRangeHigh() {
-        let range = MockAVFrameRateRange(
-            minFrameDuration: CMTime(value: 1000000, timescale: 30000000),
-            maxFrameDuration: CMTime(value: 1000000, timescale: 15000000)
-        )
-        expectRecommendedFrameRate(
+    @Test(arguments: [
+        SingleRange(
+            testDescription: "out of range low",
+            targetFPS: 16,
+            range: .init(
+                minFrameDuration: CMTime(value: 1000000, timescale: 45000000),
+                maxFrameDuration: CMTime(value: 1000000, timescale: 30000000)
+            ),
+            frameDuration: CMTime(value: 1000000, timescale: 30000000)
+        ),
+        SingleRange(
+            testDescription: "out of range high",
             targetFPS: 60,
-            ranges: [range],
-            min: .init(value: 1, timescale: 30),
-            max: .init(value: 1, timescale: 30)
-        )
-    }
-
-    @Test
-    func inRange() {
-        let range = MockAVFrameRateRange(
-            minFrameDuration: CMTime(value: 1000000, timescale: 60000000),
-            maxFrameDuration: CMTime(value: 1000000, timescale: 30000000)
-        )
-        expectRecommendedFrameRate(
+            range: .init(
+                minFrameDuration: CMTime(value: 1000000, timescale: 30000000),
+                maxFrameDuration: CMTime(value: 1000000, timescale: 15000000)
+            ),
+            frameDuration: .init(value: 1, timescale: 30)
+        ),
+        SingleRange(
+            testDescription: "in range",
             targetFPS: 45,
-            ranges: [range],
-            min: .init(value: 1, timescale: 45),
-            max: .init(value: 1, timescale: 45)
-        )
-    }
-
-    @Test
-    func empty() {
-        expectRecommendedFrameRate(targetFPS: 45, ranges: [], min: .invalid, max: .invalid)
-    }
-
-    /// Webcams such as the Razer Kiyo report rates a hair off the integer
-    @Test(arguments: [30000030, 29999970] as [CMTimeScale])
-    func nonIntegerFPS(timescale: CMTimeScale) throws {
-        let range = MockAVFrameRateRange(
-            minFrameDuration: CMTime(value: 1000000, timescale: timescale),
-            maxFrameDuration: CMTime(value: 1000000, timescale: timescale)
-        )
-        expectRecommendedFrameRate(targetFPS: 30, ranges: [range], min: range.minFrameDuration, max: range.maxFrameDuration)
-    }
-
-    @Test
-    func nonIntegerFPS3() {
-        let range = MockAVFrameRateRange(
-            minFrameDuration: CMTime(value: 1000000, timescale: 30000030),
-            maxFrameDuration: CMTime(value: 1000000, timescale: 29999970)
-        )
-        expectRecommendedFrameRate(
+            range: .init(
+                minFrameDuration: CMTime(value: 1000000, timescale: 60000000),
+                maxFrameDuration: CMTime(value: 1000000, timescale: 30000000)
+            ),
+            frameDuration: .init(value: 1, timescale: 45)
+        ),
+        SingleRange(testDescription: "empty", targetFPS: 45, range: nil, frameDuration: .invalid),
+        // Webcams such as the Razer Kiyo report rates a hair off the integer
+        SingleRange(
+            testDescription: "non-integer fps above",
             targetFPS: 30,
-            ranges: [range],
-            min: .init(value: 1000000, timescale: 1000000 * 30),
-            max: .init(value: 1000000, timescale: 1000000 * 30)
+            range: .init(
+                minFrameDuration: CMTime(value: 1000000, timescale: 30000030),
+                maxFrameDuration: CMTime(value: 1000000, timescale: 30000030)
+            ),
+            frameDuration: CMTime(value: 1000000, timescale: 30000030)
+        ),
+        SingleRange(
+            testDescription: "non-integer fps below",
+            targetFPS: 30,
+            range: .init(
+                minFrameDuration: CMTime(value: 1000000, timescale: 29999970),
+                maxFrameDuration: CMTime(value: 1000000, timescale: 29999970)
+            ),
+            frameDuration: CMTime(value: 1000000, timescale: 29999970)
+        ),
+        SingleRange(
+            testDescription: "non-integer fps range",
+            targetFPS: 30,
+            range: .init(
+                minFrameDuration: CMTime(value: 1000000, timescale: 30000030),
+                maxFrameDuration: CMTime(value: 1000000, timescale: 29999970)
+            ),
+            frameDuration: .init(value: 1000000, timescale: 1000000 * 30)
+        ),
+    ])
+    private func recommendsARateOfASingleRange(_ single: SingleRange) {
+        expectRecommendedFrameRate(
+            targetFPS: single.targetFPS,
+            ranges: single.range.map { [$0] } ?? [],
+            min: single.frameDuration,
+            max: single.frameDuration
         )
     }
 

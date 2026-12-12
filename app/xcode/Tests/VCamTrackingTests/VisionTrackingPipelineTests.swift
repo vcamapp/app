@@ -6,59 +6,51 @@ import Testing
 
 @Suite
 struct VisionTrackingPipelineTests {
-    @Test
-    func configurationNeedsFaceLandmarksForFaceTrackingOrEmotion() {
-        #expect(makeConfiguration(usage: .faceTracking).needsFaceLandmarks)
-        #expect(makeConfiguration(usage: .disabled, isEmotionEnabled: true).needsFaceLandmarks)
-        #expect(!makeConfiguration(usage: .handTracking).needsFaceLandmarks)
+    @Test(arguments: [
+        (configuration(usage: .faceTracking), true),
+        (configuration(usage: .disabled, isEmotionEnabled: true), true),
+        (configuration(usage: .handTracking), false),
+    ])
+    func configurationNeedsFaceLandmarksForFaceTrackingOrEmotion(
+        configuration: VisionTrackingConfigurationSnapshot, needsFaceLandmarks: Bool
+    ) {
+        #expect(configuration.needsFaceLandmarks == needsFaceLandmarks)
     }
 
-    @Test
-    func configurationNeedsHandPoseForHandOrFingerTracking() {
-        #expect(makeConfiguration(usage: .handTracking).needsHandPose)
-        #expect(makeConfiguration(usage: .fingerTracking).needsHandPose)
-        #expect(makeConfiguration(usage: [.handTracking, .fingerTracking]).needsHandPose)
-        #expect(!makeConfiguration(usage: .faceTracking).needsHandPose)
+    @Test(arguments: [
+        (configuration(usage: .handTracking), true),
+        (configuration(usage: .fingerTracking), true),
+        (configuration(usage: [.handTracking, .fingerTracking]), true),
+        (configuration(usage: .faceTracking), false),
+    ])
+    func configurationNeedsHandPoseForHandOrFingerTracking(
+        configuration: VisionTrackingConfigurationSnapshot, needsHandPose: Bool
+    ) {
+        #expect(configuration.needsHandPose == needsHandPose)
     }
 
-    @Test
-    func configurationUsesAlternativeHandMapperOnlyForHandOutput() {
-        var handConfiguration = makeConfiguration(usage: .handTracking)
-        handConfiguration.usesAlternativeHandMapper = true
-        #expect(handConfiguration.shouldUseAlternativeHandMapper)
-
-        var fingerConfiguration = makeConfiguration(usage: .fingerTracking)
-        fingerConfiguration.usesAlternativeHandMapper = true
-        #expect(!fingerConfiguration.shouldUseAlternativeHandMapper)
-
-        var disabledConfiguration = makeConfiguration(usage: .handTracking)
-        disabledConfiguration.usesAlternativeHandMapper = false
-        #expect(!disabledConfiguration.shouldUseAlternativeHandMapper)
+    @Test(arguments: [
+        (configuration(usage: .handTracking, usesAlternativeHandMapper: true), true),
+        (configuration(usage: .fingerTracking, usesAlternativeHandMapper: true), false),
+        (configuration(usage: .handTracking), false),
+    ])
+    func configurationUsesAlternativeHandMapperOnlyForHandOutput(
+        configuration: VisionTrackingConfigurationSnapshot, shouldUseAlternativeHandMapper: Bool
+    ) {
+        #expect(configuration.shouldUseAlternativeHandMapper == shouldUseAlternativeHandMapper)
     }
 
     @Test
     func alternativeHandMapperRequiresFaceLandmarksForItsFaceAnchor() {
-        var configuration = makeConfiguration(usage: .handTracking)
-        configuration.usesAlternativeHandMapper = true
-        #expect(configuration.needsFaceLandmarks)
-        #expect(!makeConfiguration(usage: .handTracking).needsFaceLandmarks)
+        #expect(Self.configuration(usage: .handTracking, usesAlternativeHandMapper: true).needsFaceLandmarks)
     }
 
     @Test
     func faceLandmarksOnlyAnchorHandsWhenNothingReadsTheFace() {
-        var configuration = makeConfiguration(usage: .handTracking)
-        configuration.usesAlternativeHandMapper = true
-        #expect(configuration.needsFaceLandmarksOnlyForHandAnchor)
-
-        var faceConfiguration = makeConfiguration(usage: [.faceTracking, .handTracking])
-        faceConfiguration.usesAlternativeHandMapper = true
-        #expect(!faceConfiguration.needsFaceLandmarksOnlyForHandAnchor)
-
-        var emotionConfiguration = makeConfiguration(usage: .handTracking, isEmotionEnabled: true)
-        emotionConfiguration.usesAlternativeHandMapper = true
-        #expect(!emotionConfiguration.needsFaceLandmarksOnlyForHandAnchor)
-
-        #expect(!makeConfiguration(usage: .handTracking).needsFaceLandmarksOnlyForHandAnchor)
+        #expect(Self.configuration(usage: .handTracking, usesAlternativeHandMapper: true).needsFaceLandmarksOnlyForHandAnchor)
+        #expect(!Self.configuration(usage: [.faceTracking, .handTracking], usesAlternativeHandMapper: true).needsFaceLandmarksOnlyForHandAnchor)
+        #expect(!Self.configuration(usage: .handTracking, isEmotionEnabled: true, usesAlternativeHandMapper: true).needsFaceLandmarksOnlyForHandAnchor)
+        #expect(!Self.configuration(usage: .handTracking).needsFaceLandmarksOnlyForHandAnchor)
     }
 
     @Test
@@ -70,33 +62,28 @@ struct VisionTrackingPipelineTests {
 
     @Test
     func configurationUsesAlternativeFaceProviderOnlyForFaceOutput() {
-        var faceConfiguration = makeConfiguration(usage: .faceTracking)
-        faceConfiguration.usesAlternativeFaceProvider = true
-        #expect(faceConfiguration.shouldUseAlternativeFaceProvider)
-
-        var handConfiguration = makeConfiguration(usage: .handTracking)
-        handConfiguration.usesAlternativeFaceProvider = true
-        #expect(!handConfiguration.shouldUseAlternativeFaceProvider)
+        #expect(Self.configuration(usage: .faceTracking, usesAlternativeFaceProvider: true).shouldUseAlternativeFaceProvider)
+        #expect(!Self.configuration(usage: .handTracking, usesAlternativeFaceProvider: true).shouldUseAlternativeFaceProvider)
     }
 
     @Test
     func alternativeFaceProviderReplacesVisionLandmarksButStillProcessesFrames() {
-        var configuration = makeConfiguration(usage: .faceTracking)
-        configuration.usesAlternativeFaceProvider = true
+        let configuration = Self.configuration(usage: .faceTracking, usesAlternativeFaceProvider: true)
         // The provider replaces the Vision face path, so its landmarks are skipped,
         #expect(!configuration.needsFaceLandmarks)
         // but frames must still be delivered for the provider to run.
         #expect(configuration.needsVisionProcessing)
     }
 
-    @Test
-    func configurationBuildsFaceGeometryOnlyForFaceOutputOrAlternativeHandAnchor() {
-        #expect(makeConfiguration(usage: .faceTracking).needsFaceGeometry)
-        #expect(!makeConfiguration(usage: .disabled, isEmotionEnabled: true).needsFaceGeometry)
-
-        var configuration = makeConfiguration(usage: .handTracking)
-        configuration.usesAlternativeHandMapper = true
-        #expect(configuration.needsFaceGeometry)
+    @Test(arguments: [
+        (configuration(usage: .faceTracking), true),
+        (configuration(usage: .disabled, isEmotionEnabled: true), false),
+        (configuration(usage: .handTracking, usesAlternativeHandMapper: true), true),
+    ])
+    func configurationBuildsFaceGeometryOnlyForFaceOutputOrAlternativeHandAnchor(
+        configuration: VisionTrackingConfigurationSnapshot, needsFaceGeometry: Bool
+    ) {
+        #expect(configuration.needsFaceGeometry == needsFaceGeometry)
     }
 
     @Test
@@ -112,30 +99,18 @@ struct VisionTrackingPipelineTests {
     }
 
     @Test(arguments: [
-        (usage: AvatarWebCamera.Usage.faceTracking, isEmotionEnabled: false, needsCameraCapture: true),
-        (usage: .handTracking, isEmotionEnabled: false, needsCameraCapture: true),
-        (usage: .fingerTracking, isEmotionEnabled: false, needsCameraCapture: true),
+        (configuration(usage: .faceTracking), true),
+        (configuration(usage: .handTracking), true),
+        (configuration(usage: .fingerTracking), true),
+        (configuration(usage: .fingerTracking, isFingerEnabled: false), false),
         // Emotion alone is covered by the mic, so it must not turn the camera on
-        (usage: .disabled, isEmotionEnabled: true, needsCameraCapture: false),
-        (usage: .disabled, isEmotionEnabled: false, needsCameraCapture: false),
+        (configuration(usage: .disabled, isEmotionEnabled: true), false),
+        (configuration(usage: .disabled), false),
     ])
     func configurationNeedsCameraCaptureForCameraDrivenTracking(
-        pattern: (usage: AvatarWebCamera.Usage, isEmotionEnabled: Bool, needsCameraCapture: Bool)
+        configuration: VisionTrackingConfigurationSnapshot, needsCameraCapture: Bool
     ) {
-        let configuration = makeConfiguration(usage: pattern.usage, isEmotionEnabled: pattern.isEmotionEnabled)
-        #expect(configuration.needsCameraCapture == pattern.needsCameraCapture)
-    }
-
-    @Test
-    func configurationDoesNotNeedCameraCaptureForDisabledFingerTracking() {
-        let configuration = VisionTrackingConfigurationSnapshot(
-            revision: 0,
-            usage: .fingerTracking,
-            isEmotionEnabled: false,
-            finger: .init(open: 1, close: 1, isFingerEnabled: false)
-        )
-
-        #expect(!configuration.needsCameraCapture)
+        #expect(configuration.needsCameraCapture == needsCameraCapture)
     }
 
     @Test
@@ -187,12 +162,20 @@ struct VisionTrackingPipelineTests {
         #expect(builds.withLock { $0 } == 0)
     }
 
-    private func makeConfiguration(usage: AvatarWebCamera.Usage, isEmotionEnabled: Bool = false) -> VisionTrackingConfigurationSnapshot {
+    private static func configuration(
+        usage: AvatarWebCamera.Usage,
+        isEmotionEnabled: Bool = false,
+        isFingerEnabled: Bool = true,
+        usesAlternativeHandMapper: Bool = false,
+        usesAlternativeFaceProvider: Bool = false
+    ) -> VisionTrackingConfigurationSnapshot {
         VisionTrackingConfigurationSnapshot(
             revision: 0,
             usage: usage,
             isEmotionEnabled: isEmotionEnabled,
-            finger: .init(open: 1, close: 1, isFingerEnabled: true)
+            finger: .init(open: 1, close: 1, isFingerEnabled: isFingerEnabled),
+            usesAlternativeHandMapper: usesAlternativeHandMapper,
+            usesAlternativeFaceProvider: usesAlternativeFaceProvider
         )
     }
 

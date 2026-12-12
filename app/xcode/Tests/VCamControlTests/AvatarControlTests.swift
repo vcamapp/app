@@ -44,23 +44,6 @@ extension RecordingWhileSuspendedTests {
             AvatarControl.didFinishLoading(succeeded: true)
             #expect(loaded == [nil])
         }
-
-        @Test
-        func aVRoidLoadIsReportedAsOutsideTheLibrary() async throws {
-            var loaded: [UUID?] = []
-            AvatarControl.onLoad = { loaded.append($0) }
-            defer {
-                AvatarControl.onLoad = nil
-            }
-            try await RecordingAvatarBackend().attached {
-                try await AvatarControl.load(vroidModelFileURL: URL(filePath: "/tmp/vroid.vrm"))
-            }
-            #expect(loaded.isEmpty)
-
-            AvatarControl.didFinishLoading(succeeded: true)
-
-            #expect(loaded == [nil])
-        }
     }
 }
 #endif

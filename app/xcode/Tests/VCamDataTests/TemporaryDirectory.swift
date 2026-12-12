@@ -1,5 +1,4 @@
 import Foundation
-@testable import VCamData
 
 /// A fresh directory per test so stores don't see each other's files
 func makeTemporaryDirectory() throws -> URL {
@@ -8,9 +7,4 @@ func makeTemporaryDirectory() throws -> URL {
         .appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
-}
-
-@MainActor
-func makeImportedMotionStore(in directory: URL) -> ImportedMotionStore {
-    ImportedMotionStore(directory: directory)
 }

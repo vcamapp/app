@@ -109,13 +109,15 @@ struct BlendShapeTests {
             \.eyeLookUpLeft, \.eyeLookUpRight,
         ]
         let paired = Set(BlendShape.sidedPairs.flatMap { [$0.0, $0.1] })
-        for keyPath in BlendShape.wireOrder {
+        let names = TrackingMappingEntry.trackingValueKeys(for: .perfectSync).suffix(BlendShape.wireOrder.count)
+        for (keyPath, name) in zip(BlendShape.wireOrder, names) {
             var probe = BlendShape()
             probe[keyPath: keyPath] = 1
             let movedByMirroring = probe.mirrored()[keyPath: keyPath] == 0
-            #expect(movedByMirroring == paired.contains(keyPath))
-            #expect(!paired.contains(keyPath) || !gazeDirectionKeyPaths.contains(keyPath))
+            #expect(movedByMirroring == paired.contains(keyPath), "\(name)")
+            #expect(!paired.contains(keyPath) || !gazeDirectionKeyPaths.contains(keyPath), "\(name)")
+            let isSided = name.hasSuffix("Left") || name.hasSuffix("Right")
+            #expect(isSided == (paired.contains(keyPath) || gazeDirectionKeyPaths.contains(keyPath)), "\(name)")
         }
-        #expect(BlendShape.sidedPairs.count == 16)
     }
 }

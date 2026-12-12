@@ -24,20 +24,12 @@ struct MotionControlTests {
         return backend.calls
     }
 
-    @Test
-    func togglePlaysStoppedMotionWithShortcutLoopDefault() {
+    @Test(arguments: [(MotionPlaybackTrigger.shortcut, true), (.toolbar, false)])
+    func togglePlaysStoppedMotionWithTheLoopDefaultOfItsTrigger(trigger: MotionPlaybackTrigger, isLoop: Bool) {
         let calls = recordedCalls {
-            MotionControl.toggle(id: Self.builtInMotionID, trigger: .shortcut, library: Self.library, state: UniState())
+            MotionControl.toggle(id: Self.builtInMotionID, trigger: trigger, library: Self.library, state: UniState())
         }
-        #expect(calls == [.playMotion(id: Self.builtInMotionID, isLoop: true)])
-    }
-
-    @Test
-    func togglePlaysStoppedMotionWithoutLoopFromToolbar() {
-        let calls = recordedCalls {
-            MotionControl.toggle(id: Self.builtInMotionID, trigger: .toolbar, library: Self.library, state: UniState())
-        }
-        #expect(calls == [.playMotion(id: Self.builtInMotionID, isLoop: false)])
+        #expect(calls == [.playMotion(id: Self.builtInMotionID, isLoop: isLoop)])
     }
 
     @Test
@@ -68,11 +60,7 @@ struct MotionControlTests {
         }
         #expect(calls.isEmpty)
     }
-}
 
-@MainActor
-@Suite
-struct MotionControlWaitTests {
     @Test
     func waitingLastsUntilTheMotionHasPlayedAndStopped() async {
         let state = UniState()

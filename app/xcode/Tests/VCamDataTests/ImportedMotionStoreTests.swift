@@ -17,7 +17,7 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let sourceURL = try makeSourceFile(in: directory)
         let id = UUID()
         let fileURL = try await store.stageMotionFile(from: sourceURL, id: id)
@@ -31,7 +31,7 @@ struct ImportedMotionStoreTests {
         )
         try store.addRecord(record)
 
-        let restored = makeImportedMotionStore(in: directory)
+        let restored = ImportedMotionStore(directory: directory)
         #expect(restored.records.count == 1)
         let restoredRecord = try #require(restored.records.first)
         #expect(restoredRecord.id == id)
@@ -46,7 +46,7 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let record = ImportedMotionRecord(displayName: "Dance")
         let fileURL = try await store.stageMotionFile(data: Data("converted".utf8), id: record.id)
         #expect(fileURL == store.fileURL(for: record))
@@ -58,13 +58,13 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let record = ImportedMotionRecord(displayName: "Old", translationAxes: .all, isLoop: false)
         try store.addRecord(record)
         try store.updateLoop(id: record.id, isLoop: true)
         try store.updateSettings(id: record.id, displayName: "New", translationAxes: [.y], isLoop: true, isPose: true)
 
-        let restored = makeImportedMotionStore(in: directory)
+        let restored = ImportedMotionStore(directory: directory)
         let restoredRecord = try #require(restored.records.first)
         #expect(restoredRecord.id == record.id)
         #expect(restoredRecord.displayName == "New")
@@ -78,7 +78,7 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let records = ["A", "B", "C"].map { ImportedMotionRecord(displayName: $0) }
         for record in records {
             try store.addRecord(record)
@@ -87,7 +87,7 @@ struct ImportedMotionStoreTests {
         try store.move(fromOffsets: IndexSet(integer: 0), toOffset: 3)
         #expect(store.records.map(\.displayName) == ["B", "C", "A"])
 
-        let restored = makeImportedMotionStore(in: directory)
+        let restored = ImportedMotionStore(directory: directory)
         #expect(restored.records.map(\.displayName) == ["B", "C", "A"])
     }
 
@@ -96,7 +96,7 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let sourceURL = try makeSourceFile(in: directory)
         let id = UUID()
         let fileURL = try await store.stageMotionFile(from: sourceURL, id: id)
@@ -116,7 +116,7 @@ struct ImportedMotionStoreTests {
         // Make saving fail by placing the library under a file
         let file = directory.appending(path: "file")
         try Data().write(to: file)
-        let store = makeImportedMotionStore(in: file)
+        let store = ImportedMotionStore(directory: file)
         #expect(throws: (any Error).self) {
             try store.addRecord(ImportedMotionRecord(displayName: "Dance"))
         }
@@ -128,14 +128,14 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let sourceURL = try makeSourceFile(in: directory)
         let record = ImportedMotionRecord(displayName: "Dance")
         let fileURL = try await store.stageMotionFile(from: sourceURL, id: record.id)
         try store.addRecord(record)
         let orphanURL = try await store.stageMotionFile(from: sourceURL, id: UUID())
 
-        let restored = makeImportedMotionStore(in: directory)
+        let restored = ImportedMotionStore(directory: directory)
         #expect(restored.records == [record])
         #expect(FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: orphanURL.path(percentEncoded: false)))
@@ -146,14 +146,14 @@ struct ImportedMotionStoreTests {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         let record = ImportedMotionRecord(displayName: "Dance")
         try store.addRecord(record)
         let settingsURL = store.fileURL(for: record).deletingLastPathComponent().appending(path: "settings.json")
         let newer = Data(#"{"version": 1, "displayName": "Dance", "kind": "sequence"}"#.utf8)
         try newer.write(to: settingsURL)
 
-        let restored = makeImportedMotionStore(in: directory)
+        let restored = ImportedMotionStore(directory: directory)
         #expect(restored.records.isEmpty)
         #expect(!restored.isLoadFailed)
         #expect(try Data(contentsOf: settingsURL) == newer)
@@ -185,7 +185,7 @@ struct ImportedMotionStoreTests {
         try FileManager.default.createDirectory(at: legacyFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("wave".utf8).write(to: legacyFile)
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         #expect(!store.isLoadFailed)
         #expect(store.records == [
             ImportedMotionRecord(id: second, displayName: "Wave", translationAxes: [.x, .z], isLoop: true),
@@ -197,7 +197,7 @@ struct ImportedMotionStoreTests {
 
         // What changes afterwards is not brought back from the manifest
         try store.remove(id: second)
-        #expect(makeImportedMotionStore(in: directory).records.map(\.id) == [first])
+        #expect(ImportedMotionStore(directory: directory).records.map(\.id) == [first])
     }
 
     @Test
@@ -207,7 +207,7 @@ struct ImportedMotionStoreTests {
 
         let manifestURL = try writeLegacyManifest("broken json", in: directory)
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
         #expect(store.records.isEmpty)
 
@@ -216,7 +216,7 @@ struct ImportedMotionStoreTests {
         }
         // The motions of the manifest must not be lost by starting an empty library
         #expect(try Data(contentsOf: manifestURL) == Data("broken json".utf8))
-        #expect(makeImportedMotionStore(in: directory).isLoadFailed)
+        #expect(ImportedMotionStore(directory: directory).isLoadFailed)
     }
 
     @Test
@@ -226,7 +226,7 @@ struct ImportedMotionStoreTests {
 
         _ = try writeLegacyManifest(#"{"schemaVersion": 99, "motions": []}"#, in: directory)
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
         #expect(throws: ImportedMotionStoreError.loadFailed) {
             try store.addRecord(ImportedMotionRecord(displayName: "Dance"))
@@ -240,7 +240,7 @@ struct ImportedMotionStoreTests {
 
         let manifestURL = try writeLegacyManifest("broken json", in: directory)
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
 
         // Writes succeed after the manifest becomes loadable again
@@ -260,7 +260,7 @@ struct ImportedMotionStoreTests {
         let newer = Data(#"{"version": 99, "order": []}"#.utf8)
         try newer.write(to: metaURL)
 
-        let store = makeImportedMotionStore(in: directory)
+        let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
         #expect(throws: ImportedMotionStoreError.loadFailed) {
             try store.addRecord(ImportedMotionRecord(displayName: "Dance"))

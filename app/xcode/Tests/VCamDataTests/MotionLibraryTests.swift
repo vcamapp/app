@@ -5,14 +5,24 @@ import VCamEntity
 
 @MainActor
 @Suite
-struct MotionLibraryTests {
-    private func makeLibrary() throws -> MotionLibrary {
-        MotionLibrary(store: makeImportedMotionStore(in: try makeTemporaryDirectory()))
+final class MotionLibraryTests {
+    private let directory: URL
+
+    init() throws {
+        directory = try makeTemporaryDirectory()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func makeLibrary() -> MotionLibrary {
+        MotionLibrary(store: ImportedMotionStore(directory: directory))
     }
 
     @Test
     func builtInLoopDefaultsDependOnTrigger() throws {
-        let library = try makeLibrary()
+        let library = makeLibrary()
         let motionID = MotionID.builtIn(name: "hi").rawValue
 
         // Shortcuts act as a start / stop toggle, so they default to loop
@@ -22,7 +32,7 @@ struct MotionLibraryTests {
 
     @Test
     func explicitBuiltInLoopSettingIsSharedAcrossTriggers() throws {
-        let library = try makeLibrary()
+        let library = makeLibrary()
         let motionID = MotionID.builtIn(name: "hi").rawValue
 
         try library.setLoopEnabled(true, for: motionID)
@@ -35,7 +45,7 @@ struct MotionLibraryTests {
 
     @Test
     func importedLoopFollowsRecordRegardlessOfTrigger() throws {
-        let library = try makeLibrary()
+        let library = makeLibrary()
         let record = ImportedMotionRecord(displayName: "Dance")
         try library.store.addRecord(record)
 

@@ -6,10 +6,18 @@ import Testing
 /// Adding a package file or a file of an import format to the library. The formats are global, so the tests run one at a time
 @MainActor
 @Suite(.serialized)
-struct ModelManagerPackageTests {
-    private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+final class ModelManagerPackageTests {
+    private let root: URL
     /// A GLB header that declares no more than the file holds
     private let model = Data("glTF".utf8) + Data([2, 0, 0, 0, 12, 0, 0, 0])
+
+    init() throws {
+        root = try makeTemporaryDirectory()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+    }
 
     @Test
     func aPackageIsExtractedInTheLibraryAndMovedIntoTheModel() async throws {
@@ -17,7 +25,6 @@ struct ModelManagerPackageTests {
         let model = model
         let manager = ModelManager(models: [])
         let source = try makeSource()
-        defer { try? FileManager.default.removeItem(at: root) }
         ModelManager.packageFormat = ModelPackageFormat(fileExtension: "vcamavatar") { _, directory in
             extracted.record(directory)
             let setup = directory.appending(path: "setup")
@@ -45,7 +52,6 @@ struct ModelManagerPackageTests {
         let extracted = Recorder()
         let manager = ModelManager(models: [])
         let source = try makeSource()
-        defer { try? FileManager.default.removeItem(at: root) }
         ModelManager.packageFormat = ModelPackageFormat(fileExtension: "vcamavatar") { _, directory in
             extracted.record(directory)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -64,7 +70,6 @@ struct ModelManagerPackageTests {
         let model = model
         let manager = ModelManager(models: [])
         let source = try makeSource(named: "a.zip")
-        defer { try? FileManager.default.removeItem(at: root) }
         ModelManager.importFormats = [ModelImportFormat(fileExtension: "zip") { _, directory in
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try model.write(to: directory.appending(path: "Plum.vrm"))
@@ -92,7 +97,6 @@ struct ModelManagerPackageTests {
     }
 
     private func makeSource(named name: String = "a.vcamavatar") throws -> URL {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let source = root.appending(path: name)
         try Data().write(to: source)
         return source

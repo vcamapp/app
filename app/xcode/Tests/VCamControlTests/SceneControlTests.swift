@@ -142,7 +142,7 @@ struct SceneControlTests {
             let first = Task { @MainActor in
                 try await SceneControl.loadScene(id: 1, animation: .init(duration: 10, easing: .linear), on: provider)
             }
-            try? await Task.sleep(for: .milliseconds(150))
+            await waitUntil { !recorder.opacities.isEmpty }
             try await SceneControl.loadScene(id: 2, animation: animation, on: provider)
             try await first.value
         }

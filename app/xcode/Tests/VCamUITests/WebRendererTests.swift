@@ -85,38 +85,48 @@ struct WebRendererTests {
         #expect(Self.pixel(of: image, x: 250, y: 50) == [0, 255, 0, 255])
     }
 
-    @Test
-    func capturesTheScreenResolutionUntilTheOutputWidthIsKnown() async throws {
-        let renderer = try Self.makeRenderer()
-        defer { renderer.stopRendering() }
+    private struct CaptureWidth: Sendable, CustomTestStringConvertible {
+        enum Width {
+            case pixels(CGFloat)
+            /// Widths of the page at the screen's backing scale
+            case screens(CGFloat)
+        }
 
-        let image = try await Self.frame(of: renderer)
-
-        #expect(image.extent.width == 800 * Self.backingScale)
+        var testDescription: String
+        var output: Width?
+        var isFiltered = false
+        var captured: Width
     }
 
-    @Test
-    func capturesNoMoreThanTheOutputWidth() async throws {
+    @Test(arguments: [
+        CaptureWidth(testDescription: "captures the screen resolution until the output width is known",
+                     output: nil, captured: .screens(1)),
+        CaptureWidth(testDescription: "captures no more than the output width",
+                     output: .pixels(500), captured: .pixels(500)),
+        CaptureWidth(testDescription: "never captures more than the screen resolution",
+                     output: .screens(4), captured: .screens(1)),
+        CaptureWidth(testDescription: "a filter keeps the capture size so that its look stays the same",
+                     output: .pixels(500), isFiltered: true, captured: .screens(1)),
+    ])
+    private func capturesAtTheWidthTheOutputNeeds(_ width: CaptureWidth) async throws {
+        func pixels(_ width: CaptureWidth.Width) -> CGFloat {
+            switch width {
+            case .pixels(let pixels): pixels
+            case .screens(let screens): 800 * Self.backingScale * screens
+            }
+        }
         let renderer = try Self.makeRenderer()
         defer { renderer.stopRendering() }
-        renderer.outputPixelWidth = 500
+        renderer.outputPixelWidth = width.output.map(pixels)
+        if width.isFiltered {
+            renderer.filter = ImageFilter(configuration: .init(filters: ImageFilterConfiguration.FilterType.allCases.map { .init(type: $0) }))
+        }
 
         let image = try await Self.frame(of: renderer)
 
-        #expect(image.extent.width == 500)
+        #expect(image.extent.width == pixels(width.captured))
         // WebKit rounds the height in points, so the last pixel depends on the backing scale
-        #expect(abs(image.extent.height - 375) <= 1)
-    }
-
-    @Test
-    func neverCapturesMoreThanTheScreenResolution() async throws {
-        let renderer = try Self.makeRenderer()
-        defer { renderer.stopRendering() }
-        renderer.outputPixelWidth = 800 * Self.backingScale * 4
-
-        let image = try await Self.frame(of: renderer)
-
-        #expect(image.extent.width == 800 * Self.backingScale)
+        #expect(abs(image.extent.height - pixels(width.captured) * 600 / 800) <= 1)
     }
 
     private static func webView(in view: NSView?) -> WKWebView? {
@@ -176,17 +186,5 @@ struct WebRendererTests {
         let image = try await Self.frame(of: renderer)
 
         #expect(Self.isClose(Self.pixel(of: image, x: 50, y: 50), [255, 0, 0, 255]))
-    }
-
-    @Test
-    func aFilterKeepsTheCaptureSizeSoThatItsLookStaysTheSame() async throws {
-        let renderer = try Self.makeRenderer()
-        defer { renderer.stopRendering() }
-        renderer.outputPixelWidth = 500
-        renderer.filter = ImageFilter(configuration: .init(filters: ImageFilterConfiguration.FilterType.allCases.map { .init(type: $0) }))
-
-        let image = try await Self.frame(of: renderer)
-
-        #expect(image.extent.width == 800 * Self.backingScale)
     }
 }
