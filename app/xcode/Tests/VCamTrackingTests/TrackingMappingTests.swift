@@ -67,17 +67,6 @@ struct TrackingMappingTests {
     }
 
     @Test
-    func perfectSyncPositionYAndZDefaultOutputRangeIsDisabled() throws {
-        let mappings = TrackingMappingEntry.defaultMappings(for: .perfectSync)
-
-        for key in ["_posY", "_posZ"] {
-            let mapping = try #require(mappings.first { $0.input.key == key })
-            #expect(mapping.outputKey.rangeMin == 0)
-            #expect(mapping.outputKey.rangeMax == 0)
-        }
-    }
-
-    @Test
     func resetToDefaultDisablesPositionYAndZOutputRange() throws {
         var mapping = TrackingMapping(inputKey: "_posY", outputKey: "_posY", mode: .perfectSync)
         mapping.setInputRange(min: -0.5, max: 0.5, for: .perfectSync)
@@ -90,9 +79,9 @@ struct TrackingMappingTests {
         #expect(entry.outputKey.rangeMax == 0)
     }
 
-    @Test
-    func webCameraPositionYAndZDefaultOutputRangeIsDisabled() throws {
-        let mappings = TrackingMappingEntry.defaultMappings(for: .blendShape)
+    @Test(arguments: [TrackingMode.perfectSync, .blendShape])
+    func positionYAndZDefaultOutputRangeIsDisabled(mode: TrackingMode) throws {
+        let mappings = TrackingMappingEntry.defaultMappings(for: mode)
 
         let posXMapping = try #require(mappings.first { $0.input.key == "_posX" })
         #expect(posXMapping.outputKey.rangeMin == -1)

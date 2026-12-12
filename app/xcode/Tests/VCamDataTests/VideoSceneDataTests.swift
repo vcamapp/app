@@ -4,13 +4,23 @@ import VCamData
 import VCamEntity
 
 @Suite
-struct VideoSceneDataTests {
+final class VideoSceneDataTests {
+    private let directory: URL
+
+    init() throws {
+        directory = try makeTemporaryDirectory()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
     private func makeStore() -> VCamSceneDataStore {
         VCamSceneDataStore(sceneId: .random(in: 1_000_000..<Int32.max))
     }
 
     private func makeSourceFile(named name: String) throws -> URL {
-        let url = try makeTemporaryDirectory().appending(path: name)
+        let url = directory.appending(path: name)
         try Data("data".utf8).write(to: url)
         return url
     }

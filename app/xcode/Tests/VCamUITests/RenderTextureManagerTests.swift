@@ -31,10 +31,7 @@ struct RenderTextureManagerTests {
         manager.holdPlacement(placement, id: id)
         #expect(manager.heldPlacement(id: id) == placement)
 
-        for _ in 0..<500 where manager.heldPlacement(id: id) != nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(manager.heldPlacement(id: id) == nil)
+        await waitUntil { manager.heldPlacement(id: id) == nil }
         #expect(manager.content(id: id)?.texture.width == Int(renderer.textureSize.width))
     }
 
@@ -47,9 +44,7 @@ struct RenderTextureManagerTests {
         renderer.layout = layout("VCam API demo")
         #expect(manager.content(id: id)?.texture === shown)
 
-        for _ in 0..<500 where manager.content(id: id)?.texture === shown {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { manager.content(id: id)?.texture !== shown }
         #expect(manager.content(id: id)?.texture.width == Int(renderer.textureSize.width))
     }
 

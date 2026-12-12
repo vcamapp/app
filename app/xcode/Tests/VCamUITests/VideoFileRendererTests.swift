@@ -50,14 +50,6 @@ struct VideoFileRendererTests {
         return url
     }
 
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(condition())
-    }
-
     @Test
     func theSizeIsTheOneTheFramesAreStoredAt() async throws {
         let url = try await Self.writeVideo(name: "plain.mp4")
@@ -95,7 +87,7 @@ struct VideoFileRendererTests {
             extent = image.extent
         }
 
-        try await waitUntil { frames > 2 }
+        await waitUntil { frames > 2 }
         #expect(extent.size == CGSize(width: 64, height: 32))
     }
 
@@ -105,11 +97,11 @@ struct VideoFileRendererTests {
         let renderer = VideoFileRenderer(url: url, size: .init(width: 64, height: 32), isLooping: false, isMuted: true)
         defer { renderer.stopRendering() }
 
-        try await waitUntil { !renderer.isPlaying }
+        await waitUntil { !renderer.isPlaying }
 
         renderer.setPlaying(true)
         #expect(renderer.isPlaying)
-        try await waitUntil { renderer.time < 0.25 || !renderer.isPlaying }
+        await waitUntil { renderer.time < 0.25 || !renderer.isPlaying }
     }
 
     @Test
@@ -121,13 +113,13 @@ struct VideoFileRendererTests {
         // The time going back means the end was reached and the video started over
         var latest = 0.0
         var hasStartedOver = false
-        try await waitUntil {
+        await waitUntil {
             let time = renderer.time
             hasStartedOver = hasStartedOver || time < latest
             latest = time
             return hasStartedOver
         }
-        try await waitUntil { renderer.time > 0.05 }
+        await waitUntil { renderer.time > 0.05 }
 
         #expect(renderer.isPlaying)
     }
@@ -137,7 +129,7 @@ struct VideoFileRendererTests {
         let url = try await Self.writeVideo(name: "hidden.mp4", seconds: 3)
         let renderer = VideoFileRenderer(url: url, size: .init(width: 64, height: 32), isLooping: true, isMuted: true)
         defer { renderer.stopRendering() }
-        try await waitUntil { renderer.time > 0.05 }
+        await waitUntil { renderer.time > 0.05 }
 
         renderer.isObjectHidden = true
         try await Task.sleep(for: .milliseconds(100))
@@ -148,7 +140,7 @@ struct VideoFileRendererTests {
         #expect(renderer.isPlaying)
 
         renderer.isObjectHidden = false
-        try await waitUntil { renderer.time > hiddenTime }
+        await waitUntil { renderer.time > hiddenTime }
     }
 
     @Test
@@ -158,7 +150,7 @@ struct VideoFileRendererTests {
         defer { renderer.stopRendering() }
         var frames = 0
         renderer.setRenderTexture { _ in frames += 1 }
-        try await waitUntil { frames > 0 }
+        await waitUntil { frames > 0 }
 
         renderer.isObjectHidden = true
         try await Task.sleep(for: .milliseconds(200))
@@ -169,7 +161,7 @@ struct VideoFileRendererTests {
         #expect(frames == hiddenFrames)
 
         renderer.isObjectHidden = false
-        try await waitUntil { frames > hiddenFrames }
+        await waitUntil { frames > hiddenFrames }
     }
 
     @Test

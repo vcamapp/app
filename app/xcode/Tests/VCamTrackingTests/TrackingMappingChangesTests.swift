@@ -120,7 +120,7 @@ struct TrackingMappingChangesTests {
         let file = """
         {"version":1,"defaults":{"blendShape":{"blinkLeft":{"isEnabled":false}}}}
         """
-        let rows = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8)).mappings(for: .blendShape)
+        let rows = try decode(file).mappings(for: .blendShape)
         let row = try #require(rows.first { $0.defaultID == "blinkLeft" })
         #expect(!row.isEnabled)
         #expect(row.inputName == "blinkLeft" && row.outputKey == "_blinkL")
@@ -197,7 +197,7 @@ struct TrackingMappingChangesTests {
         {"version":1,"defaults":{"blendShape":{"eyeX":{
          "source":{"type":"tracking","input":"eyeX"},"output":{"type":"standard","name":"eyeX"}},"eyeY":{"isEnabled":false}}}}
         """
-        var changes = try JSONDecoder().decode(TrackingMappingChanges.self, from: Data(file.utf8))
+        var changes = try decode(file)
         changes.update(changes.mappings(for: .blendShape), for: .blendShape)
 
         #expect(try defaultChanges(changes) == ["eyeY": ["isEnabled": false]])

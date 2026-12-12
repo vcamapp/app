@@ -78,29 +78,44 @@ struct VCamAPIServiceTests {
         return (code, dataCode)
     }
 
+    private func object(_ value: JSONValue?, in response: [String: JSONValue], sourceLocation: SourceLocation = #_sourceLocation) throws -> [String: JSONValue] {
+        let object: [String: JSONValue]? = if case .object(let object)? = value { object } else { nil }
+        return try #require(object, "Unexpected response: \(response)", sourceLocation: sourceLocation)
+    }
+
+    private func array(_ value: JSONValue?, in response: [String: JSONValue], sourceLocation: SourceLocation = #_sourceLocation) throws -> [JSONValue] {
+        let array: [JSONValue]? = if case .array(let array)? = value { array } else { nil }
+        return try #require(array, "Unexpected response: \(response)", sourceLocation: sourceLocation)
+    }
+
+    private func string(_ value: JSONValue?, in response: [String: JSONValue], sourceLocation: SourceLocation = #_sourceLocation) throws -> String {
+        let string: String? = if case .string(let string)? = value { string } else { nil }
+        return try #require(string, "Unexpected response: \(response)", sourceLocation: sourceLocation)
+    }
+
+    private func resultObject(of response: [String: JSONValue], sourceLocation: SourceLocation = #_sourceLocation) throws -> [String: JSONValue] {
+        try object(response["result"], in: response, sourceLocation: sourceLocation)
+    }
+
+    private func resultArray(of response: [String: JSONValue], sourceLocation: SourceLocation = #_sourceLocation) throws -> [JSONValue] {
+        try array(response["result"], in: response, sourceLocation: sourceLocation)
+    }
+
+    private func capabilities(of info: [String: JSONValue], sourceLocation: SourceLocation = #_sourceLocation) throws -> [JSONValue] {
+        try array(resultObject(of: info, sourceLocation: sourceLocation)["capabilities"], in: info, sourceLocation: sourceLocation)
+    }
+
     @Test
     func appGetInfoReturnsAPIVersionFromBundledSpecification() async throws {
         let response = try await call(makeService(), method: "app.getInfo")
-        guard case .object(let result)? = response["result"] else {
-            Issue.record("Unexpected response: \(response)")
-            return
-        }
-        #expect(result["apiVersion"] == .string(APISpecification.apiVersion))
-        guard case .array(let capabilities)? = result["capabilities"] else {
-            Issue.record("Unexpected capabilities: \(result)")
-            return
-        }
-        #expect(capabilities.contains(.string("subtitle")))
+        #expect(try resultObject(of: response)["apiVersion"] == .string(APISpecification.apiVersion))
+        #expect(try capabilities(of: response).contains(.string("subtitle")))
     }
 
     @Test
     func rpcDiscoverServesBundledSpecification() async throws {
         let response = try await call(makeService(), method: "rpc.discover")
-        guard case .object(let document)? = response["result"],
-              case .object(let info)? = document["info"] else {
-            Issue.record("Unexpected response: \(response)")
-            return
-        }
+        let info = try object(resultObject(of: response)["info"], in: response)
         #expect(info["version"] == .string(APISpecification.apiVersion))
     }
 
@@ -176,11 +191,8 @@ struct VCamAPIServiceTests {
 #endif
         let service = makeService(modelManager: ModelManager(models: [model]))
         let response = try await call(service, method: "avatar.list")
-        guard case .array(let avatars)? = response["result"],
-              case .object(let avatar)? = avatars.first else {
-            Issue.record("Unexpected response: \(response)")
-            return
-        }
+        let avatars = try resultArray(of: response)
+        let avatar = try object(avatars.first, in: response)
         #expect(avatars.count == 1)
         #expect(avatar["id"] == .string(model.id.uuidString))
         #expect(avatar["name"] == .string("Ada"))
@@ -227,8 +239,8 @@ struct VCamAPIServiceTests {
     }
 
     @Test(arguments: [
-        InvalidParams(name: "A weight out of range", method: "expression.set", params: #"{"name": "Joy", "weight": -0.1}"#),
-        InvalidParams(name: "A weight out of range", method: "expression.set", params: #"{"name": "Joy", "weight": 1.1}"#),
+        InvalidParams(name: "A weight out of range", method: "expression.set", params: #"{"expressions": [{"name": "Joy", "weight": -0.1}]}"#),
+        InvalidParams(name: "A weight out of range", method: "expression.set", params: #"{"expressions": [{"name": "Joy", "weight": 1.1}]}"#),
         InvalidParams(name: "Not a view", method: "camera.set", params: #"{"zoom": 11}"#),
         InvalidParams(name: "Not a view", method: "camera.set", params: #"{"position": [0, 1]}"#),
         InvalidParams(name: "Not a view", method: "camera.set", params: #"{"rotation": [0, 1, 2, 3]}"#),
@@ -266,10 +278,7 @@ struct VCamAPIServiceTests {
         #expect(response["result"] == .bool(true))
         #expect(uniState.currentExpressions == [.init(name: "笑顔", weight: 0.7), .init(name: "Angry", weight: 0.3)])
         let state = try await call(service, method: "state.get")
-        guard case .object(let result)? = state["result"] else {
-            Issue.record("Unexpected response: \(state)")
-            return
-        }
+        let result = try resultObject(of: state)
         #expect(result["expressions"] == .array([
             .object(["name": .string("笑顔"), "weight": .number(0.7)]),
             .object(["name": .string("Angry"), "weight": .number(0.3)]),
@@ -359,10 +368,7 @@ struct VCamAPIServiceTests {
 
         let response = try await call(makeService(uniState: uniState), method: "state.get")
 
-        guard case .object(let result)? = response["result"] else {
-            Issue.record("Unexpected response: \(response)")
-            return
-        }
+        let result = try resultObject(of: response)
         #expect(result["subtitle"] == .string("Hello"))
     }
 
@@ -371,11 +377,7 @@ struct VCamAPIServiceTests {
         var presentedCount = 0
         try await replacing(\.presentStamp, of: EmojiControl.self, with: { _ in presentedCount += 1 }) {
             let info = try await call(makeService(), method: "app.getInfo")
-            guard case .object(let result)? = info["result"], case .array(let capabilities)? = result["capabilities"] else {
-                Issue.record("Unexpected response: \(info)")
-                return
-            }
-            #expect(capabilities.contains(.string("emoji")))
+            #expect(try capabilities(of: info).contains(.string("emoji")))
 
             let shown = try await call(makeService(), method: "emoji.show", params: #"{"emoji": "🎉"}"#)
             #expect(shown["result"] == .bool(true))
@@ -483,12 +485,10 @@ struct VCamAPIServiceTests {
             let started = try await call(makeService(), method: "recording.start")
             #expect(started["result"] == .bool(true))
             let recording = try await call(makeService(), method: "recording.getState")
-            guard case .object(let state)? = recording["result"], case .number(let duration)? = state["duration"] else {
-                Issue.record("Unexpected response: \(recording)")
-                return
-            }
+            let state = try resultObject(of: recording)
+            let duration: Double? = if case .number(let duration)? = state["duration"] { duration } else { nil }
             #expect(state["status"] == .string("recording"))
-            #expect(duration >= 3)
+            #expect(try #require(duration) >= 3)
 
             let stopped = try await call(makeService(), method: "recording.stop")
             #expect(stopped["result"] == .bool(true))
@@ -655,6 +655,7 @@ struct VCamAPIServiceTests {
             #expect(hiddenWhileLocked["result"] == .bool(true))
             #expect(provider.changes.last?.id == 98)
             #expect(provider.changes.last?.change.isHidden == true)
+            #expect(provider.fades.isEmpty)
 
             let invalid = try await call(makeService(), method: "object.update", params: #"{"objectId": 1, "placement": {"width": -1}}"#)
             expectError(invalid, code: -32602)
@@ -690,17 +691,6 @@ struct VCamAPIServiceTests {
             #expect(provider.fades.first?.animation.duration == 0.5)
             #expect(provider.animations.count == 1)
             #expect(provider.changes.isEmpty)
-        }
-    }
-
-    @Test
-    func withoutADurationTheVisibilityIsImmediate() async throws {
-        let provider = MockSceneObjectProvider()
-        try await replacing(\.provider, of: SceneObjectControl.self, with: provider) {
-            _ = try await call(makeService(), method: "object.update", params: #"{"objectId": 1, "isHidden": true}"#)
-
-            #expect(provider.fades.isEmpty)
-            #expect(provider.changes.first?.change.isHidden == true)
         }
     }
 
@@ -849,41 +839,30 @@ struct VCamAPIServiceTests {
     }
 
     /// Begins an import and sends the file over the connection, as a client does before committing it
-    private func beginUpload(
-        _ kind: String, filename: String, contents: String,
-        service: VCamAPIService, importManager: AvatarImportManager, connectionID: UUID
-    ) async throws -> String {
+    private func beginUpload(_ kind: String, filename: String, contents: String) async throws -> (service: VCamAPIService, importId: String) {
+        let importManager = makeImportManager()
+        let connectionID = UUID()
+        let service = makeService(connectionID: connectionID, importManager: importManager)
         let begin = try await call(service, method: "\(kind).import.begin", params: #"{"filename": "\#(filename)"}"#)
-        guard case .object(let result)? = begin["result"], case .string(let importId)? = result["importId"] else {
-            Issue.record("Unexpected response: \(begin)")
-            return ""
-        }
+        let importId = try string(resultObject(of: begin)["importId"], in: begin)
         importManager.staging.receiveFrame(Data(importId.utf8) + Data(contents.utf8), connectionID: connectionID)
-        return importId
+        return (service, importId)
     }
 
     @Test
     func anImportedMotionJoinsTheListAndCanBeRemoved() async throws {
-        let importManager = makeImportManager()
-        let connectionID = UUID()
-        let service = makeService(connectionID: connectionID, importManager: importManager)
         try await replacing(\.durationProvider, of: MotionControl.self, with: { _ in 2.5 }) {
-            let importId = try await beginUpload("motion", filename: "clip.vrma", contents: "vrma", service: service, importManager: importManager, connectionID: connectionID)
+            let (service, importId) = try await beginUpload("motion", filename: "clip.vrma", contents: "vrma")
             let response = try await registeringMotions {
                 try await call(service, method: "motion.import.commit", params: #"{"importId": "\#(importId)", "name": "Wave"}"#)
             }
 
-            guard case .object(let result)? = response["result"], case .string(let motionId)? = result["motionId"] else {
-                Issue.record("Unexpected response: \(response)")
-                return
-            }
+            let result = try resultObject(of: response)
+            let motionId = try string(result["motionId"], in: response)
             #expect(result["duration"] == .number(2.5))
 
             let list = try await call(service, method: "motion.list")
-            guard case .array(let motions)? = list["result"] else {
-                Issue.record("Unexpected response: \(list)")
-                return
-            }
+            let motions = try resultArray(of: list)
             #expect(motions.contains { motion in
                 guard case .object(let fields) = motion else { return false }
                 return fields["id"] == .string(motionId) && fields["name"] == .string("Wave") && fields["duration"] == .number(2.5)
@@ -898,10 +877,7 @@ struct VCamAPIServiceTests {
 
     @Test
     func aMotionTheRendererRejectsIsInvalid() async throws {
-        let importManager = makeImportManager()
-        let connectionID = UUID()
-        let service = makeService(connectionID: connectionID, importManager: importManager)
-        let importId = try await beginUpload("motion", filename: "clip.vrma", contents: "vrma", service: service, importManager: importManager, connectionID: connectionID)
+        let (service, importId) = try await beginUpload("motion", filename: "clip.vrma", contents: "vrma")
 
         let response = try await registeringMotions(failingWith: VrmaMotionError.unknown) {
             try await call(service, method: "motion.import.commit", params: #"{"importId": "\#(importId)"}"#)
@@ -984,11 +960,8 @@ struct VCamAPIServiceTests {
     @Test
     func imageImportHandsTheUploadedFileToTheProvider() async throws {
         let provider = MockSceneObjectProvider()
-        let importManager = makeImportManager()
-        let connectionID = UUID()
-        let service = makeService(connectionID: connectionID, importManager: importManager)
         try await replacing(\.provider, of: SceneObjectControl.self, with: provider) {
-            let importId = try await beginUpload("image", filename: "photo.PNG", contents: "image", service: service, importManager: importManager, connectionID: connectionID)
+            let (service, importId) = try await beginUpload("image", filename: "photo.PNG", contents: "image")
 
             let commit = try await call(service, method: "image.import.commit", params: #"{"importId": "\#(importId)"}"#)
 
@@ -1004,11 +977,8 @@ struct VCamAPIServiceTests {
     @Test
     func videoImportUsesTheDefaultsAndReportsTheLength() async throws {
         let provider = MockSceneObjectProvider()
-        let importManager = makeImportManager()
-        let connectionID = UUID()
-        let service = makeService(connectionID: connectionID, importManager: importManager)
         try await replacing(\.provider, of: SceneObjectControl.self, with: provider) {
-            let importId = try await beginUpload("video", filename: "clip.mp4", contents: "video", service: service, importManager: importManager, connectionID: connectionID)
+            let (service, importId) = try await beginUpload("video", filename: "clip.mp4", contents: "video")
 
             let commit = try await call(service, method: "video.import.commit", params: #"{"importId": "\#(importId)"}"#)
 
@@ -1024,11 +994,8 @@ struct VCamAPIServiceTests {
     @Test
     func videoImportPassesItsOptions() async throws {
         let provider = MockSceneObjectProvider()
-        let importManager = makeImportManager()
-        let connectionID = UUID()
-        let service = makeService(connectionID: connectionID, importManager: importManager)
         try await replacing(\.provider, of: SceneObjectControl.self, with: provider) {
-            let importId = try await beginUpload("video", filename: "clip.mp4", contents: "video", service: service, importManager: importManager, connectionID: connectionID)
+            let (service, importId) = try await beginUpload("video", filename: "clip.mp4", contents: "video")
 
             _ = try await call(service, method: "video.import.commit", params: #"{"importId": "\#(importId)", "name": "Clip", "isLooping": false, "isMuted": false}"#)
 
@@ -1042,11 +1009,8 @@ struct VCamAPIServiceTests {
     func videoImportRefusesWhatCannotBePlayed() async throws {
         let provider = MockSceneObjectProvider()
         provider.acceptsVideos = false
-        let importManager = makeImportManager()
-        let connectionID = UUID()
-        let service = makeService(connectionID: connectionID, importManager: importManager)
         try await replacing(\.provider, of: SceneObjectControl.self, with: provider) {
-            let importId = try await beginUpload("video", filename: "clip.mp4", contents: "video", service: service, importManager: importManager, connectionID: connectionID)
+            let (service, importId) = try await beginUpload("video", filename: "clip.mp4", contents: "video")
 
             let response = try await call(service, method: "video.import.commit", params: #"{"importId": "\#(importId)"}"#)
 
@@ -1062,10 +1026,7 @@ struct VCamAPIServiceTests {
 
             #expect(provider.videoChanges.first?.id == 8)
             #expect(provider.videoChanges.first?.change == .init(isPlaying: false, time: 1.5))
-            guard case .object(let state)? = response["result"] else {
-                Issue.record("Unexpected response: \(response)")
-                return
-            }
+            let state = try resultObject(of: response)
             #expect(state["duration"] == .number(2.5))
         }
     }
@@ -1149,11 +1110,7 @@ struct VCamAPIServiceTests {
             #expect(error?.dataCode == "unsupported_operation")
 
             let info = try await call(makeService(), method: "app.getInfo")
-            guard case .object(let result)? = info["result"], case .array(let capabilities)? = result["capabilities"] else {
-                Issue.record("Unexpected response: \(info)")
-                return
-            }
-            #expect(!capabilities.contains(.string("poseEditor")))
+            #expect(try !capabilities(of: info).contains(.string("poseEditor")))
         }
     }
 
@@ -1162,11 +1119,7 @@ struct VCamAPIServiceTests {
         let editor = MockPoseEditor()
         try await replacing(\.provider, of: PoseControl.self, with: editor) {
             let info = try await call(makeService(), method: "app.getInfo")
-            guard case .object(let result)? = info["result"], case .array(let capabilities)? = result["capabilities"] else {
-                Issue.record("Unexpected response: \(info)")
-                return
-            }
-            #expect(capabilities.contains(.string("poseEditor")))
+            #expect(try capabilities(of: info).contains(.string("poseEditor")))
 
             let response = try await call(makeService(), method: "pose.open")
             #expect(response["result"] == .object([
@@ -1206,10 +1159,7 @@ struct VCamAPIServiceTests {
             #expect(editor.pose["hips"]?.position == SIMD3(0, 0.5, 0))
 
             let get = try await call(makeService(), method: "pose.get")
-            guard case .array(let joints)? = get["result"] else {
-                Issue.record("Unexpected response: \(get)")
-                return
-            }
+            let joints = try resultArray(of: get)
             #expect(joints.count == 2)
             // Whole numbers decode as ints, so compare through the typed model
             let decoded = try JSONDecoder().decode([JointPose].self, from: JSONEncoder().encode(joints))
@@ -1234,10 +1184,7 @@ struct VCamAPIServiceTests {
         let editor = MockPoseEditor()
         try await replacing(\.provider, of: PoseControl.self, with: editor) {
             let open = try await call(makeService(), method: "pose.open")
-            guard case .object(let rig)? = open["result"] else {
-                Issue.record("Unexpected response: \(open)")
-                return
-            }
+            let rig = try resultObject(of: open)
             #expect(rig["movableBones"] == .array([.string("hips"), .string("leftHand")]))
 
             let moved = try await call(
@@ -1245,10 +1192,7 @@ struct VCamAPIServiceTests {
                 params: #"{"joints": [{"name": "leftHand", "position": [0.25, 1.5, 0.125]}], "plantFeet": false}"#)
             #expect(editor.effectors["leftHand"] == SIMD3(0.25, 1.5, 0.125))
             #expect(editor.movedWithPlantedFeet == false)
-            guard case .array(let joints)? = moved["result"] else {
-                Issue.record("Unexpected response: \(moved)")
-                return
-            }
+            let joints = try resultArray(of: moved)
             let decoded = try JSONDecoder().decode([JointPose].self, from: JSONEncoder().encode(joints))
             #expect(decoded.contains(JointPose(effector: [0.25, 1.5, 0.125], name: "leftHand", rotation: [0, 0, 45])))
 
@@ -1280,10 +1224,7 @@ struct VCamAPIServiceTests {
             #expect(editor.expressions == ["happy": 0.5, "Wink": 1])
 
             let get = try await call(makeService(), method: "pose.expressions.get")
-            guard case .array(let weights)? = get["result"] else {
-                Issue.record("Unexpected response: \(get)")
-                return
-            }
+            let weights = try resultArray(of: get)
             let decoded = try JSONDecoder().decode([ExpressionWeight].self, from: JSONEncoder().encode(weights))
             #expect(decoded == [ExpressionWeight(name: "happy", weight: 0.5), ExpressionWeight(name: "Wink", weight: 1)])
 

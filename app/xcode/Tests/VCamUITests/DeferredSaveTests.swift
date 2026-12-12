@@ -16,12 +16,6 @@ struct DeferredSaveTests {
         return (DeferredSave(delay: delay) { saves.count += 1 }, saves)
     }
 
-    private func waitForSave(_ saves: Saves, after count: Int = 0) async throws {
-        for _ in 0..<500 where saves.count == count {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     /// A drag changes the scene on every frame, and nothing is written until it ends
     @Test
     func changesThatKeepComingAreSavedOnceAfterTheyStop() async throws {
@@ -41,7 +35,7 @@ struct DeferredSaveTests {
 
         // What ends the drag asks for the save without postponing it again
         deferredSave.schedule()
-        try await waitForSave(saves, after: savedDuringChanges)
+        await waitUntil { saves.count != savedDuringChanges }
         try await Task.sleep(for: Self.delay)
         #expect(saves.count == savedDuringChanges + 1)
     }
@@ -68,7 +62,7 @@ struct DeferredSaveTests {
         #expect(saves.count == 0)
 
         deferredSave.schedule()
-        try await waitForSave(saves)
+        await waitUntil { saves.count != 0 }
         #expect(saves.count == 1)
     }
 }

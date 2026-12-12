@@ -5,12 +5,19 @@ import VCamEntity
 
 @MainActor
 @Suite
-struct RecoverablePersistenceTests {
+final class RecoverablePersistenceTests {
+    private let directory: URL
+
+    init() throws {
+        directory = try makeTemporaryDirectory()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
     @Test
     func brokenSceneMetadataIsNotTreatedAsEmpty() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let metadataURL = directory.appending(path: "metadata.json")
         let brokenData = Data("broken json".utf8)
         try brokenData.write(to: metadataURL)
@@ -23,18 +30,12 @@ struct RecoverablePersistenceTests {
 
     @Test
     func missingSceneMetadataCreatesEmptyValue() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let metadata = try VCamSceneMetadata.loadOrCreate(from: directory.appending(path: "metadata.json"))
         #expect(metadata.sceneIds.isEmpty)
     }
 
     @Test
     func sceneMetadataOfANewerVersionIsNeverWritten() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let metadataURL = directory.appending(path: "metadata.json")
         let newer = Data(#"{"version":2,"sceneIds":[1,2]}"#.utf8)
         try newer.write(to: metadataURL)
@@ -69,9 +70,6 @@ struct RecoverablePersistenceTests {
 
     @Test
     func brokenDisplayParametersBlockWrites() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let fileURL = directory.appending(path: "display-parameters.json")
         let brokenData = Data("broken json".utf8)
         try brokenData.write(to: fileURL)
@@ -86,9 +84,6 @@ struct RecoverablePersistenceTests {
 
     @Test
     func displayParametersRecoverWhenFileBecomesReadable() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let fileURL = directory.appending(path: "display-parameters.json")
         try Data("broken json".utf8).write(to: fileURL)
         let presets = DisplayParameterPresets(fileURL: fileURL)

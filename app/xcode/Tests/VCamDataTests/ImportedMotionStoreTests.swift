@@ -5,8 +5,18 @@ import VCamEntity
 
 @MainActor
 @Suite
-struct ImportedMotionStoreTests {
-    private func makeSourceFile(in directory: URL) throws -> URL {
+final class ImportedMotionStoreTests {
+    private let directory: URL
+
+    init() throws {
+        directory = try makeTemporaryDirectory()
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func makeSourceFile() throws -> URL {
         let url = directory.appending(path: "source.vrma")
         try Data("vrma".utf8).write(to: url)
         return url
@@ -14,11 +24,8 @@ struct ImportedMotionStoreTests {
 
     @Test
     func importPersistsAndRestores() async throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
-        let sourceURL = try makeSourceFile(in: directory)
+        let sourceURL = try makeSourceFile()
         let id = UUID()
         let fileURL = try await store.stageMotionFile(from: sourceURL, id: id)
         #expect(FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)))
@@ -43,9 +50,6 @@ struct ImportedMotionStoreTests {
     /// Converted motions are staged from memory at the same place as copied ones
     @Test
     func stagedDataIsWrittenAsTheMotionFile() async throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
         let record = ImportedMotionRecord(displayName: "Dance")
         let fileURL = try await store.stageMotionFile(data: Data("converted".utf8), id: record.id)
@@ -55,9 +59,6 @@ struct ImportedMotionStoreTests {
 
     @Test
     func settingsUpdatesPersistAndKeepTheID() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
         let record = ImportedMotionRecord(displayName: "Old", translationAxes: .all, isLoop: false)
         try store.addRecord(record)
@@ -75,9 +76,6 @@ struct ImportedMotionStoreTests {
 
     @Test
     func movePersistsOrder() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
         let records = ["A", "B", "C"].map { ImportedMotionRecord(displayName: $0) }
         for record in records {
@@ -93,11 +91,8 @@ struct ImportedMotionStoreTests {
 
     @Test
     func removeDeletesRecordAndFile() async throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
-        let sourceURL = try makeSourceFile(in: directory)
+        let sourceURL = try makeSourceFile()
         let id = UUID()
         let fileURL = try await store.stageMotionFile(from: sourceURL, id: id)
         let record = ImportedMotionRecord(id: id, displayName: "Dance")
@@ -110,9 +105,6 @@ struct ImportedMotionStoreTests {
 
     @Test
     func saveFailureKeepsRecords() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         // Make saving fail by placing the library under a file
         let file = directory.appending(path: "file")
         try Data().write(to: file)
@@ -125,11 +117,8 @@ struct ImportedMotionStoreTests {
 
     @Test
     func aMotionStagedButNeverAddedIsRemovedOnTheNextLoad() async throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
-        let sourceURL = try makeSourceFile(in: directory)
+        let sourceURL = try makeSourceFile()
         let record = ImportedMotionRecord(displayName: "Dance")
         let fileURL = try await store.stageMotionFile(from: sourceURL, id: record.id)
         try store.addRecord(record)
@@ -143,9 +132,6 @@ struct ImportedMotionStoreTests {
 
     @Test
     func aMotionOfAKindThisVersionDoesNotKnowIsLeftAsItIs() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let store = ImportedMotionStore(directory: directory)
         let record = ImportedMotionRecord(displayName: "Dance")
         try store.addRecord(record)
@@ -161,7 +147,7 @@ struct ImportedMotionStoreTests {
 
     // MARK: - Motions kept in one manifest by earlier versions
 
-    private func writeLegacyManifest(_ json: String, in directory: URL) throws -> URL {
+    private func writeLegacyManifest(_ json: String) throws -> URL {
         let url = directory.appending(path: "manifest.json")
         try Data(json.utf8).write(to: url)
         return url
@@ -169,9 +155,6 @@ struct ImportedMotionStoreTests {
 
     @Test
     func motionsOfTheManifestMoveIntoTheLibraryAndStayWhereTheyWere() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let first = UUID()
         let second = UUID()
         let manifest = """
@@ -180,7 +163,7 @@ struct ImportedMotionStoreTests {
                 {"id": "\(first.uuidString)", "displayName": "Bow", "translationAxes": 7, "isPose": true}
             ]}
             """
-        let manifestURL = try writeLegacyManifest(manifest, in: directory)
+        let manifestURL = try writeLegacyManifest(manifest)
         let legacyFile = directory.appending(path: "files").appending(path: "\(second.uuidString).vrma")
         try FileManager.default.createDirectory(at: legacyFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("wave".utf8).write(to: legacyFile)
@@ -202,10 +185,7 @@ struct ImportedMotionStoreTests {
 
     @Test
     func brokenManifestBlocksWrites() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let manifestURL = try writeLegacyManifest("broken json", in: directory)
+        let manifestURL = try writeLegacyManifest("broken json")
 
         let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
@@ -221,10 +201,7 @@ struct ImportedMotionStoreTests {
 
     @Test
     func newerSchemaVersionBlocksWrites() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        _ = try writeLegacyManifest(#"{"schemaVersion": 99, "motions": []}"#, in: directory)
+        _ = try writeLegacyManifest(#"{"schemaVersion": 99, "motions": []}"#)
 
         let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
@@ -235,10 +212,7 @@ struct ImportedMotionStoreTests {
 
     @Test
     func brokenManifestRecoversAfterReload() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let manifestURL = try writeLegacyManifest("broken json", in: directory)
+        let manifestURL = try writeLegacyManifest("broken json")
 
         let store = ImportedMotionStore(directory: directory)
         #expect(store.isLoadFailed)
@@ -252,9 +226,6 @@ struct ImportedMotionStoreTests {
 
     @Test
     func aLibraryMetaFromANewerVersionBlocksWrites() throws {
-        let directory = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-
         let metaURL = directory.appending(path: "library").appending(path: "meta.json")
         try FileManager.default.createDirectory(at: metaURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let newer = Data(#"{"version": 99, "order": []}"#.utf8)

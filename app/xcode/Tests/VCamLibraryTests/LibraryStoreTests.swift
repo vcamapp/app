@@ -3,7 +3,7 @@ import Testing
 import VCamLibrary
 
 @Suite
-struct LibraryStoreTests {
+final class LibraryStoreTests {
     private struct Settings: LibrarySettings, Equatable {
         static let currentVersion = 1
 
@@ -25,9 +25,12 @@ struct LibraryStoreTests {
         )
     }
 
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+    }
+
     @Test
     func storedItemsAreListedByNameAndRemovedAsAWhole() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         let wave = try store.store(settings: Settings(displayName: "wave")) { try Data("wave".utf8).write(to: $0) }
         let bow = try store.store(settings: Settings(displayName: "Bow")) { try Data("bow".utf8).write(to: $0) }
         let names = store.stored { $0.lowercased() < $1.lowercased() }.map(\.settings.displayName)
@@ -40,7 +43,6 @@ struct LibraryStoreTests {
 
     @Test
     func anItemIsStoredUnderTheIdentifierItAlreadyHas() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         let id = LibraryID.make()
         #expect(try store.store(settings: Settings(displayName: "a"), as: id) == id)
         #expect(store.isStored(id: id))
@@ -48,7 +50,6 @@ struct LibraryStoreTests {
 
     @Test
     func aFailedWriteLeavesNothingBehind() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         #expect(throws: CocoaError.self) {
             try store.store(settings: Settings(displayName: "a")) { _ in throw CocoaError(.fileWriteUnknown) }
         }
@@ -59,7 +60,6 @@ struct LibraryStoreTests {
 
     @Test
     func aDirectoryWithoutSettingsIsRemovedWhenListing() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         let leftover = store.directory(of: LibraryID.make())
         try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: true)
         #expect(store.stored { $0 < $1 }.isEmpty)
@@ -68,7 +68,6 @@ struct LibraryStoreTests {
 
     @Test
     func settingsFromANewerAppAreNeitherListedNorOverwritten() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         let id = try store.store(settings: Settings(displayName: "a"))
         var newer = Settings(displayName: "a")
         newer.version = Settings.currentVersion + 1
@@ -82,7 +81,6 @@ struct LibraryStoreTests {
 
     @Test
     func renamingKeepsTheOtherSettings() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         let id = try store.store(settings: Settings(displayName: "a", isLoop: true))
         #expect(try store.rename(id: id, to: "b"))
         #expect(store.settings(of: id) == Settings(displayName: "b", isLoop: true))
@@ -90,7 +88,6 @@ struct LibraryStoreTests {
 
     @Test
     func theArrangedOrderIsKeptInTheMeta() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         #expect(store.order.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: store.metaURL.path))
         store.setOrder(["c", "a"])
@@ -103,7 +100,6 @@ struct LibraryStoreTests {
 
     @Test
     func aMetaFromANewerAppIsNeitherReadNorOverwritten() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
         let newer = Data(#"{"version":99,"order":["a"]}"#.utf8)
         try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
         try newer.write(to: store.metaURL)
