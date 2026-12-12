@@ -10,7 +10,9 @@ public final class WebRenderer {
     public var size: CGSize
     public var fps: Int
     public let cropRect = CGRect.unit
-    public var filter: ImageFilter?
+    public var filter: ImageFilter? {
+        didSet { renderWebViewTexture() }
+    }
 
     /// The pixels the page spans in the output, beyond which a capture only adds cost
     public var outputPixelWidth: CGFloat? {
@@ -21,6 +23,8 @@ public final class WebRenderer {
     }
 
     private let webView: WKWebView
+    private let changeWatch = WebPageChangeWatch()
+    private var captureSchedule = WebCaptureSchedule()
     private var timer: Timer?
     private var render: ((CIImage) -> Void)?
 
@@ -86,10 +90,13 @@ public final class WebRenderer {
         self.javaScript = js
         self.onFetchMetadata = onFetchMetadata
 
-        let webView = Self.makeWebView(url: resource.url, size: size, window: viewHolder)
+        let webView = Self.makeWebView(url: resource.url, size: size, window: viewHolder, changeWatch: changeWatch)
         self.webView = webView
 
         timer = makeTimer()
+        changeWatch.onChange = { [weak self] frame, isMoving in
+            self?.captureSchedule.noteChange(inFrame: frame, isMoving: isMoving, at: ProcessInfo.processInfo.systemUptime)
+        }
 
         delegator = WebViewDelegator { [weak self] in
             guard let self = self else { return }
@@ -118,8 +125,10 @@ public final class WebRenderer {
     }
 
 
-    private static func makeWebView(url: URL?, size: CGSize, window: NSWindow) -> WKWebView {
-        let webView = WKWebView(frame: .init(origin: .zero, size: size))
+    private static func makeWebView(url: URL?, size: CGSize, window: NSWindow, changeWatch: WebPageChangeWatch) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        changeWatch.install(in: configuration.userContentController)
+        let webView = WKWebView(frame: .init(origin: .zero, size: size), configuration: configuration)
         webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/102.0.5005.61 Safari/537.36"
         webView.wantsLayer = true
         webView.layer?.backgroundColor = .clear
@@ -155,7 +164,7 @@ public final class WebRenderer {
     private func makeTimer() -> Timer? {
         guard fps > 0 else { return nil }
         return Timer.scheduledTimerOnMain(withTimeInterval: 1.0 / TimeInterval(fps), repeats: true) { [weak self] _ in
-            guard let self = self else { return }
+            guard let self, self.captureSchedule.isDue(at: ProcessInfo.processInfo.systemUptime) else { return }
             self.renderWebViewTexture()
         }
     }
@@ -170,6 +179,8 @@ public final class WebRenderer {
         // Skip the expensive web-view rasterization while no consumer is registered
         guard render != nil, !isSnapshotInFlight else { return }
         isSnapshotInFlight = true
+        // A change reported from here on may not be in this capture, so it makes the next one due
+        captureSchedule.noteCapture(at: ProcessInfo.processInfo.systemUptime)
         webView.takeWebViewSnapshot(with: snapshotConfiguration) { [weak self] image in
             guard let self else { return }
             self.isSnapshotInFlight = false
@@ -342,6 +353,7 @@ extension WebRenderer: RenderTextureRenderer {
         render = nil
         timer?.invalidate()
         timer = nil
+        changeWatch.remove(from: webView.configuration.userContentController)
         viewHolder.contentView = nil
         viewHolder.close()
     }
