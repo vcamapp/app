@@ -1,21 +1,51 @@
 import Foundation
 import Network
+import Synchronization
 import Testing
 @testable import VCamRemoteControl
 
 @MainActor
 @Suite(.serialized)
 struct ExternalControlServerTests {
-    private static func makeRunningServer(networkAccess: ExternalControlNetworkAccess = .disabled) throws -> (server: ExternalControlServer, port: UInt16) {
+    private static func makeRunningServer(networkAccess: ExternalControlNetworkAccess = .disabled) async throws -> (server: ExternalControlServer, port: UInt16) {
         let server = ExternalControlServer()
         let port = UInt16.random(in: 40000..<60000)
         try server.start(port: port, networkAccess: networkAccess)
+        // A listener refuses connections for a moment after it starts
+        let hosts: [NWEndpoint.Host] = networkAccess == .disabled ? ["127.0.0.1"] : ["127.0.0.1", "::1"]
+        for host in hosts {
+            for _ in 0..<100 {
+                if await accepts(host: host, port: port) { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
         return (server, port)
+    }
+
+    private static func accepts(host: NWEndpoint.Host, port: UInt16) async -> Bool {
+        let connection = NWConnection(host: host, port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        defer {
+            connection.cancel()
+        }
+        return await withCheckedContinuation { continuation in
+            let reply = Mutex<CheckedContinuation<Bool, Never>?>(continuation)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    reply.withLock { $0.take() }?.resume(returning: true)
+                case .waiting, .failed:
+                    reply.withLock { $0.take() }?.resume(returning: false)
+                default:
+                    break
+                }
+            }
+            connection.start(queue: .main)
+        }
     }
 
     @Test
     func servesRequestsOverWebSocket() async throws {
-        let (server, port) = try Self.makeRunningServer()
+        let (server, port) = try await Self.makeRunningServer()
         defer {
             server.stop()
         }
@@ -36,7 +66,7 @@ struct ExternalControlServerTests {
 #if FEATURE_3
     @Test
     func importUploadTravelsOverBinaryFrames() async throws {
-        let (server, port) = try Self.makeRunningServer()
+        let (server, port) = try await Self.makeRunningServer()
         defer {
             server.stop()
         }
@@ -69,7 +99,7 @@ struct ExternalControlServerTests {
 
     @Test
     func rejectsHandshakesWithOriginHeader() async throws {
-        let (server, port) = try Self.makeRunningServer()
+        let (server, port) = try await Self.makeRunningServer()
         defer {
             server.stop()
         }
@@ -81,7 +111,7 @@ struct ExternalControlServerTests {
     /// ::1 stands in for another device: only the loopback listener binds 127.0.0.1
     @Test
     func networkClientsNeedTheToken() async throws {
-        let (server, port) = try Self.makeRunningServer(networkAccess: .enabled(token: "secret"))
+        let (server, port) = try await Self.makeRunningServer(networkAccess: .enabled(token: "secret"))
         defer {
             server.stop()
         }
@@ -94,7 +124,7 @@ struct ExternalControlServerTests {
 
     @Test
     func networkClientsConnectWithoutTokenWhenNotRequired() async throws {
-        let (server, port) = try Self.makeRunningServer(networkAccess: .enabled(token: nil))
+        let (server, port) = try await Self.makeRunningServer(networkAccess: .enabled(token: nil))
         defer {
             server.stop()
         }
@@ -105,7 +135,7 @@ struct ExternalControlServerTests {
 
     @Test
     func restartingRebindsBothListeners() async throws {
-        let (server, port) = try Self.makeRunningServer(networkAccess: .enabled(token: "old"))
+        let (server, port) = try await Self.makeRunningServer(networkAccess: .enabled(token: "old"))
         defer {
             server.stop()
         }
@@ -127,7 +157,7 @@ struct ExternalControlServerTests {
 
     @Test
     func overlappingRestartsKeepTheLastSettings() async throws {
-        let (server, port) = try Self.makeRunningServer(networkAccess: .enabled(token: "first"))
+        let (server, port) = try await Self.makeRunningServer(networkAccess: .enabled(token: "first"))
         defer {
             server.stop()
         }
@@ -142,7 +172,7 @@ struct ExternalControlServerTests {
 
     @Test
     func stoppingDuringRestartKeepsTheServerStopped() async throws {
-        let (server, port) = try Self.makeRunningServer(networkAccess: .enabled(token: "token"))
+        let (server, port) = try await Self.makeRunningServer(networkAccess: .enabled(token: "token"))
 
         let restart = server.scheduleRestart(port: port, networkAccess: .enabled(token: "token"))
         server.stop()
@@ -174,19 +204,28 @@ struct ExternalControlServerTests {
         defer {
             connection.cancel()
         }
-        connection.start(queue: .main)
         return try await withCheckedThrowingContinuation { continuation in
+            let reply = Mutex<CheckedContinuation<String, any Error>?>(continuation)
+            let finish: @Sendable (Result<String, any Error>) -> Void = { result in
+                reply.withLock { $0.take() }?.resume(with: result)
+            }
+            // A refused connection waits for the network to change instead of failing, and never completes the send
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .waiting(let error), .failed(let error):
+                    finish(.failure(error))
+                default:
+                    break
+                }
+            }
+            connection.start(queue: .main)
             connection.send(content: request, completion: .contentProcessed { error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    finish(.failure(error))
                     return
                 }
                 connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, _, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: String(decoding: data ?? Data(), as: UTF8.self))
-                    }
+                    finish(error.map { .failure($0) } ?? .success(String(decoding: data ?? Data(), as: UTF8.self)))
                 }
             })
         }

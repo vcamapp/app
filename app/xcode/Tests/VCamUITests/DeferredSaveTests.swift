@@ -16,8 +16,8 @@ struct DeferredSaveTests {
         return (DeferredSave(delay: delay) { saves.count += 1 }, saves)
     }
 
-    private func waitForSave(_ saves: Saves) async throws {
-        for _ in 0..<500 where saves.count == 0 {
+    private func waitForSave(_ saves: Saves, after count: Int = 0) async throws {
+        for _ in 0..<500 where saves.count == count {
             try await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -25,21 +25,25 @@ struct DeferredSaveTests {
     /// A drag changes the scene on every frame, and nothing is written until it ends
     @Test
     func changesThatKeepComingAreSavedOnceAfterTheyStop() async throws {
-        // Long enough that a sleep stretched by the tests running in parallel never lets the save through
-        let delay = Duration.seconds(2)
-        let (deferredSave, saves) = makeDeferredSave(delay: delay)
+        let (deferredSave, saves) = makeDeferredSave()
+        let start = ContinuousClock.now
+        var longestGap = Duration.zero
 
-        for _ in 0..<10 {
+        while ContinuousClock.now - start < Self.delay * 2 {
+            let change = ContinuousClock.now
             deferredSave.schedule(postponing: true)
             try await Task.sleep(for: .milliseconds(20))
+            longestGap = max(longestGap, ContinuousClock.now - change)
         }
-        #expect(saves.count == 0)
+        // A sleep stretched past the delay by the tests running in parallel is a pause in the changes
+        let savedDuringChanges = saves.count
+        #expect(savedDuringChanges == 0 || longestGap >= Self.delay)
 
         // What ends the drag asks for the save without postponing it again
         deferredSave.schedule()
-        try await waitForSave(saves)
-        try await Task.sleep(for: delay)
-        #expect(saves.count == 1)
+        try await waitForSave(saves, after: savedDuringChanges)
+        try await Task.sleep(for: Self.delay)
+        #expect(saves.count == savedDuringChanges + 1)
     }
 
     @Test
