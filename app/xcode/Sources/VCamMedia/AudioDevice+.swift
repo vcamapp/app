@@ -187,24 +187,6 @@ extension AudioDevice {
         devices().first { $0.uid == uid }
     }
 
-    public func setAsDefaultDevice() {
-        Logger.log(name())
-
-        var outputID: AudioDeviceID = id
-        let propsize = UInt32(MemoryLayout<AudioDeviceID>.size)
-        let selector = isMicrophone() ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice
-        var address =  AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        let error = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject),
-                                               &address,
-                                               0,
-                                               nil,
-                                               propsize,
-                                               &outputID)
-        if error != noErr {
-            Logger.log("defaultDevice error: \(error)")
-        }
-    }
-
     private func isMicrophone() -> Bool {
         // https://stackoverflow.com/questions/4575408/audioobjectgetpropertydata-to-get-a-list-of-input-devices
         var streamConfigAddress = AudioObjectPropertyAddress(

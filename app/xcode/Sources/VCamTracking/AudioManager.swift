@@ -1,4 +1,6 @@
 @preconcurrency import AVFAudio
+import AudioToolbox
+import CoreAudio
 import VCamLogger
 import os
 
@@ -31,7 +33,8 @@ public final class AudioManager {
     /// Returns the recording format, or nil when the microphone is unavailable.
     /// Throws when cancelled before the engine starts, so a stop during the startup delay
     /// does not leave the microphone running afterwards.
-    public func startRecording() async throws -> AVAudioFormat? {
+    /// - Parameter device: the microphone to record from, or nil for the system's default input
+    public func startRecording(device: AudioDeviceID?) async throws -> AVAudioFormat? {
         if !Self.isMicrophoneAuthorized() {
             Logger.log("requestAuthorization")
             guard await Self.requestMicrophonePermission() else { return nil }
@@ -42,6 +45,9 @@ public final class AudioManager {
 
         audioEngine = AVAudioEngine()
         let inputNode = audioEngine.inputNode
+        if let device {
+            Self.select(device, for: inputNode)
+        }
         let recordingFormat = inputNode.inputFormat(forBus: 0)
         guard recordingFormat.sampleRate != 0 else {
             return nil
@@ -68,6 +74,20 @@ public final class AudioManager {
     public func stopRecording() {
         Logger.log("")
         audioEngine.stop()
+    }
+
+    /// Chooses the microphone for this engine alone, so the system's default input stays as the user set it.
+    /// Set before the format is read, which follows the device
+    private static func select(_ device: AudioDeviceID, for inputNode: AVAudioInputNode) {
+        guard let audioUnit = inputNode.audioUnit else { return }
+        var device = device
+        let status = AudioUnitSetProperty(
+            audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+            &device, UInt32(MemoryLayout<AudioDeviceID>.size)
+        )
+        if status != noErr {
+            Logger.log("Failed to select the input device: \(status)")
+        }
     }
 }
 

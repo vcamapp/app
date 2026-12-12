@@ -52,10 +52,6 @@ public final class AvatarAudioManager {
                 self.videoRecorderRenderAudioFrame(unsafeBuffer, time, latency, self.activeInputDevice)
             }
         }
-
-        if let device = currentInputDevice {
-            setAudioDevice(device)
-        }
     }
 
     /// Whether the microphone is running or about to. The tap is installed asynchronously,
@@ -64,20 +60,15 @@ public final class AvatarAudioManager {
         startTask != nil || audioManager.isRunning
     }
 
-    public func start(usage: Usage, isSystemSoundRecording: Bool = false) {
+    public func start(usage: Usage) {
         self.usage.insert(usage)
 
         // The startup is asynchronous, so don't allow consecutive calls (it causes a crash in installTap)
         guard !isRecording else { return }
 
-        activeInputDevice = currentInputDevice
+        let inputDevice = currentInputDevice
+        activeInputDevice = inputDevice
         setEmotionEnabled(UniState.shared.value(for: .useEmotion))
-
-        if isSystemSoundRecording {
-            AudioDevice.device(forUid: "vcam-audio-device-001")?.setAsDefaultDevice()
-        } else {
-            currentInputDevice?.setAsDefaultDevice()
-        }
 
         startTask = Task {
             // A cancelled startup has already been replaced or cleared by stop()
@@ -86,7 +77,7 @@ public final class AvatarAudioManager {
                     startTask = nil
                 }
             }
-            guard let inputFormat = try? await audioManager.startRecording() else { return }
+            guard let inputFormat = try? await audioManager.startRecording(device: inputDevice?.id) else { return }
             audioExpressionEstimator.configure(format: inputFormat)
         }
     }
