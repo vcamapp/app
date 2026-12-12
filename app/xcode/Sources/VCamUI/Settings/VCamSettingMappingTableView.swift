@@ -226,14 +226,14 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 }
                 return cell
             case .input:
-                let cell = dequeueCell(.inputCell, in: tableView) { InputCell() }
+                let cell = dequeueCell(.inputCell, in: tableView) { MappingKeyCell(symbolName: "camera") }
                 cell.configure(
-                    input: input,
+                    key: input,
                     isEnabled: mapping.isEnabled,
                     isAdjustable: isInputAdjustable,
-                    inputKeys: store.inputKeys,
-                    inputKeyTitles: inputKeyTitles,
-                    onInputKeyChanged: { [weak self] newKey in
+                    keys: store.inputKeys,
+                    keyTitles: inputKeyTitles,
+                    onKeyChanged: { [weak self] newKey in
                         self?.inputKeyChanged(id: id, key: newKey)
                     },
                     onRangeChanged: { [weak self] min, max in
@@ -247,17 +247,19 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
                 return cell
             case .output:
                 let cell = makeOutputCell(in: tableView)
+                let editOutput = isKeptWithAvatar ? AvatarTrackingMappings.shared.editOutput : nil
                 cell.configure(
-                    output: output,
+                    key: output,
                     isEnabled: mapping.isEnabled,
-                    outputKeys: outputKeys,
-                    outputKeyTitles: outputKeyTitles,
-                    onEditAvatarOutput: isKeptWithAvatar ? AvatarTrackingMappings.shared.editOutput : nil,
-                    onOutputKeyChanged: { [weak self] newKey in
-                        self?.outputKeyChanged(id: id, key: newKey)
-                    },
-                    onOutputTextChanged: { [weak self] newText in
-                        self?.outputTextChanged(id: id, text: newText)
+                    keys: outputKeys,
+                    keyTitles: outputKeyTitles,
+                    onIconPressed: editOutput.map { edit in { edit(output.key) } },
+                    onKeyChanged: { [weak self, hasBlendShapeNames] newKey in
+                        if hasBlendShapeNames {
+                            self?.outputKeyChanged(id: id, key: newKey)
+                        } else {
+                            self?.outputTextChanged(id: id, text: newKey)
+                        }
                     },
                     onRangeChanged: { [weak self] min, max in
                         self?.updateOutputRange(id: id, min: min, max: max)
@@ -290,9 +292,18 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             return cell
         }
 
-        private func makeOutputCell(in tableView: NSTableView) -> OutputCell {
+        private func makeOutputCell(in tableView: NSTableView) -> MappingKeyCell {
             let identifier: NSUserInterfaceItemIdentifier = hasBlendShapeNames ? .outputPopupCell : .outputTextCell
-            return dequeueCell(identifier, in: tableView) { OutputCell(hasBlendShapeNames: hasBlendShapeNames) }
+            return dequeueCell(identifier, in: tableView) {
+                MappingKeyCell(symbolName: "figure", isKeyTyped: !hasBlendShapeNames) {
+                    let title = String(localized: .editDrivenPartOfMapping)
+                    let button = NSButton()
+                    button.image = NSImage(resource: .catEars)
+                    button.toolTip = title
+                    button.setAccessibilityLabel(title)
+                    return button
+                }
+            }
         }
 
         private func toggleEnabled(id: UUID, state: Bool) {
@@ -776,116 +787,41 @@ private final class MappingPopUpButton: NSPopUpButton, NSMenuDelegate {
     }
 }
 
-private final class InputCell: NSView {
-    private let popupButton: MappingPopUpButton
-    private let rangeControl: MappingRangeControl
-
-    private var onInputKeyChanged: ((String) -> Void)?
-    private var onRangeChanged: ((Float, Float) -> Void)?
-    private var inputKeys: [String] = []
-
-    init() {
-        popupButton = MappingPopUpButton()
-        rangeControl = MappingRangeControl(symbolName: "camera", keyControl: popupButton)
-
-        super.init(frame: .zero)
-
-        popupButton.target = self
-        popupButton.action = #selector(popupButtonChanged)
-
-        rangeControl.setOnRangeChanged { [weak self] min, max in
-            self?.onRangeChanged?(min, max)
-        }
-
-        addSubview(rangeControl)
-        rangeControl.fillToParent(self)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    @objc private func popupButtonChanged() {
-        let selectedIndex = popupButton.indexOfSelectedItem
-        guard selectedIndex >= 0, selectedIndex < inputKeys.count else { return }
-        onInputKeyChanged?(inputKeys[selectedIndex])
-    }
-
-    func configure(
-        input: TrackingMappingEntry.InputKey,
-        isEnabled: Bool,
-        isAdjustable: Bool,
-        inputKeys: [String],
-        inputKeyTitles: [String],
-        onInputKeyChanged: @escaping (String) -> Void,
-        onRangeChanged: @escaping (Float, Float) -> Void
-    ) {
-        self.onInputKeyChanged = onInputKeyChanged
-        self.onRangeChanged = onRangeChanged
-
-        self.inputKeys = inputKeys
-        popupButton.configure(titles: inputKeyTitles, selectedIndex: inputKeys.firstIndex(of: input.key))
-        rangeControl.configure(
-            min: input.rangeMin,
-            max: input.rangeMax,
-            bounds: input.bounds,
-            isEnabled: isEnabled,
-            isAdjustable: isAdjustable
-        )
-    }
-}
-
-private final class OutputCell: NSView {
+/// The key of one side of a mapping with its range
+private final class MappingKeyCell: NSView, NSTextFieldDelegate {
     private let popupButton: MappingPopUpButton?
     private let textField: NSTextField?
     private let rangeControl: MappingRangeControl
 
-    private var onOutputKeyChanged: ((String) -> Void)?
-    private var onOutputTextChanged: ((String) -> Void)?
+    private var onKeyChanged: ((String) -> Void)?
     private var onRangeChanged: ((Float, Float) -> Void)?
-    private var outputKeys: [String] = []
-    private let hasBlendShapeNames: Bool
+    private var keys: [String] = []
 
-    init(
-        hasBlendShapeNames: Bool
-    ) {
-        self.hasBlendShapeNames = hasBlendShapeNames
-
+    /// - Parameter isKeyTyped: True to take the key from a text field rather than from a list
+    init(symbolName: String, isKeyTyped: Bool = false, makeIconButton: @escaping () -> NSButton = { NSButton() }) {
         let keyControl: NSView
-        if hasBlendShapeNames {
-            let popupButton = MappingPopUpButton()
-            self.popupButton = popupButton
-            textField = nil
-            keyControl = popupButton
-        } else {
+        if isKeyTyped {
             popupButton = nil
             let textField = NSTextField(frame: .zero)
             textField.bezelStyle = .roundedBezel
             self.textField = textField
             keyControl = textField
+        } else {
+            let popupButton = MappingPopUpButton()
+            self.popupButton = popupButton
+            textField = nil
+            keyControl = popupButton
         }
-        rangeControl = MappingRangeControl(symbolName: "figure", keyControl: keyControl) {
-            let title = String(localized: .editDrivenPartOfMapping)
-            let button = NSButton()
-            button.image = NSImage(resource: .catEars)
-            button.toolTip = title
-            button.setAccessibilityLabel(title)
-            return button
-        }
+        rangeControl = MappingRangeControl(symbolName: symbolName, keyControl: keyControl, makeIconButton: makeIconButton)
 
         super.init(frame: .zero)
 
-        if hasBlendShapeNames, let popupButton {
-            popupButton.target = self
-            popupButton.action = #selector(popupButtonChanged)
-        }
+        popupButton?.target = self
+        popupButton?.action = #selector(popupButtonChanged)
+        textField?.delegate = self
 
         rangeControl.setOnRangeChanged { [weak self] min, max in
             self?.onRangeChanged?(min, max)
-        }
-
-        if let textField {
-            textField.delegate = self
         }
 
         addSubview(rangeControl)
@@ -897,46 +833,44 @@ private final class OutputCell: NSView {
     }
 
     @objc private func popupButtonChanged() {
-        if let selectedIndex = popupButton?.indexOfSelectedItem, selectedIndex >= 0, selectedIndex < outputKeys.count {
-            onOutputKeyChanged?(outputKeys[selectedIndex])
+        if let selectedIndex = popupButton?.indexOfSelectedItem, selectedIndex >= 0, selectedIndex < keys.count {
+            onKeyChanged?(keys[selectedIndex])
         }
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard let textField = obj.object as? NSTextField else { return }
+        onKeyChanged?(textField.stringValue)
     }
 
     func configure(
-        output: TrackingMappingEntry.OutputKey,
+        key: some TrackingMappingEntry.Key,
         isEnabled: Bool,
-        outputKeys: [String],
-        outputKeyTitles: [String],
-        onEditAvatarOutput: ((String) -> Void)?,
-        onOutputKeyChanged: @escaping (String) -> Void,
-        onOutputTextChanged: @escaping (String) -> Void,
+        isAdjustable: Bool = true,
+        keys: [String],
+        keyTitles: [String],
+        onIconPressed: (() -> Void)? = nil,
+        onKeyChanged: @escaping (String) -> Void,
         onRangeChanged: @escaping (Float, Float) -> Void
     ) {
-        self.onOutputKeyChanged = onOutputKeyChanged
-        self.onOutputTextChanged = onOutputTextChanged
+        self.onKeyChanged = onKeyChanged
         self.onRangeChanged = onRangeChanged
 
-        if hasBlendShapeNames, let popupButton {
-            self.outputKeys = outputKeys
-            popupButton.configure(titles: outputKeyTitles, selectedIndex: outputKeys.firstIndex(of: output.key))
+        if let popupButton {
+            self.keys = keys
+            popupButton.configure(titles: keyTitles, selectedIndex: keys.firstIndex(of: key.key))
         } else if let textField, textField.currentEditor() == nil {
-            textField.stringValue = output.key
+            textField.stringValue = key.key
         }
 
-        rangeControl.setIconAction(onEditAvatarOutput.map { edit in { edit(output.key) } })
+        rangeControl.setIconAction(onIconPressed)
         rangeControl.configure(
-            min: output.rangeMin,
-            max: output.rangeMax,
-            bounds: output.bounds,
-            isEnabled: isEnabled
+            min: key.rangeMin,
+            max: key.rangeMax,
+            bounds: key.bounds,
+            isEnabled: isEnabled,
+            isAdjustable: isAdjustable
         )
-    }
-}
-
-extension OutputCell: NSTextFieldDelegate {
-    func controlTextDidChange(_ obj: Notification) {
-        guard let textField = obj.object as? NSTextField else { return }
-        onOutputTextChanged?(textField.stringValue)
     }
 }
 
