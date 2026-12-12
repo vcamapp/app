@@ -1014,6 +1014,24 @@ struct VCamAPIServiceTests {
         #expect(errorObject(of: response)?.dataCode == "import_failed")
     }
 
+#if FEATURE_3
+    @Test
+    func avatarImportRefusesOtherFileTypes() async throws {
+        let response = try await call(makeService(), method: "avatar.import.begin", params: #"{"filename": "not-a-vrm.txt"}"#)
+
+        #expect(errorObject(of: response)?.code == 1007)
+    }
+#endif
+
+    @Test
+    func avatarImportCommitRefusesUnknownImports() async throws {
+        let response = try await call(makeService(), method: "avatar.import.commit", params: #"{"importId": "\#(UUID())"}"#)
+
+        let error = errorObject(of: response)
+        #expect(error?.code == 1005)
+        #expect(error?.dataCode == "import_not_found")
+    }
+
     @Test
     func builtInMotionsCannotBeRemoved() async throws {
         let response = try await call(makeService(), method: "motion.remove", params: #"{"motionId": "builtin:hi"}"#)
