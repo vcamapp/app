@@ -139,7 +139,7 @@ extension VCamSettingVirtualCameraView {
         guard let virtualCamera = VirtualCamera.backend else { return }
         try await virtualCamera.uninstall()
         isCameraExtensionInstalled = false
-        isCameraExtensionStarting = await virtualCamera.installAndStart()
+        isCameraExtensionStarting = false
         if isAlertShown {
             await VCamAlert.showModal(title: String(localized: .success), message: String(localized: .completeUninstalling), canCancel: false)
         }
