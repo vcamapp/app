@@ -3589,6 +3589,29 @@
         }
       }
     },
+    "failedToRecord": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stopped because the video could not be written."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動画を書き込めなかったため、録画を停止しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동영상을 기록하지 못해 녹화를 중지했습니다."
+          }
+        }
+      }
+    },
     "failedToRecordDesktopAudio": {
       "extractionState": "manual",
       "localizations": {
@@ -3608,6 +3631,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "PC 소리를 녹음하지 못했습니다."
+          }
+        }
+      }
+    },
+    "failedToSaveRecording": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to save the recording. The recorded video is kept at the location below."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "録画を保存できませんでした。録画した動画は次の場所に残っています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹화를 저장하지 못했습니다. 녹화한 동영상은 아래 위치에 남아 있습니다."
           }
         }
       }

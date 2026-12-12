@@ -264,9 +264,6 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
         }
 
         finishingTask = Task { @MainActor in
-            defer {
-                try? FileManager.default.removeItem(at: temporaryOutputURL)
-            }
             if let systemAudioRecorder {
                 await systemAudioRecorder.stopCapture()
                 self.systemAudioRecorder = nil
@@ -277,32 +274,46 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
             // Tells a writer that failed to finish apart from a finished file that could not be read back
             guard assetwriter.status == .completed else {
                 Logger.log("Recording not finished: status \(assetwriter.status.rawValue), \(self.writtenSummary(frames: writtenFrames))")
-                self.failRecording(assetwriter.error ?? RecordingError.cannotFinishWriting)
+                self.abortRecording(assetwriter.error ?? RecordingError.cannotFinishWriting)
                 return
             }
 
             do {
                 if capturedSystemAudio {
-                    do {
-                        try await VideoConverter.mergeAudioTracks(
-                            asset: AVURLAsset(url: self.temporaryOutputURL),
-                            outputURL: self.outputURL,
-                            fileType: assetwriter.outputFileType,
-                            audioOutputSettings: Self.audioOutputSettings
-                        )
-                    } catch VideoConverter.ConversionError.noAudioTracks {
-                        // Keep the video even when no audio sample arrived
-                        try FileManager.default.moveItem(at: self.temporaryOutputURL, to: self.outputURL)
-                    }
+                    try await self.mergeAudioTracks(fileType: assetwriter.outputFileType)
                 } else {
                     // The mic track, if any, is already AAC, so the first-pass file is final as is
                     try FileManager.default.moveItem(at: self.temporaryOutputURL, to: self.outputURL)
                 }
-                self.state = .idle
             } catch {
+                // The first-pass file is a finished recording, so it stays where it is for the user to pick up
                 Logger.log("Recording not saved: \(self.writtenSummary(frames: writtenFrames))")
-                self.failRecording(error)
+                Logger.error(error)
+                VCamAlert.showError(
+                    title: String(localized: .failedToSaveRecording),
+                    message: "\(error.localizedDescription)\n\(self.temporaryOutputURL.path(percentEncoded: false))"
+                )
             }
+            self.state = .idle
+        }
+    }
+
+    /// Puts the desktop audio and the mic on one track. A first-pass file that cannot be merged is still a finished
+    /// recording with its audio on separate tracks, so it is saved as is rather than lost
+    private func mergeAudioTracks(fileType: AVFileType) async throws {
+        do {
+            try await VideoConverter.mergeAudioTracks(
+                asset: AVURLAsset(url: temporaryOutputURL),
+                outputURL: outputURL,
+                fileType: fileType,
+                audioOutputSettings: Self.audioOutputSettings
+            )
+            try? FileManager.default.removeItem(at: temporaryOutputURL)
+        } catch VideoConverter.ConversionError.noAudioTracks {
+            try FileManager.default.moveItem(at: temporaryOutputURL, to: outputURL)
+        } catch {
+            Logger.error(error)
+            try FileManager.default.moveItem(at: temporaryOutputURL, to: outputURL)
         }
     }
 
@@ -351,7 +362,7 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
         DispatchQueue.runOnMain {
             // `stop()` may have come first, and finishing reports the failed writer by itself
             guard case .recording = self.state else { return }
-            self.failRecording(failure)
+            self.abortRecording(failure)
         }
     }
 
@@ -403,7 +414,7 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
         guard let assetAudioWriterInput, assetAudioWriterInput.isReadyForMoreMediaData else { return }
         guard assetAudioWriterInput.append(buffer) else {
             if let assetwriter, assetwriter.status != .writing {
-                failRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
+                abortRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
             }
             return
         }
@@ -444,7 +455,7 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
         guard let assetPCAudioWriterInput, assetPCAudioWriterInput.isReadyForMoreMediaData else { return }
         guard assetPCAudioWriterInput.append(newSampleBuffer ?? sampleBuffer) else {
             if let assetwriter, assetwriter.status != .writing {
-                failRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
+                abortRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
             }
             return
         }
@@ -474,6 +485,12 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
         desktopAudioLevel = 0
         micLevelMeter.reset()
         desktopAudioLevelMeter.reset()
+    }
+
+    /// Ends a recording that the writer can no longer finish. Unlike a failed start, nothing else tells the user
+    private func abortRecording(_ error: Error) {
+        failRecording(error)
+        VCamAlert.showError(title: String(localized: .failedToRecord), message: error.localizedDescription)
     }
 
     private func failRecording(_ error: Error) {

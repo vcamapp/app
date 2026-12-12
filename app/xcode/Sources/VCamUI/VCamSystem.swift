@@ -115,10 +115,15 @@ public final class VCamSystem {
         quit()
     }
 
-    /// The renderer may end the process without the app hearing of it, so what still waits to be saved is written first
+    /// The renderer may end the process without the app hearing of it, so what still waits to be saved is written first,
+    /// a recording included
     public func quit() {
         SceneManager.shared.saveLoggingError()
-        AvatarBackends.current.quit()
+        VideoRecorder.shared.stop()
+        Task {
+            await VideoRecorder.shared.waitUntilFinished()
+            AvatarBackends.current.quit()
+        }
     }
 
     private func stopSubsystems() {
