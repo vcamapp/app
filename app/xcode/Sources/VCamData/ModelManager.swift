@@ -232,10 +232,7 @@ public final class ModelManager {
     private nonisolated static func copyModel(from source: URL, to destinationURL: URL, in modelDirectory: URL) async throws {
         try FileManager.default.createDirectoryIfNeeded(at: modelDirectory)
         try NSFileCoordinator.readItem(at: source) { url in
-#if FEATURE_3
-            try validateModelFile(at: url)
-#endif
-            try FileManager.default.copyItem(at: url, to: destinationURL)
+            try FileManager.default.copyItem(at: modelContents(at: url), to: destinationURL)
         }
     }
 
@@ -243,11 +240,19 @@ public final class ModelManager {
     @concurrent
     private nonisolated static func moveModel(from source: URL, to destinationURL: URL, in modelDirectory: URL) async throws -> ModelMeta? {
         try FileManager.default.createDirectoryIfNeeded(at: modelDirectory)
+        try FileManager.default.moveItem(at: modelContents(at: source), to: destinationURL)
+        return try? ModelMetaLoader.load(from: destinationURL)
+    }
+
+    /// What is stored as the model. Of a model folder only the folder of its model3.json,
+    /// so that a folder picked around the model, even the home folder, is not copied whole
+    private nonisolated static func modelContents(at source: URL) throws -> URL {
 #if FEATURE_3
         try validateModelFile(at: source)
+        return source
+#else
+        try Live2DModelLocation.settingURL(in: source).deletingLastPathComponent()
 #endif
-        try FileManager.default.moveItem(at: source, to: destinationURL)
-        return try? ModelMetaLoader.load(from: destinationURL)
     }
 
 #if FEATURE_3
