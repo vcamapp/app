@@ -1,5 +1,5 @@
 {
-  "originHash" : "cc2cfa6d3dd313424abfe59b16e187f366bfcf1cfa68f0894ff3fd7a6ed44a53",
+  "originHash" : "8d25354f71e2c0fd03d573a2c17a0d2a161cc9607f8073d2c411928461185adf",
   "pins" : [
     {
       "identity" : "swift-simd-compat",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tattn/swift-vroid-sdk",
       "state" : {
-        "revision" : "161191abffe0626d97997f83a57ca9f1824b4c57",
-        "version" : "0.2.0"
+        "revision" : "261a2a4bbf787a3e79ba63a7b3552c79a57cca98",
+        "version" : "0.3.1"
       }
     },
     {

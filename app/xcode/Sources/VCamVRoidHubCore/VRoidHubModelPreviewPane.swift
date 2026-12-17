@@ -1,15 +1,18 @@
 import SwiftUI
 import VRoidSDK
 
-/// The model's art, replaced by an interactive 3D preview on request. The preview
-/// download shares the SDK's encrypted cache, so using the model afterwards does
-/// not download it again
+/// The model's art, replaced by an interactive 3D preview on request. VRoid Hub
+/// requires the model's conditions of use to be shown before the model is
+/// displayed in 3D, so the request first presents them. The preview download
+/// shares the SDK's encrypted cache, so using the model afterwards does not
+/// download it again
 public struct VRoidHubModelPreviewPane: View {
     let model: VRoidCharacterModel
     @Binding var previewedModel: DecryptedVRoidModel?
     let download: (VRoidCharacterModel) async throws -> DecryptedVRoidModel
     let onDownloadFailure: (any Error) -> Void
 
+    @State private var isConfirmingConditions = false
     @State private var isLoadingPreview = false
     @State private var previewFailed = false
 
@@ -47,12 +50,18 @@ public struct VRoidHubModelPreviewPane: View {
                     .padding(8)
             }
         }
+        .sheet(isPresented: $isConfirmingConditions) {
+            PreviewConditionsSheet(conditions: model.usageConditions) {
+                isConfirmingConditions = false
+                loadPreview()
+            }
+        }
     }
 
     @ViewBuilder
     private var previewButton: some View {
         let button = Button {
-            loadPreview()
+            isConfirmingConditions = true
         } label: {
             Group {
                 if isLoadingPreview {
@@ -90,5 +99,53 @@ public struct VRoidHubModelPreviewPane: View {
                 onDownloadFailure(error)
             }
         }
+    }
+}
+
+/// The model's conditions of use, confirmed before the 3D preview downloads and shows the model
+private struct PreviewConditionsSheet: View {
+    let conditions: VRoidUsageConditions?
+    let onConfirm: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(.usageConditionsBeforePreview)
+                        .font(.callout)
+                    VRoidHubUsageConditionsView(conditions: conditions)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+
+            HStack {
+                Button(role: .cancel) {
+                    dismiss()
+                } label: {
+                    Text(.cancel)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
+
+                Button(action: onConfirm) {
+                    Text(.showPreview3D)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("vroid_hub_show_preview_3d")
+            }
+            .controlSize(.large)
+            .padding()
+        }
+        #if os(macOS)
+        .frame(width: 420, height: 520)
+        #else
+        .presentationDetents([.medium, .large])
+        #endif
     }
 }
