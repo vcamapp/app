@@ -12,21 +12,29 @@ public struct VRoidHubUsageConditionsView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(.usageConditions)
                 .font(.headline)
 
             if let conditions {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                    ForEach(conditions.guidelineRows, id: \.condition) { row in
-                        GridRow {
-                            Text(label(row.condition))
-                                .foregroundStyle(.secondary)
-                            value(row.value)
+                VStack(spacing: 0) {
+                    ForEach(Array(conditions.guidelineRows.enumerated()), id: \.element.condition) { index, row in
+                        if index > 0 {
+                            Divider()
+                                .padding(.leading, 12)
                         }
+                        HStack(spacing: 12) {
+                            Text(label(row.condition))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            valueLabel(row.value)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .font(.callout)
+                .background(.fill.quaternary, in: .rect(cornerRadius: 12))
             } else {
                 // Never present unknown conditions as permission
                 Text(.usageConditionsUnavailable)
@@ -52,7 +60,17 @@ public struct VRoidHubUsageConditionsView: View {
         }
     }
 
-    private func value(_ value: VRoidUsageConditions.GuidelineValue) -> Text {
+    private func valueLabel(_ value: VRoidUsageConditions.GuidelineValue) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol(value))
+                .foregroundStyle(tint(value))
+                .accessibilityHidden(true)
+            text(value)
+        }
+        .fixedSize()
+    }
+
+    private func text(_ value: VRoidUsageConditions.GuidelineValue) -> Text {
         switch value {
         case .allowed: Text(.permissionAllowed)
         case .disallowed: Text(.permissionDisallowed)
@@ -61,6 +79,25 @@ public struct VRoidHubUsageConditionsView: View {
         case .unnecessary: Text(.creditUnnecessary)
         case .unspecified: Text(.permissionUnspecified)
         case .unknown(let raw): Text(verbatim: raw)
+        }
+    }
+
+    private func symbol(_ value: VRoidUsageConditions.GuidelineValue) -> String {
+        switch value {
+        case .allowed, .unnecessary: "checkmark.circle.fill"
+        case .disallowed: "xmark.circle.fill"
+        case .nonprofitOnly, .required: "exclamationmark.circle.fill"
+        case .unspecified: "minus.circle.fill"
+        case .unknown: "questionmark.circle.fill"
+        }
+    }
+
+    private func tint(_ value: VRoidUsageConditions.GuidelineValue) -> Color {
+        switch value {
+        case .allowed, .unnecessary: .green
+        case .disallowed: .red
+        case .nonprofitOnly, .required: .orange
+        case .unspecified, .unknown: .secondary
         }
     }
 }

@@ -51,7 +51,7 @@ public struct VRoidHubModelPreviewPane: View {
             }
         }
         .sheet(isPresented: $isConfirmingConditions) {
-            PreviewConditionsSheet(conditions: model.usageConditions) {
+            PreviewConditionsSheet(model: model) {
                 isConfirmingConditions = false
                 loadPreview()
             }
@@ -104,48 +104,92 @@ public struct VRoidHubModelPreviewPane: View {
 
 /// The model's conditions of use, confirmed before the 3D preview downloads and shows the model
 private struct PreviewConditionsSheet: View {
-    let conditions: VRoidUsageConditions?
+    let model: VRoidCharacterModel
     let onConfirm: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var contentHeight: CGFloat = 0
+    @State private var buttonsHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(.usageConditionsBeforePreview)
-                        .font(.callout)
-                    VRoidHubUsageConditionsView(conditions: conditions)
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    VRoidHubUsageConditionsView(conditions: model.usageConditions)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
 
-            HStack {
-                Button(role: .cancel) {
-                    dismiss()
-                } label: {
-                    Text(.cancel)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .keyboardShortcut(.cancelAction)
-
-                Button(action: onConfirm) {
-                    Text(.showPreview3D)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("vroid_hub_show_preview_3d")
-            }
-            .controlSize(.large)
-            .padding()
+            buttons
+                .controlSize(.large)
+                .padding()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
         }
         #if os(macOS)
-        .frame(width: 420, height: 520)
+        .frame(width: 420, height: 600)
         #else
-        .presentationDetents([.medium, .large])
+        .presentationDetents(contentHeight > 0 ? [.height(contentHeight + buttonsHeight)] : [.large])
         #endif
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        #if os(macOS)
+        HStack {
+            cancelButton
+            confirmButton
+        }
+        #else
+        VStack(spacing: 8) {
+            confirmButton
+            cancelButton
+        }
+        #endif
+    }
+
+    private var cancelButton: some View {
+        Button(role: .cancel) {
+            dismiss()
+        } label: {
+            Text(.cancel)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .keyboardShortcut(.cancelAction)
+    }
+
+    private var confirmButton: some View {
+        Button(action: onConfirm) {
+            Label {
+                Text(.showPreview3D)
+            } icon: {
+                Image(systemName: "rotate.3d")
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
+        .accessibilityIdentifier("vroid_hub_show_preview_3d")
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            VRoidHubModelImage(imageSet: model.portraitImage)
+                .frame(width: 56, height: 56)
+                .clipShape(.rect(cornerRadius: 12))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: model.displayName)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(.checkUsageConditions)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
