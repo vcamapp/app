@@ -26,7 +26,8 @@ public struct VRoidHubUsageConditionsView: View {
                         HStack(spacing: 12) {
                             Text(label(row.condition))
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            valueLabel(row.value)
+                            text(row.value)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
@@ -60,16 +61,6 @@ public struct VRoidHubUsageConditionsView: View {
         }
     }
 
-    private func valueLabel(_ value: VRoidUsageConditions.GuidelineValue) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol(value))
-                .foregroundStyle(tint(value))
-                .accessibilityHidden(true)
-            text(value)
-        }
-        .fixedSize()
-    }
-
     private func text(_ value: VRoidUsageConditions.GuidelineValue) -> Text {
         switch value {
         case .allowed: Text(.permissionAllowed)
@@ -79,25 +70,6 @@ public struct VRoidHubUsageConditionsView: View {
         case .unnecessary: Text(.creditUnnecessary)
         case .unspecified: Text(.permissionUnspecified)
         case .unknown(let raw): Text(verbatim: raw)
-        }
-    }
-
-    private func symbol(_ value: VRoidUsageConditions.GuidelineValue) -> String {
-        switch value {
-        case .allowed, .unnecessary: "checkmark.circle.fill"
-        case .disallowed: "xmark.circle.fill"
-        case .nonprofitOnly, .required: "exclamationmark.circle.fill"
-        case .unspecified: "minus.circle.fill"
-        case .unknown: "questionmark.circle.fill"
-        }
-    }
-
-    private func tint(_ value: VRoidUsageConditions.GuidelineValue) -> Color {
-        switch value {
-        case .allowed, .unnecessary: .green
-        case .disallowed: .red
-        case .nonprofitOnly, .required: .orange
-        case .unspecified, .unknown: .secondary
         }
     }
 }
