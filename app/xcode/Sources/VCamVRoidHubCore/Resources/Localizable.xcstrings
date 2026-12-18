@@ -94,6 +94,12 @@
             "value": "İptal"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скасувати"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -205,6 +211,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model verisi kullanım koşullarını kontrol edin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ознайомтеся з умовами використання моделі."
           }
         },
         "vi": {
@@ -320,6 +332,12 @@
             "value": "Antisosyal/nefret içeren eylemler"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Антисоціальні дії та ненависть"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -431,6 +449,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kurumsal kullanım"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Корпоративне використання"
           }
         },
         "vi": {
@@ -546,6 +570,12 @@
             "value": "Atıf"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зазначення авторства"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -657,6 +687,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Değişiklik yapma"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внесення змін"
           }
         },
         "vi": {
@@ -772,6 +808,12 @@
             "value": "Değiştirilmiş modelin yeniden dağıtımı"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поширення зміненої моделі"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -883,6 +925,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bireysel ticari kullanım"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Особисте комерційне використання"
           }
         },
         "vi": {
@@ -998,6 +1046,12 @@
             "value": "Siyasi/dini eylemler"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Політичні та релігійні цілі"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -1109,6 +1163,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yeniden dağıtım"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поширення"
           }
         },
         "vi": {
@@ -1224,6 +1284,12 @@
             "value": "Cinsel eylemler"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сексуальний контент"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -1335,6 +1401,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Avatar olarak kullanım"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використання як аватара"
           }
         },
         "vi": {
@@ -1450,6 +1522,12 @@
             "value": "Şiddet içeren eylemler"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Насильство"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -1561,6 +1639,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gerekli"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потрібно"
           }
         },
         "vi": {
@@ -1676,6 +1760,12 @@
             "value": "Gerekli değil"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не потрібно"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -1787,6 +1877,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yüklenemedi"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося завантажити"
           }
         },
         "vi": {
@@ -1902,6 +1998,12 @@
             "value": "Model bulunamadı"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моделей не знайдено"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -2013,6 +2115,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "İzin verilir"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дозволено"
           }
         },
         "vi": {
@@ -2128,6 +2236,12 @@
             "value": "İzin verilmez"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заборонено"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -2239,6 +2353,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Belirtilmemiş"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вказано"
           }
         },
         "vi": {
@@ -2354,6 +2474,12 @@
             "value": "Yalnızca kâr amacı gütmeyen etkinlikler"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лише некомерційна діяльність"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -2465,6 +2591,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "3D Önizleme"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D-перегляд"
           }
         },
         "vi": {
@@ -2580,6 +2712,12 @@
             "value": "Modeli döndürmek için sürükleyin."
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перетягніть, щоб повернути модель."
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -2691,6 +2829,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önizleme kullanılamıyor"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перегляд недоступний"
           }
         },
         "vi": {
@@ -2806,6 +2950,12 @@
             "value": "Gizli"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приватна"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -2917,6 +3067,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yeniden Dene"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторити"
           }
         },
         "vi": {
@@ -3032,6 +3188,12 @@
             "value": "3D Önizlemeyi Göster"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показати 3D-перегляд"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -3143,6 +3305,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Giriş yapılamadı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося ввійти"
           }
         },
         "vi": {
@@ -3258,6 +3426,12 @@
             "value": "VRoid Hub'a Giriş Yap"
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увійти у VRoid Hub"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -3369,6 +3543,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model Verisi Kullanım Koşulları"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Умови використання моделі"
           }
         },
         "vi": {
@@ -3484,6 +3664,12 @@
             "value": "Kullanım koşulları alınamadı. VRoid Hub'da kontrol edin."
           }
         },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося отримати умови використання. Перегляньте їх у VRoid Hub."
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -3595,6 +3781,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kendi modellerinizi ve beğendiğiniz modelleri kullanmak için VRoid Hub'a giriş yapın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увійдіть у VRoid Hub, щоб використовувати свої та вподобані моделі."
           }
         },
         "vi": {
