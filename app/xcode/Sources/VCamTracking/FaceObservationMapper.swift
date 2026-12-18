@@ -27,7 +27,7 @@ struct FaceObservationMapper {
     private var facialExpressionEstimator: FacialExpressionEstimator
 
     init(
-        poseEstimator: any HeadPoseEstimator = VisionHeadPoseEstimator(),
+        poseEstimator: any HeadPoseEstimator = VisionHeadPoseEstimator.create(),
         facialEstimator: FacialEstimator = .create(),
         facialExpressionEstimator: FacialExpressionEstimator = .create()
     ) {

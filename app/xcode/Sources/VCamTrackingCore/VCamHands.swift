@@ -4,7 +4,17 @@ import simd
 import Vision
 import VCamMotionV1
 
-public typealias FingerTrackingConfiguration = (open: Float, close: Float, isFingerEnabled: Bool)
+public struct FingerTrackingConfiguration: Sendable, Equatable {
+    public var open: Float
+    public var close: Float
+    public var isFingerEnabled: Bool
+
+    public init(open: Float, close: Float, isFingerEnabled: Bool) {
+        self.open = open
+        self.close = close
+        self.isFingerEnabled = isFingerEnabled
+    }
+}
 
 public struct VCamHands {
     public var left: Hand?  // The left hand of the human side (the right hand of the avatar side)

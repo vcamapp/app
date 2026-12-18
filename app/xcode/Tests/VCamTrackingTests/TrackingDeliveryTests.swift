@@ -12,7 +12,7 @@ struct TrackingDeliveryTests {
     private static func settings(handTracking: Bool) -> VCamMotionTrackingSettings {
         .init(
             isFaceTrackingEnabled: false, isHandTrackingEnabled: handTracking, useEyeTracking: false,
-            useVowelEstimation: false, handConfiguration: (open: 0.1, close: 0.9, isFingerEnabled: true)
+            useVowelEstimation: false, handConfiguration: .init(open: 0.1, close: 0.9, isFingerEnabled: true)
         )
     }
 

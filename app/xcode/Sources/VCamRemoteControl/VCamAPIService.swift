@@ -227,17 +227,13 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func sceneList() async throws -> [Scene] {
-        guard let provider = SceneControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try SceneControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         return provider.sceneList.map(Self.scene)
     }
 
     @MainActor
     package func sceneGet() async throws -> Scene {
-        guard let scene = SceneControl.provider?.activeScene else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let scene = try (SceneControl.provider?.activeScene).orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         return Self.scene(scene)
     }
 
@@ -248,9 +244,7 @@ package struct VCamAPIService: VCamHandler {
     @MainActor
     package func sceneLoad(sceneId: Int, duration: Double?, easing: AnimationEasing?) async throws -> Bool {
         let animation = try AnimationMapping.animation(duration: duration, easing: easing)
-        guard let provider = SceneControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try SceneControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         guard let id = Int32(exactly: sceneId), provider.sceneList.contains(where: { $0.id == id }) else {
             throw VCamError.sceneNotFound(data: .errorCode("scene_not_found"))
         }
@@ -320,9 +314,7 @@ package struct VCamAPIService: VCamHandler {
     }
 
     private func withSceneProvider<Result>(_ body: (any SceneControlling) async throws -> Result) async throws -> Result {
-        guard let provider = SceneControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try SceneControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         do {
             return try await body(provider)
         } catch SceneControlError.notFound {
@@ -360,9 +352,7 @@ package struct VCamAPIService: VCamHandler {
         // A change made just before this call is still on its way to the frame: text, for one,
         // re-rasterizes into a new texture, and is missing from the frames until that is done
         try await Task.sleep(for: Self.frameCaptureSettleDelay)
-        guard let image = MainTexture.shared.snapshot() else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let image = try MainTexture.shared.snapshot().orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         return try await FrameCapture.encode(image, maxWidth: maxWidth, format: format ?? .jpeg)
     }
 
@@ -567,7 +557,7 @@ package struct VCamAPIService: VCamHandler {
             throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
         }
         guard emoji.count == 1, emoji.unicodeScalars.first?.properties.isEmoji == true else {
-            throw JSONRPCErrorObject(code: -32602, message: "Invalid parameter \"emoji\": expected a single emoji")
+            throw TextStyleMapping.invalidParameter("emoji", "expected a single emoji")
         }
         try EmojiControl.show(emoji)
         return true
@@ -575,17 +565,13 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func shortcutList() async throws -> [Shortcut] {
-        guard let provider = ShortcutControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try ShortcutControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         return provider.shortcuts.map(Shortcut.init)
     }
 
     @MainActor
     package func shortcutRun(shortcutId: UUID) async throws -> Bool {
-        guard let provider = ShortcutControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try ShortcutControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         guard let shortcut = provider.shortcuts.first(where: { $0.id == shortcutId }) else {
             throw VCamError.shortcutNotFound(data: .errorCode("shortcut_not_found"))
         }
@@ -601,9 +587,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func recordingGetState() async throws -> RecordingState {
-        guard let provider = RecordingControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try RecordingControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         switch provider.state {
         case .idle:
             return RecordingState(status: .idle)
@@ -616,9 +600,7 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func recordingStart() async throws -> Bool {
-        guard let provider = RecordingControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try RecordingControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         do {
             try await provider.start()
         } catch RecordingControlError.noFolder {
@@ -631,18 +613,14 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func recordingStop() async throws -> Bool {
-        guard let provider = RecordingControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try RecordingControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         await provider.stop()
         return true
     }
 
     @MainActor
     package func trackingGetState() async throws -> TrackingGetStateResult {
-        guard let provider = TrackingControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try TrackingControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         return TrackingGetStateResult(sources: provider.sources.map {
             TrackingSource(id: $0.id, status: Self.trackingStatus($0.status))
         })

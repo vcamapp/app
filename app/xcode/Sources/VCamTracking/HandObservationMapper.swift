@@ -31,14 +31,7 @@ struct HandObservationMapper {
 
         let hands: VCamHands
         do {
-            hands = try VCamHands(
-                observations: observations,
-                configuration: (
-                    configuration.finger.open,
-                    configuration.finger.close,
-                    configuration.finger.isFingerEnabled
-                )
-            )
+            hands = try VCamHands(observations: observations, configuration: configuration.finger)
         } catch {
             return nil
         }

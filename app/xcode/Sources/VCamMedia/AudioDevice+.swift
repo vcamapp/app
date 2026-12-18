@@ -202,13 +202,15 @@ extension AudioDevice {
             return false
         }
 
-        let audioBufferList = AudioBufferList.allocate(maximumBuffers: Int(propertySize))
+        let storage = UnsafeMutableRawPointer.allocate(byteCount: Int(propertySize),
+                                                       alignment: MemoryLayout<AudioBufferList>.alignment)
         defer {
-            free(audioBufferList.unsafeMutablePointer)
+            storage.deallocate()
         }
+        let audioBufferList = UnsafeMutableAudioBufferListPointer(storage.assumingMemoryBound(to: AudioBufferList.self))
         result = AudioObjectGetPropertyData(id, &streamConfigAddress, 0, nil, &propertySize, audioBufferList.unsafeMutablePointer)
         if result != 0 {
-            Logger.log("Error \(result) from AudioObjectGetPropertyDataSize")
+            Logger.log("Error \(result) from AudioObjectGetPropertyData")
             return false
         }
 

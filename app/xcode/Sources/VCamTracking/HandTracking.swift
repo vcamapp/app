@@ -8,27 +8,15 @@ import VCamTrackingCore
 public final class HandTracking {
     private var cancellables: Set<AnyCancellable> = []
 
-    private struct Configuration: Sendable, Equatable {
-        var open: Float = 0
-        var close: Float = 0
-        var fingerTrackingEnabled = AppVariant.current.tracksBody
-    }
-
     private struct State: Sendable {
-        var configuration = Configuration()
+        var configuration = FingerTrackingConfiguration(open: 0, close: 0, isFingerEnabled: AppVariant.current.tracksBody)
         var configurationChangeHandler: (@Sendable () -> Void)?
     }
 
     private let stateStorage = Mutex(State())
 
     public var configuration: FingerTrackingConfiguration {
-        stateStorage.withLock {
-            (
-                $0.configuration.open,
-                $0.configuration.close,
-                $0.configuration.fingerTrackingEnabled
-            )
-        }
+        stateStorage.withLock { $0.configuration }
     }
 
     func setConfigurationChangeHandler(_ handler: (@Sendable () -> Void)?) {
@@ -47,13 +35,13 @@ public final class HandTracking {
 #if FEATURE_3
         UserDefaults.standard.publisher(for: .trackingMethodFinger)
             .sink { [weak self] method in
-                self?.updateConfiguration { $0.fingerTrackingEnabled = method != .disabled }
+                self?.updateConfiguration { $0.isFingerEnabled = method != .disabled }
             }
             .store(in: &cancellables)
 #endif
     }
 
-    private func updateConfiguration(_ update: (inout Configuration) -> Void) {
+    private func updateConfiguration(_ update: (inout FingerTrackingConfiguration) -> Void) {
         let handler = stateStorage.withLock { state -> (@Sendable () -> Void)? in
             let previous = state.configuration
             update(&state.configuration)

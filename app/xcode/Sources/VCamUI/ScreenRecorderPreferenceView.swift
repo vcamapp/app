@@ -86,10 +86,7 @@ public struct ScreenRecorderPreferenceView: View {
     private func refreshAvailableContent() {
         Task {
             do {
-                let availableContent = try await SCShareableContent.excludingDesktopWindows(
-                    false,
-                    onScreenWindowsOnly: true
-                )
+                let availableContent = try await ScreenRecorder.availableContent()
                 // Replacing the lists rebuilds the pickers' menus, which must not happen
                 // while one of them is open, so keep the arrays when nothing changed
                 let availableDisplays = availableContent.displays
@@ -115,7 +112,7 @@ public struct ScreenRecorderPreferenceView: View {
                 }
 
                 if isFirstTime {
-                    try await screenRecorder.startCapture(with: captureConfig)
+                    try await screenRecorder.startCapture(with: captureConfig, availableContent: availableContent)
                 }
             } catch {
                 self.error = error

@@ -31,17 +31,11 @@ final class VisionFrameStream: Sendable {
     }
 }
 
-struct FingerTrackingConfigurationSnapshot: Sendable, Equatable {
-    var open: Float
-    var close: Float
-    var isFingerEnabled: Bool
-}
-
 struct VisionTrackingConfigurationSnapshot: Sendable, Equatable {
     let revision: UInt64
     var usage: AvatarWebCamera.Usage
     var isEmotionEnabled: Bool
-    var finger: FingerTrackingConfigurationSnapshot
+    var finger: FingerTrackingConfiguration
     var usesAlternativeHandMapper = false
     var usesAlternativeFaceProvider = false
 

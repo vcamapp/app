@@ -34,65 +34,38 @@ public final class UniState {
 #endif
 
 #if DEBUG
+    /// Starts from fixed values instead of the settings saved on this machine
     public static func preview(
         motions: [Avatar.Motion] = [],
         isMotionPlaying: [String: Bool] = [:],
         expressions: [Avatar.Expression] = [],
         currentExpressionName: String? = nil,
-        avatarBlendShapeNames: [String] = [],
-        usePostEffect: Bool = false,
-        useCombineMesh: Bool = false,
-        useAddToMacOSMenuBar: Bool = false,
-        useVSync: Bool = false,
-        lipSyncWebCam: Bool = false,
         hasPerfectSyncBlendShape: Bool = false,
-        fps: CGFloat = 60,
-        qualityLevel: Int32 = 0,
-        subtitle: String = "",
-        screenResolution: ScreenResolution = .resolution1080p,
-        objectSelected: Int32 = -1,
-        lipSyncMicIntensity: CGFloat = 1.0,
-        shoulderRotationWeight: CGFloat = 0.5,
-        swivelOffset: CGFloat = 0,
-        lensFlare: Int32 = 0,
-        backgroundColor: Color = .white,
-        environmentLightColor: Color = .white,
-        colorFilter: Color = .white,
-        bloomColor: Color = .white,
-        vignetteColor: Color = .black
+        backgroundColor: Color = .white
     ) -> UniState {
         let state = UniState()
         state.motions = motions
         state.isMotionPlaying = isMotionPlaying
         state.expressions = expressions
         state.currentExpressionName = currentExpressionName
-        state.avatarBlendShapeNames = avatarBlendShapeNames
 #if FEATURE_3
-        state.__usePostEffect = usePostEffect
-        state.__useCombineMesh = useCombineMesh
+        state.__usePostEffect = false
+        state.__useCombineMesh = false
 #endif
-        state.__useAddToMacOSMenuBar = useAddToMacOSMenuBar
-        state.__useVSync = useVSync
-        state.__lipSyncWebCam = lipSyncWebCam
+        state.__useAddToMacOSMenuBar = false
+        state.__useVSync = false
+        state.__lipSyncWebCam = false
         state.hasPerfectSyncBlendShape = hasPerfectSyncBlendShape
-        state.__fps = fps
-        state.__qualityLevel = qualityLevel
-        state.__subtitle = subtitle
-        state._screenResolution = screenResolution
-        state.objectSelected = objectSelected
-        state.__lipSyncMicIntensity = lipSyncMicIntensity
+        state.__fps = 60
+        state.__qualityLevel = 0
+        state.__subtitle = ""
+        state._screenResolution = .resolution1080p
+        state.__lipSyncMicIntensity = 1
 #if FEATURE_3
-        state.__shoulderRotationWeight = shoulderRotationWeight
-        state.__swivelOffset = swivelOffset
-        state.__lensFlare = lensFlare
+        state.__shoulderRotationWeight = 0.5
+        state.__swivelOffset = 0
 #endif
         state.__backgroundColor = backgroundColor
-#if FEATURE_3
-        state.__environmentLightColor = environmentLightColor
-        state.__colorFilter = colorFilter
-        state.__bloomColor = bloomColor
-        state.__vignetteColor = vignetteColor
-#endif
         return state
     }
 #endif

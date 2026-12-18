@@ -67,40 +67,10 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         activeTrackView.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
         activeTrackView.layer?.cornerRadius = 2
 
-        minKnob = NSView()
-        minKnob.wantsLayer = true
-        minKnob.layer?.backgroundColor = NSColor.white.cgColor
-        minKnob.layer?.cornerRadius = 2
-        minKnob.layer?.shadowColor = NSColor.black.cgColor
-        minKnob.layer?.shadowOffset = CGSize(width: 0, height: -2)
-        minKnob.layer?.shadowOpacity = 0.2
-        minKnob.layer?.shadowRadius = 2
-
-        maxKnob = NSView()
-        maxKnob.wantsLayer = true
-        maxKnob.layer?.backgroundColor = NSColor.white.cgColor
-        maxKnob.layer?.cornerRadius = 2
-        maxKnob.layer?.shadowColor = NSColor.black.cgColor
-        maxKnob.layer?.shadowOffset = CGSize(width: 0, height: -2)
-        maxKnob.layer?.shadowOpacity = 0.2
-        maxKnob.layer?.shadowRadius = 2
-
-        minTextField = NSTextField()
-        minTextField.stringValue = Self.formatValue(minValue)
-        minTextField.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        minTextField.textColor = .secondaryLabelColor
-        minTextField.isEditable = true
-        minTextField.isSelectable = true
-        minTextField.bezelStyle = .roundedBezel
-
-        maxTextField = NSTextField()
-        maxTextField.stringValue = Self.formatValue(maxValue)
-        maxTextField.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        maxTextField.textColor = .secondaryLabelColor
-        maxTextField.alignment = .right
-        maxTextField.isEditable = true
-        maxTextField.isSelectable = true
-        maxTextField.bezelStyle = .roundedBezel
+        minKnob = Self.makeKnob()
+        maxKnob = Self.makeKnob()
+        minTextField = Self.makeTextField(value: minValue)
+        maxTextField = Self.makeTextField(value: maxValue, alignment: .right)
 
         super.init(frame: .zero)
         setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -116,6 +86,32 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    private static func makeKnob() -> NSView {
+        let knob = NSView()
+        knob.wantsLayer = true
+        knob.layer?.backgroundColor = NSColor.white.cgColor
+        knob.layer?.cornerRadius = 2
+        knob.layer?.shadowColor = NSColor.black.cgColor
+        knob.layer?.shadowOffset = CGSize(width: 0, height: -2)
+        knob.layer?.shadowOpacity = 0.2
+        knob.layer?.shadowRadius = 2
+        return knob
+    }
+
+    private static func makeTextField(value: Float, alignment: NSTextAlignment? = nil) -> NSTextField {
+        let textField = NSTextField()
+        textField.stringValue = formatValue(value)
+        textField.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        textField.textColor = .secondaryLabelColor
+        if let alignment {
+            textField.alignment = alignment
+        }
+        textField.isEditable = true
+        textField.isSelectable = true
+        textField.bezelStyle = .roundedBezel
+        return textField
     }
 
     private func setupGestures() {

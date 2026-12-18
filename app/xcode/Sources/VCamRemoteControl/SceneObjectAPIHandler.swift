@@ -17,9 +17,7 @@ struct SceneObjectAPIHandler {
     let staging: UploadStaging
 
     private func withProvider<Result>(_ body: (any SceneObjectControlling) async throws -> Result) async throws -> Result {
-        guard let provider = SceneObjectControl.provider else {
-            throw VCamError.notReady(data: .errorCode("not_ready"))
-        }
+        let provider = try SceneObjectControl.provider.orThrow(VCamError.notReady(data: .errorCode("not_ready")))
         do {
             return try await body(provider)
         } catch let error as SceneObjectControlError {

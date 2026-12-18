@@ -345,16 +345,11 @@ public final class AvatarWebCamera {
 
     private func makeConfigurationSnapshot() -> VisionTrackingConfigurationSnapshot {
         configurationRevision &+= 1
-        let configuration = handTracking.configuration
         return .init(
             revision: configurationRevision,
             usage: usage,
             isEmotionEnabled: isEmotionEnabled && UniState.shared.isEnabled,
-            finger: .init(
-                open: configuration.open,
-                close: configuration.close,
-                isFingerEnabled: configuration.isFingerEnabled
-            ),
+            finger: handTracking.configuration,
             usesAlternativeHandMapper: usesAlternativeHandTracking && handPoseMapperFactory != nil,
             usesAlternativeFaceProvider: usesAlternativeFaceTracking && faceTrackingProviderFactory != nil
         )

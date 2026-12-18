@@ -125,14 +125,15 @@ public final class ScreenRecorder: NSObject {
     private let videoSampleBufferQueue = DispatchQueue(label: "com.github.tattn.vcam.queue.screenrecorder.video")
     private let audioSampleBufferQueue = DispatchQueue(label: "com.github.tattn.vcam.queue.screenrecorder.audio")
 
+    /// - Parameter availableContent: The content the caller has just fetched, which saves fetching it again
     @MainActor
-    public func startCapture(with captureConfig: CaptureConfiguration) async throws {
+    public func startCapture(with captureConfig: CaptureConfiguration, availableContent: SCShareableContent? = nil) async throws {
         error = nil
         isRecording = false
         self.captureConfig = captureConfig
 
         do {
-            let filter = try await contentFilter(for: captureConfig)
+            let filter = try await contentFilter(for: captureConfig, availableContent: availableContent)
             let streamConfig = streamConfiguration(for: captureConfig)
             let stream = SCStream(filter: filter, configuration: streamConfig, delegate: self)
             self.stream = stream
@@ -187,12 +188,16 @@ public final class ScreenRecorder: NSObject {
     }
 
     @MainActor
-    private func contentFilter(for config: CaptureConfiguration) async throws -> SCContentFilter {
+    private func contentFilter(for config: CaptureConfiguration, availableContent: SCShareableContent? = nil) async throws -> SCContentFilter {
         switch config.captureType {
         case .display:
             if let display = config.display {
-                let content = try await SCShareableContent.excludingDesktopWindows(false,
-                                                                                   onScreenWindowsOnly: true)
+                let content: SCShareableContent
+                if let availableContent {
+                    content = availableContent
+                } else {
+                    content = try await Self.availableContent()
+                }
 
                 // Exclude VCam's own windows so the capture doesn't show the app itself
                 let excludedApps = content.applications.filter { app in
@@ -396,7 +401,7 @@ public extension ScreenRecorder {
         let screenRecorder = ScreenRecorder()
         screenRecorder.cropRect = screenCapture.texture.crop.rect
         screenRecorder.filter = ImageFilter(applying: screenCapture.texture.filter)
-        try await screenRecorder.startCapture(with: configuration)
+        try await screenRecorder.startCapture(with: configuration, availableContent: availableContent)
         uniDebugLog("ScreenRecorder.create: \(screenRecorder)")
         return screenRecorder
     }
@@ -416,7 +421,7 @@ public extension ScreenRecorder {
                     capturesAudio: true,
                     minimumFrameInterval: .init(value: 1, timescale: 10) // https://developer.apple.com/forums/thread/718279
                 )
-                try await audioCapture.startCapture(with: configuration)
+                try await audioCapture.startCapture(with: configuration, availableContent: availableContent)
             } catch {
                 onStartFailure(error)
             }
