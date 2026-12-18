@@ -122,7 +122,13 @@ public final class VCamSystem {
         VideoRecorder.shared.stop()
         Task {
             await VideoRecorder.shared.waitUntilFinished()
-            AvatarBackends.current.quit()
+            // `NSApplication.terminate` waits in a nested run loop for the reply to `applicationShouldTerminate`. Called from
+            // a task it would keep the main actor, and the task that sends the reply could never run
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    AvatarBackends.current.quit()
+                }
+            }
         }
     }
 
