@@ -93,4 +93,15 @@ struct TextRendererTests {
         #expect(TextRenderer.measure(empty).height == 64)
         #expect(TextRenderer.renderImage(empty).extent.height == 64)
     }
+
+    /// A text too large for a texture is drawn with fewer pixels, without taking less room on the canvas
+    @Test
+    func aTextOverTheTextureLimitKeepsItsSize() {
+        let long = TextObjectConfiguration(text: String(repeating: "VCam\n", count: 1000), fontSize: 64)
+        let renderer = TextRenderer(layout: .init(configuration: long, displayScale: 1, renderScale: 1))
+
+        #expect(renderer.size == TextRenderer.measure(long))
+        #expect(renderer.size.height > CGFloat(RenderTextureManager.maximumTextureSide))
+        #expect(renderer.textureSize.height <= CGFloat(RenderTextureManager.maximumTextureSide) + 1)
+    }
 }

@@ -37,4 +37,20 @@ struct TextObjectPlacementTests {
 
         #expect(scale == 2.4)
     }
+
+    /// Setting up an object again must not move it, or it creeps toward the center with every scene load
+    @Test
+    func settingUpAStoredPlacementAgainKeepsIt() {
+        let canvasSize = CGSize(width: 1280, height: 720)
+        for pixel in 1..<640 {
+            let stored = CGRect(
+                x: CGFloat(Float(Double(pixel) / 1280)), y: CGFloat(Float(Double(-pixel) / 720)),
+                width: CGFloat(Float(Double(pixel) / 1280)), height: 0.5
+            )
+            let rect = SceneObjectManager.textureRect(
+                region: stored, crop: .unit, textureSize: .init(width: pixel, height: pixel), canvasSize: canvasSize
+            )
+            #expect(rect == CGRect(x: pixel, y: -pixel, width: pixel, height: pixel))
+        }
+    }
 }

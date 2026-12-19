@@ -5,6 +5,8 @@ import VCamLogger
 @MainActor
 public final class RenderTextureManager {
     public static let shared = RenderTextureManager()
+    /// The longest side of a texture every supported GPU can make
+    static let maximumTextureSide = 16384
 
     private var recorders: [Int32: any RenderTextureRenderer] = [:]
     private var textures: [Int32: any MTLTexture] = [:]
@@ -133,11 +135,21 @@ public final class RenderTextureManager {
         return renderer
     }
 
+    /// The pixels to keep a content of `size` in, shrunk when it is larger than Metal allows,
+    /// which aborts the app instead of failing to make the texture
+    static func textureDimensions(for size: CGSize) -> (width: Int, height: Int) {
+        let limit = CGFloat(maximumTextureSide)
+        let scale = min(limit / max(size.width, size.height, 1), 1)
+        func side(_ length: CGFloat) -> Int {
+            length.isFinite ? Int(min(max(length * scale, 1), limit)) : 1
+        }
+        return (side(size.width), side(size.height))
+    }
+
     /// An existing texture of the same size is reused, and a resized one keeps showing the
     /// previous texture until it is written, so that the object does not blink.
-    public func allocateTexture(id: Int32, width: Int, height: Int) {
-        let width = max(width, 1)
-        let height = max(height, 1)
+    public func allocateTexture(id: Int32, size: CGSize) {
+        let (width, height) = Self.textureDimensions(for: size)
         if let texture = unwrittenTextures[id] ?? textures[id], texture.width == width, texture.height == height {
             setRenderTexture(texture, id: id)
             if unwrittenTextures[id] == nil {
@@ -160,6 +172,14 @@ public final class RenderTextureManager {
         }
         unwrittenTextures[id] = texture
         setRenderTexture(texture, id: id)
+    }
+
+    /// Shrinks an image that is larger than the texture made for it
+    private static func fitted(_ image: CIImage) -> CIImage {
+        let side = max(image.extent.width, image.extent.height)
+        guard side > CGFloat(maximumTextureSide) else { return image }
+        let scale = CGFloat(maximumTextureSide) / side
+        return image.transformed(by: .init(scaleX: scale, y: scale), highQualityDownsample: true)
     }
 
     private func publishWrittenTexture(_ written: ObjectIdentifier, id: Int32) {
@@ -229,20 +249,21 @@ public final class RenderTextureManager {
                 }
             }
 
-            let (camWidth, camHeight) = (Int(size.width * recorder.cropRect.width), Int(size.height * recorder.cropRect.height))
+            let croppedSize = CGSize(width: size.width * recorder.cropRect.width, height: size.height * recorder.cropRect.height)
+            let (camWidth, camHeight) = Self.textureDimensions(for: croppedSize)
             guard targetWidth != camWidth || targetHeight != camHeight else { return true }
             Logger.log("setRenderTexture change size: \(targetWidth) == \(camWidth), \(targetHeight) == \(camHeight), \(size.width)")
             pendingResizes.insert(id)
             recorder.disableRenderTexture()
             Task { @MainActor in
-                self.allocateTexture(id: id, width: camWidth, height: camHeight)
+                self.allocateTexture(id: id, size: croppedSize)
             }
             return false
         }
 
         recorder.setRenderTexture { [self] image in
             guard fits(image.extent.size) else { return }
-            let croppedImage = recorder.cropped(of: image)
+            let croppedImage = Self.fitted(recorder.cropped(of: image))
             guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
             ciContext.render(croppedImage, to: texture, commandBuffer: commandBuffer, bounds: croppedImage.extent, colorSpace: .sRGB)
             if surfaceContents[id] != nil {

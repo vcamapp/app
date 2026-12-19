@@ -27,28 +27,35 @@ public final class TextRenderer: StaticImageRenderer {
 
     public init(layout: Layout) {
         self.layout = layout
-        super.init(image: Self.renderImage(layout.rasterConfiguration))
+        let bitmap = Self.rasterize(layout.rasterConfiguration)
+        drawnSize = bitmap.drawnSize
+        super.init(image: bitmap.image)
     }
 
     public var layout: Layout {
         didSet {
             guard layout != oldValue else { return }
-            setImage(Self.renderImage(layout.rasterConfiguration))
+            let bitmap = Self.rasterize(layout.rasterConfiguration)
+            drawnSize = bitmap.drawnSize
+            setImage(bitmap.image)
         }
     }
+
+    /// The output pixels the text covers, which the bitmap has fewer of when the text is too large to keep in full
+    private var drawnSize: CGSize
 
     /// Compares in pixels because geometry round-trips through 32-bit floats and whole-pixel
     /// regions, so the scale that comes back never equals the one set; comparing scales would
     /// rasterize on every click.
     public func setScale(display displayScale: Double, render renderScale: Double) {
         guard Layout.isUsableScale(displayScale), Layout.isUsableScale(renderScale) else { return }
-        guard abs(layoutSize.width * displayScale * renderScale - textureSize.width) >= 1 else { return }
+        guard abs(layoutSize.width * displayScale * renderScale - drawnSize.width) >= 1 else { return }
         layout = .init(configuration: layout.configuration, displayScale: displayScale, renderScale: renderScale)
     }
 
     /// The size the text is displayed at, in canvas pixels
     public override var size: CGSize {
-        textureSize * (1 / layout.normalizedRenderScale)
+        drawnSize * (1 / layout.normalizedRenderScale)
     }
 
     /// The texture's own pixel size, which is what the composition has to allocate
@@ -86,6 +93,9 @@ private extension TextRenderer.Layout {
 }
 
 extension TextRenderer {
+    /// 256 MB of pixels, far beyond the largest output, so that only a text mostly off the canvas is shrunk
+    private static let maximumPixelCount = 64.0 * 1024 * 1024
+
     /// A laid-out text, before any pixels exist. Measuring costs the Core Text layout but
     /// not the rasterization, which is what makes fitting an object to its text affordable.
     private struct Rendering {
@@ -132,8 +142,29 @@ extension TextRenderer {
         )
     }
 
-    static func renderImage(_ configuration: TextObjectConfiguration) -> CIImage {
+    /// What to shrink a bitmap of `size` by to keep it within the largest texture and a bearable amount of memory
+    private static func reduction(of size: CGSize) -> Double {
+        min(
+            Double(RenderTextureManager.maximumTextureSide) / max(size.width, size.height, 1),
+            (maximumPixelCount / max(size.width * size.height, 1)).squareRoot(),
+            1
+        )
+    }
+
+    private static func rasterize(_ configuration: TextObjectConfiguration) -> (image: CIImage, drawnSize: CGSize) {
         let rendering = makeRendering(configuration)
+        guard rendering.size.width.isFinite, rendering.size.height.isFinite else { return (.empty(), .zero) }
+        let reduction = reduction(of: rendering.size)
+        guard reduction < 1 else { return (draw(rendering, of: configuration), rendering.size) }
+        let reduced = configuration.scaled(by: reduction)
+        return (draw(makeRendering(reduced), of: reduced), rendering.size)
+    }
+
+    static func renderImage(_ configuration: TextObjectConfiguration) -> CIImage {
+        rasterize(configuration).image
+    }
+
+    private static func draw(_ rendering: Rendering, of configuration: TextObjectConfiguration) -> CIImage {
         let size = rendering.size
         guard let context = TextBitmap.makeContext(width: Int(size.width), height: Int(size.height)) else { return .empty() }
 

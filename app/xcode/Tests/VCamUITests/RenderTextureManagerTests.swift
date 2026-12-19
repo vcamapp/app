@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Testing
 import VCamEntity
 @testable import VCamUI
@@ -14,7 +15,7 @@ struct RenderTextureManagerTests {
         let manager = RenderTextureManager()
         let renderer = TextRenderer(layout: layout(text))
         manager.set(renderer, id: id)
-        manager.allocateTexture(id: id, width: Int(renderer.textureSize.width), height: Int(renderer.textureSize.height))
+        manager.allocateTexture(id: id, size: renderer.textureSize)
         await manager.waitForStaticTextures(timeout: .seconds(5))
         return (manager, renderer)
     }
@@ -68,5 +69,31 @@ struct RenderTextureManagerTests {
         manager.remove(id: id)
 
         #expect(manager.heldPlacement(id: id) == nil)
+    }
+
+    /// Metal aborts the app on a texture over its limit
+    @Test(arguments: [
+        (CGSize(width: 1280, height: 720), 1280, 720),
+        (CGSize(width: 32768, height: 8192), 16384, 4096),
+        (CGSize(width: 1, height: 1e12), 1, 16384),
+        (CGSize(width: 0, height: 0), 1, 1),
+        (CGSize(width: CGFloat.nan, height: CGFloat.infinity), 1, 1),
+    ])
+    func textureDimensionsStayWithinWhatMetalAllows(size: CGSize, width: Int, height: Int) {
+        let dimensions = RenderTextureManager.textureDimensions(for: size)
+        #expect(dimensions.width == width)
+        #expect(dimensions.height == height)
+    }
+
+    @Test
+    func anImageOverTheTextureLimitIsShown() async throws {
+        let manager = RenderTextureManager()
+        let image = CIImage(color: .red).cropped(to: .init(x: 0, y: 0, width: 20000, height: 10))
+        manager.set(StaticImageRenderer(image: image), id: id)
+
+        manager.allocateTexture(id: id, size: image.extent.size)
+        await manager.waitForStaticTextures(timeout: .seconds(5))
+
+        #expect(manager.content(id: id)?.texture.width == RenderTextureManager.maximumTextureSide)
     }
 }

@@ -335,9 +335,9 @@ public final class SceneObjectManager {
     /// intentionally differs from the on-canvas size (a supersampled text)
     private func addTexture(_ id: Int32, region: CGRect, crop: CGRect = .unit, textureSize: CGSize, allocationSize: CGSize? = nil) -> CGRect {
         let canvasSize = MainTexture.shared.canvasSize
-        let rect = textureRect(region: region, crop: crop, textureSize: textureSize)
+        let rect = Self.textureRect(region: region, crop: crop, textureSize: textureSize, canvasSize: canvasSize)
         let allocation = allocationSize ?? rect.size
-        RenderTextureManager.shared.allocateTexture(id: id, width: Int(allocation.width), height: Int(allocation.height))
+        RenderTextureManager.shared.allocateTexture(id: id, size: allocation)
         return CGRect(
             x: rect.origin.x / canvasSize.width,
             y: rect.origin.y / canvasSize.height,
@@ -346,26 +346,25 @@ public final class SceneObjectManager {
         )
     }
 
-    /// The object's placement in canvas pixels, rounded to whole pixels as the texture is
-    private func textureRect(region: CGRect, crop: CGRect, textureSize: CGSize) -> CGRect {
-        let canvasSize = MainTexture.shared.canvasSize
+    /// The object's placement in canvas pixels, rounded to whole pixels as the texture is.
+    /// The region is stored as 32-bit floats, so a whole pixel can come back slightly short of itself.
+    /// Rounding down would then move and shrink the object by a pixel each time it is set up
+    static func textureRect(region: CGRect, crop: CGRect, textureSize: CGSize, canvasSize: CGSize) -> CGRect {
         uniDebugLog("textureRect: r\(region), c\(crop), s\(canvasSize)")
 
         // The crop is a unit rect, so convert it to pixels to give fitSize the real aspect ratio
         let cropPixelSize = CGSize(width: crop.width * textureSize.width, height: crop.height * textureSize.height)
-        let estimatedSize = fitSize(cropPixelSize, regionSize: region.size)
+        let estimatedSize = fitSize(cropPixelSize, regionSize: region.size, canvasSize: canvasSize)
 
         return CGRect(
-            x: (canvasSize.width * region.origin.x).rounded(.towardZero),
-            y: (canvasSize.height * region.origin.y).rounded(.towardZero),
-            width: estimatedSize.width.rounded(.towardZero),
-            height: estimatedSize.height.rounded(.towardZero)
+            x: (canvasSize.width * region.origin.x).rounded(),
+            y: (canvasSize.height * region.origin.y).rounded(),
+            width: estimatedSize.width.rounded(),
+            height: estimatedSize.height.rounded()
         )
     }
 
-    private func fitSize(_ size: CGSize, regionSize: CGSize) -> CGSize {
-        let canvasSize = MainTexture.shared.canvasSize
-
+    private static func fitSize(_ size: CGSize, regionSize: CGSize, canvasSize: CGSize) -> CGSize {
         // A texture without a size has no aspect ratio to keep, and dividing by it gives NaN, which traps the Int conversion of the allocation
         guard size.width > 0, size.height > 0 else {
             return regionSize.width < 0 ? canvasSize * 0.8 : canvasSize * regionSize
