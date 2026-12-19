@@ -23,7 +23,7 @@ public final class VCamSystem {
     public private(set) var isStarted = false
     public var isUniVCamSystemEnabled = false {
         didSet {
-            windowManager.window?.backgroundColor = isUniVCamSystemEnabled ? .clear : .windowBackgroundColor
+            updateWindowBackground()
         }
     }
 
@@ -96,6 +96,11 @@ public final class VCamSystem {
         guard isStarted, windowManager.isWindowClosed else { return }
         stopSubsystems()
         AvatarBackends.current.pause()
+    }
+
+    /// A stopped app never lets the desktop through
+    func updateWindowBackground() {
+        windowManager.window?.backgroundColor = isUniVCamSystemEnabled ? WindowManager.appWindowBackgroundColor : .windowBackgroundColor
     }
 
     public func dispose() {

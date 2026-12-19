@@ -9661,6 +9661,52 @@
         }
       }
     },
+    "useTranslucentWindow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the window translucent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウィンドウを半透明にする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "윈도우를 반투명하게 표시"
+          }
+        }
+      }
+    },
+    "useTranslucentWindowDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning this off uses less power on your Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフにすると、Macの負荷が減ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄면 Mac의 부하가 줄어듭니다."
+          }
+        }
+      }
+    },
     "useVowelEstimation": {
       "extractionState": "manual",
       "localizations": {

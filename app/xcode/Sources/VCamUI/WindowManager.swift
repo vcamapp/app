@@ -69,13 +69,19 @@ public final class WindowManager {
         window.appearance = NSAppearance(named: .darkAqua)
         window.title = Bundle.main.displayName
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = .clear
+        window.backgroundColor = Self.appWindowBackgroundColor
         window.styleMask = Self.appWindowStyle
         window.collectionBehavior = [.fullScreenNone]
         window.titleVisibility = .visible
         window.minSize = .init(width: 800, height: 450)
         window.contentAspectRatio = NSSize(width: 1280, height: 720)
         return window
+    }
+
+    /// Behind a translucent window, the window server blurs the desktop again for every frame the preview shows,
+    /// which costs more GPU time than drawing the frame
+    static var appWindowBackgroundColor: NSColor {
+        UserDefaults.standard.value(for: .useTranslucentWindow) ? .clear : .windowBackgroundColor
     }
 
     private static let appWindowStyle: NSWindow.StyleMask = [

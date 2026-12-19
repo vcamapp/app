@@ -6,6 +6,7 @@ public struct VCamSettingGeneralView: View {
     public init() {}
 
     @AppStorage(key: .useAutoConvertVRM1) var useAutoConvertVRM1
+    @AppStorage(key: .useTranslucentWindow) var useTranslucentWindow
     @Environment(UniState.self) private var uniState
 
     public var body: some View {
@@ -40,6 +41,11 @@ public struct VCamSettingGeneralView: View {
                 Toggle(isOn: $state.useAddToMacOSMenuBar) {
                     Text(.addToMacOSMenuBar)
                 }
+                Toggle(isOn: $useTranslucentWindow) {
+                    Text(.useTranslucentWindow)
+                    Text(.useTranslucentWindowDescription)
+                }
+                .accessibilityIdentifier("settings.general.translucentWindow")
             }
 
             LanguageSettingsSection()
@@ -47,6 +53,9 @@ public struct VCamSettingGeneralView: View {
         .formStyle(.grouped)
         .onChange(of: uniState.useAddToMacOSMenuBar) { _, newValue in
             VCamSystem.shared.windowManager.isMacOSMenubarVisible = newValue
+        }
+        .onChange(of: useTranslucentWindow) { _, _ in
+            VCamSystem.shared.updateWindowBackground()
         }
     }
 }

@@ -50,6 +50,7 @@ public extension UserDefaults.Key {
     static var mocapNetworkInterpolation: Key<Double> { .init("vc_mocap_network_interpolation", default: 1.0) }
 
     static var useAddToMacOSMenuBar: Key<Bool> { .init("vc_use_add_to_macos_menubar", default: true) }
+    static var useTranslucentWindow: Key<Bool> { .init("vc_use_translucent_window", default: true) }
 
     static var renderingQuality: Key<Int> { .init("vc_rendering_quality", default: 5) }
     static var useURP: Key<Bool> { .init("vc_use_urp", default: false) }
