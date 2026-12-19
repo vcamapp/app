@@ -8,10 +8,10 @@ import VCamMotionV1
 @Suite
 struct TrackingValueOrderTests {
     @Test
-    func blendShapeKeysCoverTheTwelveElementArray() {
+    func blendShapeKeysCoverTheWholeArray() {
         #expect(TrackingMappingEntry.trackingValueKeys(for: .blendShape) == [
             "_posX", "_posY", "_posZ", "_headX", "_headY", "_headZ",
-            "_blinkL", "_blinkR", "_mouth", "_eyeX", "_eyeY", "_vowel",
+            "_blinkL", "_blinkR", "_mouth", "_eyeX", "_eyeY", "_vowel", "_smile",
         ])
     }
 
@@ -21,6 +21,8 @@ struct TrackingValueOrderTests {
         blend.eyeBlinkLeft = 0.1
         blend.eyeBlinkRight = 0.2
         blend.jawOpen = 0.3
+        blend.mouthSmileLeft = 0.5
+        blend.mouthSmileRight = 1
 
         let keys = TrackingMappingEntry.trackingValueKeys(for: .blendShape)
         let values = FaceTransformValues.vcamHeadTransform(
@@ -41,6 +43,7 @@ struct TrackingValueOrderTests {
         #expect(value(values, at: "_eyeX", of: keys) == 0.4)
         #expect(value(values, at: "_eyeY", of: keys) == 0.5)
         #expect(value(values, at: "_vowel", of: keys) == Float(Vowel.u.rawValue))
+        #expect(value(values, at: "_smile", of: keys) == 0.75)
     }
 
     @Test

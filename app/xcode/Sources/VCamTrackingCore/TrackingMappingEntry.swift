@@ -188,6 +188,9 @@ public extension TrackingMappingEntry.DefaultMappingDefinition {
     static let mouth = Self(id: "mouthOpen", key: "_mouth", bounds: 0...1)
     /// Kept out of the mode definitions: the vowel is a mouth shape index, not a channel to scale
     static let vowel = Self(key: "_vowel", bounds: 0...4)
+    /// How far the mouth corners are raised, the mean of both sides. Kept out of the mode definitions: it tells the
+    /// avatar how to close the eyes, and moves nothing by itself
+    static let smile = Self(key: "_smile", bounds: 0...1)
     static let iPhoneEyeX = Self(id: "eyeX", key: "_eyeX", bounds: -1...1)
     static let iPhoneEyeY = Self(id: "eyeY", key: "_eyeY", bounds: -1...1)
 
@@ -374,7 +377,9 @@ public extension TrackingMappingEntry {
     }
 
     private static let perfectSyncTrackingValueKeys = perfectSyncInputKeys.map(\.key)
-    private static let blendShapeTrackingValueKeys = blendShapeInputKeys.map(\.key) + [DefaultMappingDefinition.vowel.key]
+    private static let blendShapeTrackingValueKeys = blendShapeInputKeys.map(\.key) + [
+        DefaultMappingDefinition.vowel.key, DefaultMappingDefinition.smile.key,
+    ]
 
     static let vowelPassthrough = TrackingMappingEntry(
         input: DefaultMappingDefinition.vowel.inputKey,

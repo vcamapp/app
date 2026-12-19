@@ -103,7 +103,7 @@ struct TrackingOutput: Sendable {
 }
 
 enum FaceTrackingOutput: Sendable {
-    /// The 12 element array from the standard face tracking.
+    /// The array from the standard face tracking.
     case vcamBlendShape([Float])
     /// The full blend shape result from an alternative backend, for Perfect Sync.
     case cameraFace(CameraFaceTrackingResult)

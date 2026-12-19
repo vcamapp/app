@@ -102,7 +102,8 @@ struct FaceObservationMapper {
             facial.blendShapeMouthOpen,
             facial.eyeball.x,
             facial.eyeball.y,
-            Float(facial.vowel.rawValue)
+            Float(facial.vowel.rawValue),
+            0 // The landmark estimator has no measure of a smile
         )
         return .vcamBlendShape(values)
     }

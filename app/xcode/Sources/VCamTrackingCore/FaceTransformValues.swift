@@ -45,7 +45,8 @@ package enum FaceTransformValues {
             blendShape.jawOpen,
             gaze.x,
             gaze.y,
-            Float(vowel.rawValue)
+            Float(vowel.rawValue),
+            (blendShape.mouthSmileLeft + blendShape.mouthSmileRight) / 2
         ]
         return values
     }

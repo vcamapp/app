@@ -79,7 +79,7 @@ struct FaceTransformValuesTests {
         #expect(values[lookInLeft] == (mirrored ? 0 : 0.7))
     }
 
-    /// The 12 element array drives the eyes through the same gaze convention.
+    /// The array without Perfect Sync drives the eyes through the same gaze convention.
     @Test
     func vcamHeadTransformFlipsTheGazeWhileMirrored() {
         let values = vcamHeadTransform(
@@ -144,10 +144,10 @@ struct FaceTransformValuesTests {
             blendShape: makeBlendShape(), useEyeTracking: true, mirrored: true, vowel: .a
         )
 
-        // Indices 6 and 7 are the left and right blink of the 12 element array
+        // Indices 6 and 7 are the left and right blink of the array
         #expect(values[6] == 0)
         #expect(values[7] == 1)
-        #expect(values.count == 12)
+        #expect(values.count == 13)
     }
 
     private struct BlinkCompensation: Sendable, CustomTestStringConvertible {
@@ -181,7 +181,7 @@ struct FaceTransformValuesTests {
             blendShape: blend, useEyeTracking: true, mirrored: compensation.mirrored, vowel: .a
         )
 
-        // Indices 6 and 7 are the left and right blink of the 12 element array
+        // Indices 6 and 7 are the left and right blink of the array
         #expect(SIMD2(values[6], values[7]) == compensation.presentedBlink)
     }
 
