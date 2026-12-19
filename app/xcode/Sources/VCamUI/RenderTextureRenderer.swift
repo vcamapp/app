@@ -22,6 +22,11 @@ public protocol RenderTextureRenderer: AnyObject {
 
     func disableRenderTexture()
 
+    /// Told when the object is hidden or shown, so that a source can skip the work nobody sees
+    func setObjectHidden(_ isHidden: Bool)
+    /// Told when the composited output loses or regains everyone who sees it, see `RenderTextureManager.isOutputWatched`
+    func setOutputWatched(_ isWatched: Bool)
+
     func pauseRendering()
     func resumeRendering()
     func stopRendering()
@@ -53,6 +58,13 @@ public protocol SurfaceFrameSource: RenderTextureRenderer {
     func setSurfaceOutput(_ output: @escaping (SurfaceFrame) -> Void)
 }
 
+/// A source that can come at the resolution it is drawn at, so that a large one shown small costs little
+@MainActor
+protocol OutputFittedRenderer: RenderTextureRenderer {
+    /// The pixels the shown part spans in the output, beyond which more resolution only adds cost
+    var outputPixelWidth: CGFloat? { get set }
+}
+
 public extension RenderTextureRenderer {
     var textureSize: CGSize { size }
 
@@ -61,6 +73,10 @@ public extension RenderTextureRenderer {
     func updateTextureSizeIfNeeded(imageWidth: CGFloat, imageHeight: CGFloat) -> Bool {
         false
     }
+
+    func setObjectHidden(_ isHidden: Bool) {}
+
+    func setOutputWatched(_ isWatched: Bool) {}
 
     func filtered(_ image: CIImage) -> CIImage {
         filter?.apply(to: image) ?? image

@@ -187,4 +187,34 @@ struct WebRendererTests {
 
         #expect(Self.isClose(Self.pixel(of: image, x: 50, y: 50), [255, 0, 0, 255]))
     }
+
+    private static let animatedPage = """
+    <!doctype html><html><head><style>
+    @keyframes blink { from { background: #f00 } to { background: #00f } }
+    body { animation: blink .2s infinite alternate }
+    </style></head><body></body></html>
+    """
+
+    @Test
+    func aHiddenPageLeavesTheScreenUntilShown() async throws {
+        let url = try #require(URL(string: "data:text/html;base64,\(Data(Self.animatedPage.utf8).base64EncodedString())"))
+        let windows = Set(NSApp.windows.map(ObjectIdentifier.init))
+        let renderer = WebRenderer(resource: .url(url), size: .init(width: 100, height: 100), fps: 30, css: nil, js: nil)
+        defer { renderer.stopRendering() }
+        let window = try #require(NSApp.windows.first { !windows.contains(ObjectIdentifier($0)) && Self.webView(in: $0.contentView) != nil })
+        var frames = 0
+        renderer.setRenderTexture { _ in frames += 1 }
+        await waitUntil { frames > 2 }
+
+        renderer.setObjectHidden(true)
+        await waitUntil { !window.isVisible }
+        try await Task.sleep(for: .milliseconds(200))
+        let hiddenFrames = frames
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(frames == hiddenFrames)
+
+        renderer.setObjectHidden(false)
+        #expect(window.isVisible)
+        await waitUntil { frames > hiddenFrames + 2 }
+    }
 }

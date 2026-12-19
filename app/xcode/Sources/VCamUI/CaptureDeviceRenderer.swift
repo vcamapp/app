@@ -14,6 +14,8 @@ public final class CaptureDeviceRenderer {
 
     public var filter: ImageFilter?
 
+    /// The session keeps running while hidden, because a camera takes a moment to start again
+    private var isObjectHidden = false
     private var lastFrame = CIImage.empty()
     private var didFrameOutput: ((CIImage) -> Void)?
 
@@ -47,6 +49,7 @@ extension CaptureDeviceRenderer: RenderTextureRenderer {
             guard let self else { return }
             frameRelay.send(PendingFrame(image: CIImage(cvPixelBuffer: pixelBuffer))) { frame in
                 self.lastFrame = frame.image
+                guard !self.isObjectHidden else { return }
                 self.didFrameOutput?(self.filtered(frame.image))
             }
         }
@@ -68,6 +71,10 @@ extension CaptureDeviceRenderer: RenderTextureRenderer {
     public func disableRenderTexture() {
         didFrameOutput = nil
         previewer.didOutput = nil
+    }
+
+    public func setObjectHidden(_ isHidden: Bool) {
+        isObjectHidden = isHidden
     }
 
     public func pauseRendering() {

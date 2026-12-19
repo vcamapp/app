@@ -35,6 +35,19 @@ public final class RenderTextureManager {
     /// texture half-written
     public private(set) lazy var commandQueue = mtlDevice.makeCommandQueue()!
 
+    /// Whether anyone sees the composited output: the preview, the virtual camera or a recording.
+    /// The output is still composited at `unwatchedFPS` while nobody does, so a source only has to keep up with that
+    public var isOutputWatched = true {
+        didSet {
+            guard isOutputWatched != oldValue else { return }
+            for recorder in recorders.values {
+                recorder.setOutputWatched(isOutputWatched)
+            }
+        }
+    }
+
+    nonisolated static let unwatchedFPS = 5
+
     public func add(_ recorder: any RenderTextureRenderer) -> Int32 {
         let id = Int32.random(in: 0..<Int32.max)
         set(recorder, id: id)
@@ -49,6 +62,7 @@ public final class RenderTextureManager {
             replaced.stopRendering()
         }
         recorders[id] = recorder
+        recorder.setOutputWatched(isOutputWatched)
     }
 
     public func drawer(id: Int32) -> (any RenderTextureRenderer)? {

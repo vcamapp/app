@@ -11,6 +11,7 @@ public final class VideoFileRenderer {
 
     /// Often enough for any frame rate; a poll that finds no new frame costs next to nothing
     private static let pollInterval = Duration.milliseconds(8)
+    private static let unwatchedPollInterval = Duration.seconds(1) / RenderTextureManager.unwatchedFPS
 
     /// The size frames come out at, after the rotation the file asks for.
     /// AVFoundation goes by the file extension, so `url` must have one.
@@ -26,10 +27,17 @@ public final class VideoFileRenderer {
         return CGSize(width: abs(rotated.width), height: abs(rotated.height))
     }
 
-    public private(set) var size: CGSize
+    public let size: CGSize
     public let cropRect: CGRect
     public var filter: ImageFilter? {
-        didSet { outputLastFrame() }
+        didSet {
+            updateOutput()
+            outputLastFrame()
+        }
+    }
+
+    public var outputPixelWidth: CGFloat? {
+        didSet { updateOutput() }
     }
 
     public var isLooping: Bool
@@ -37,12 +45,13 @@ public final class VideoFileRenderer {
         didSet { player.isMuted = isMuted }
     }
     /// A hidden video pauses, so that nothing unseen keeps sounding
-    public var isObjectHidden: Bool {
+    private var isObjectHidden: Bool {
         didSet {
             applyPlayback()
             applyPolling()
         }
     }
+    private var isOutputWatched = true
 
     public private(set) var isPlaying = true
     public var time: Double {
@@ -53,10 +62,9 @@ public final class VideoFileRenderer {
     private let asset: AVURLAsset
     private let player: AVPlayer
     private let item: AVPlayerItem
-    private let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferMetalCompatibilityKey as String: true,
-    ])
+    /// nil until the rotation is applied, since frames would come at the size stored before it
+    private var output: (video: AVPlayerItemVideoOutput, frameSize: CGSize)?
+    private var isRotationApplied = false
     private var hasReachedEnd = false
     private var isSystemPaused = false
     private var lastFrame = CIImage.empty()
@@ -73,7 +81,6 @@ public final class VideoFileRenderer {
         self.filter = filter
         asset = AVURLAsset(url: url)
         item = AVPlayerItem(asset: asset)
-        item.add(output)
         player = AVPlayer(playerItem: item)
         player.isMuted = isMuted
         player.actionAtItemEnd = .pause
@@ -87,6 +94,8 @@ public final class VideoFileRenderer {
         }
         Task { [weak self] in
             await self?.applyRotation()
+            self?.isRotationApplied = true
+            self?.updateOutput()
         }
         applyPlayback()
     }
@@ -136,6 +145,35 @@ public final class VideoFileRenderer {
         item.videoComposition = composition
     }
 
+    private var frameSize: CGSize {
+        // A blur's radius is in image pixels, so a smaller frame would make it look stronger
+        guard filter == nil, let outputPixelWidth, cropRect.width > 0, size.width > 0 else { return size }
+        let scale = outputPixelWidth / (size.width * cropRect.width)
+        guard scale > 0, scale < 1 else { return size }
+        return CGSize(width: (size.width * scale).rounded(.up), height: (size.height * scale).rounded(.up))
+    }
+
+    /// Has the frames delivered at `frameSize`. The size of an output is fixed, so a new one replaces it
+    private func updateOutput() {
+        let frameSize = frameSize
+        guard isRotationApplied, output?.frameSize != frameSize else { return }
+        if let output {
+            item.remove(output.video)
+        }
+        let video = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+            kCVPixelBufferWidthKey as String: Int(frameSize.width),
+            kCVPixelBufferHeightKey as String: Int(frameSize.height),
+        ])
+        item.add(video)
+        output = (video, frameSize)
+        if player.rate == 0 {
+            // A paused item hands the new output no frame on its own
+            player.seek(to: player.currentTime(), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+    }
+
     /// Polling goes on while paused by the user, so that a seek still shows its frame
     private func applyPolling() {
         if didFrameOutput != nil, !isObjectHidden, !isSystemPaused {
@@ -143,7 +181,7 @@ public final class VideoFileRenderer {
             pollTask = Task { [weak self] in
                 while !Task.isCancelled {
                     self?.outputNewFrame()
-                    try? await Task.sleep(for: Self.pollInterval)
+                    try? await Task.sleep(for: self?.isOutputWatched == false ? Self.unwatchedPollInterval : Self.pollInterval)
                 }
             }
         } else {
@@ -153,6 +191,7 @@ public final class VideoFileRenderer {
     }
 
     private func outputNewFrame() {
+        guard let output = output?.video else { return }
         let itemTime = output.itemTime(forHostTime: CACurrentMediaTime())
         guard output.hasNewPixelBuffer(forItemTime: itemTime),
               let pixelBuffer = output.copyPixelBuffer(forItemTime: itemTime, itemTimeForDisplay: nil)
@@ -167,7 +206,7 @@ public final class VideoFileRenderer {
     }
 }
 
-extension VideoFileRenderer: RenderTextureRenderer {
+extension VideoFileRenderer: OutputFittedRenderer {
     public func setRenderTexture(updator: @escaping (CIImage) -> Void) {
         didFrameOutput = updator
         outputLastFrame()
@@ -178,14 +217,22 @@ extension VideoFileRenderer: RenderTextureRenderer {
         lastFrame
     }
 
-    public func updateTextureSizeIfNeeded(imageWidth width: CGFloat, imageHeight height: CGFloat) -> Bool {
-        guard width != size.width || height != size.height else { return false }
-        size = .init(width: width, height: height)
-        return true
-    }
-
     public func disableRenderTexture() {
         didFrameOutput = nil
+        applyPolling()
+    }
+
+    public func setObjectHidden(_ isHidden: Bool) {
+        guard isHidden != isObjectHidden else { return }
+        isObjectHidden = isHidden
+    }
+
+    public func setOutputWatched(_ isWatched: Bool) {
+        guard isWatched != isOutputWatched else { return }
+        isOutputWatched = isWatched
+        // The poll that waits the longer interval is replaced, so that the video is smooth at once
+        pollTask?.cancel()
+        pollTask = nil
         applyPolling()
     }
 

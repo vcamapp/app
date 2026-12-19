@@ -40,25 +40,25 @@ public final class SceneObjectManager {
         subtitleObject.map { objects + [$0] } ?? objects
     }
 
-    /// Text and web pages are rasterized for the pixels they occupy in the output; the others
+    /// Text, web pages and videos are rasterized for the pixels they occupy in the output; the others
     /// author their bitmap at their own resolution and are unaffected.
     private func rasterizeForOutputSize() {
         for object in allObjects {
             switch object.type {
             case .text:
                 configure(object.id)
-            case .web:
-                fitWebCaptureToOutput(object.id)
+            case .web, .video:
+                fitSourceToOutput(object.id)
             default:
                 continue
             }
         }
     }
 
-    private func fitWebCaptureToOutput(_ id: Int32) {
-        guard let object = object(byId: id), case let .web(web) = object.type,
-              let renderer = RenderTextureManager.shared.drawer(id: id) as? WebRenderer else { return }
-        renderer.outputPixelWidth = (CGFloat(web.texture.region.width) * MainTexture.shared.size.width).rounded()
+    private func fitSourceToOutput(_ id: Int32) {
+        guard let texture = object(byId: id)?.texture,
+              let renderer = RenderTextureManager.shared.drawer(id: id) as? any OutputFittedRenderer else { return }
+        renderer.outputPixelWidth = (CGFloat(texture.region.width) * MainTexture.shared.size.width).rounded()
     }
 
     /// Runs several times per composited frame, so it avoids `allObjects`: combining the
@@ -90,6 +90,7 @@ public final class SceneObjectManager {
     public func configure(_ id: Int32) {
         guard let object = object(byId: id) else { return }
         uniDebugLog("SceneObjectManager.configure: \(object)")
+        RenderTextureManager.shared.drawer(id: id)?.setObjectHidden(object.isHidden)
         switch object.type {
         case .avatar:
             applyAvatarState(object)
@@ -112,7 +113,7 @@ public final class SceneObjectManager {
             guard let texture = object.texture else { break }
             let placement = addTexture(id, region: texture.region.rect, crop: texture.crop.rect, textureSize: texture.textureSize)
             mutate(id: id) { $0.placement = placement }
-            fitWebCaptureToOutput(id)
+            fitSourceToOutput(id)
         case let .text(text):
             let canvasSize = MainTexture.shared.canvasSize
             let region = text.region.rect
@@ -152,7 +153,7 @@ public final class SceneObjectManager {
         if case .text = object.type {
             configure(id)
         }
-        fitWebCaptureToOutput(id)
+        fitSourceToOutput(id)
         if id == SceneObject.subtitleID {
             // The subtitle belongs to no scene, so its placement is stored with its style
             SubtitleTextObject.persistStyle()
@@ -249,7 +250,7 @@ public final class SceneObjectManager {
         if let object = object(byId: id) {
             applyAvatarState(object)
         }
-        (RenderTextureManager.shared.drawer(id: id) as? VideoFileRenderer)?.isObjectHidden = isHidden
+        RenderTextureManager.shared.drawer(id: id)?.setObjectHidden(isHidden)
     }
 
     public func setLocked(_ isLocked: Bool, id: Int32) {

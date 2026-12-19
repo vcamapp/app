@@ -14,7 +14,6 @@ public final class WebRenderer {
         didSet { renderWebViewTexture() }
     }
 
-    /// The pixels the page spans in the output, beyond which a capture only adds cost
     public var outputPixelWidth: CGFloat? {
         didSet {
             guard outputPixelWidth != oldValue else { return }
@@ -30,6 +29,12 @@ public final class WebRenderer {
 
     // Prevent overlapping snapshots when rasterization is slower than the timer interval
     private var isSnapshotInFlight = false
+
+    private var isObjectHidden = false
+    private var isOutputWatched = true
+    private var isPaused = false
+    /// A page that is still loading stays visible, since its scripts may wait for that to lay it out
+    private var hasLoaded = false
 
     private var lastFrame = CIImage.empty()
 
@@ -93,7 +98,7 @@ public final class WebRenderer {
         let webView = Self.makeWebView(url: resource.url, size: size, window: viewHolder, changeWatch: changeWatch)
         self.webView = webView
 
-        timer = makeTimer()
+        updateCapturing()
         changeWatch.onChange = { [weak self] frame, isMoving in
             self?.captureSchedule.noteChange(inFrame: frame, isMoving: isMoving, at: ProcessInfo.processInfo.systemUptime)
         }
@@ -104,6 +109,8 @@ public final class WebRenderer {
             self.applyCurrentJavaScript()
             self.webView.readMetadata(renderer: self)
             self.renderWebViewTexture()
+            self.hasLoaded = true
+            self.updateCapturing()
         }
         webView.navigationDelegate = delegator
         webView.uiDelegate = delegator
@@ -118,7 +125,7 @@ public final class WebRenderer {
 
         if let fps = metadata.fps, self.fps != fps {
             self.fps = fps
-            restartTimer()
+            updateCapturing()
         }
 
         onFetchMetadata?(metadata)
@@ -142,7 +149,6 @@ public final class WebRenderer {
         containerView.addSubview(webView)
         containerView.frame.size = size
         window.contentView = containerView // It seems that the YouTube Live chat's JS won't work unless it belongs to a window and is not hidden.
-        window.orderFrontRegardless()
         return webView
     }
 
@@ -162,17 +168,25 @@ public final class WebRenderer {
     }
 
     private func makeTimer() -> Timer? {
-        guard fps > 0 else { return nil }
+        guard !isObjectHidden, !isPaused, fps > 0 else { return nil }
+        let fps = isOutputWatched ? fps : min(fps, RenderTextureManager.unwatchedFPS)
         return Timer.scheduledTimerOnMain(withTimeInterval: 1.0 / TimeInterval(fps), repeats: true) { [weak self] _ in
             guard let self, self.captureSchedule.isDue(at: ProcessInfo.processInfo.systemUptime) else { return }
             self.renderWebViewTexture()
         }
     }
 
-    // The old timer stays scheduled on the RunLoop unless invalidated, so always replace it here
-    private func restartTimer() {
+    /// Captures the page only while something shows it. A page that animates costs its own drawing and the window
+    /// server's even without captures, so its window leaves the screen too, which makes WebKit suspend the animation
+    private func updateCapturing() {
+        // The old timer stays scheduled on the RunLoop unless invalidated
         timer?.invalidate()
         timer = makeTimer()
+        if isObjectHidden, hasLoaded {
+            viewHolder.orderOut(nil)
+        } else if !viewHolder.isVisible {
+            viewHolder.orderFrontRegardless()
+        }
     }
 
     private func renderWebViewTexture() {
@@ -317,7 +331,7 @@ private struct WebViewContainer: NSViewRepresentable {
 }
 
 @MainActor
-extension WebRenderer: RenderTextureRenderer {
+extension WebRenderer: OutputFittedRenderer {
     public func setRenderTexture(updator: @escaping (CIImage) -> Void) {
         render = updator
         renderWebViewTexture()
@@ -339,13 +353,29 @@ extension WebRenderer: RenderTextureRenderer {
         render = nil
     }
 
+    public func setObjectHidden(_ isHidden: Bool) {
+        guard isHidden != isObjectHidden else { return }
+        isObjectHidden = isHidden
+        updateCapturing()
+        if !isHidden {
+            renderWebViewTexture()
+        }
+    }
+
+    public func setOutputWatched(_ isWatched: Bool) {
+        guard isWatched != isOutputWatched else { return }
+        isOutputWatched = isWatched
+        updateCapturing()
+    }
+
     public func pauseRendering() {
-        timer?.invalidate()
-        timer = nil
+        isPaused = true
+        updateCapturing()
     }
 
     public func resumeRendering() {
-        restartTimer()
+        isPaused = false
+        updateCapturing()
     }
 
     public func stopRendering() {
@@ -353,6 +383,8 @@ extension WebRenderer: RenderTextureRenderer {
         render = nil
         timer?.invalidate()
         timer = nil
+        // A load that finishes later must not bring the window back
+        webView.navigationDelegate = nil
         changeWatch.remove(from: webView.configuration.userContentController)
         viewHolder.contentView = nil
         viewHolder.close()
