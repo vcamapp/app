@@ -25,7 +25,7 @@ struct TrackingValueOrderTests {
         let keys = TrackingMappingEntry.trackingValueKeys(for: .blendShape)
         let values = FaceTransformValues.vcamHeadTransform(
             translation: .init(1, 2, 3), rotationEuler: .init(10, 20, 30),
-            blendShape: blend, useEyeTracking: true, vowel: .u
+            blendShape: blend, gazeScale: .shapes, useEyeTracking: true, vowel: .u
         )
 
         #expect(values.count == keys.count)

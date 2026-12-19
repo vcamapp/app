@@ -7,15 +7,28 @@ import VCamMotionV1
 public struct VCamFaceMotion: Equatable, Sendable {
     public var head: VCamMotion.Head
     public var blendShape: BlendShape
+    /// The scale of `blendShape.lookAtPoint`
+    public var gazeScale: GazeScale
 
-    public init(head: VCamMotion.Head, blendShape: BlendShape) {
+    public init(head: VCamMotion.Head, blendShape: BlendShape, gazeScale: GazeScale) {
         self.head = head
         self.blendShape = blendShape
+        self.gazeScale = gazeScale
     }
 
     /// Mirroring the sided shapes and the gaze back yields the builders' anatomical input
     public var anatomicalBlendShape: BlendShape {
         blendShape.horizontallyMirrored()
+    }
+
+    /// The same face looking at `lookAtPoint`, with the eye-look shapes and the lids following the gaze
+    public func looking(at lookAtPoint: SIMD2<Float>) -> VCamFaceMotion {
+        var face = self
+        // The lids follow their own eye on anatomical values
+        face.blendShape = FaceTransformValues.looking(
+            at: SIMD2(-lookAtPoint.x, lookAtPoint.y), anatomicalBlendShape, gazeScale: gazeScale
+        ).horizontallyMirrored()
+        return face
     }
 
     /// The shapes `perfectSync` lays out, for senders that forward them by name
@@ -29,6 +42,7 @@ public struct VCamFaceMotion: Equatable, Sendable {
             translation: head.translation,
             rotationEuler: head.rotation.eulerAngles(),
             blendShape: anatomicalBlendShape,
+            gazeScale: gazeScale,
             useEyeTracking: useEyeTracking,
             vowel: useVowelEstimation ? VowelEstimator.estimate(blendShape: blendShape) : .a
         )
@@ -47,6 +61,6 @@ public struct VCamFaceMotion: Equatable, Sendable {
 
 public extension VCamMotion {
     var face: VCamFaceMotion {
-        VCamFaceMotion(head: head, blendShape: blendShape)
+        VCamFaceMotion(head: head, blendShape: blendShape, gazeScale: .vcamMotion)
     }
 }

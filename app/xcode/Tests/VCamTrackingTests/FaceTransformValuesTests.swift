@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import Testing
 import VCamEntity
 import VCamMotionV1
@@ -26,10 +27,10 @@ struct FaceTransformValuesTests {
     }
 
     private func vcamHeadTransform(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>, blendShape: BlendShape,
-                                   useEyeTracking: Bool, mirrored: Bool, vowel: Vowel) -> [Float] {
+                                   gazeScale: GazeScale = .shapes, useEyeTracking: Bool, mirrored: Bool, vowel: Vowel) -> [Float] {
         let values = FaceTransformValues.vcamHeadTransform(
-            translation: translation, rotationEuler: rotationEuler, blendShape: blendShape, useEyeTracking: useEyeTracking,
-            vowel: vowel)
+            translation: translation, rotationEuler: rotationEuler, blendShape: blendShape, gazeScale: gazeScale,
+            useEyeTracking: useEyeTracking, vowel: vowel)
         return FacePresentation.presenting(values, mode: .blendShape, blinkSource: .both, mirrored: mirrored)
     }
 
@@ -105,6 +106,19 @@ struct FaceTransformValuesTests {
 
         #expect(values[9] == 0)
         #expect(values[10] == 0)
+    }
+
+    /// The default `_eyeY` mapping reaches its end at a shape weight of 0.2, so an eye angle that comes over
+    /// on its own scale has to arrive as the weight ARKit gives that angle.
+    @Test(arguments: [(SIMD2<Float>(1, -1), SIMD2<Float>(0.6548, -0.2456)), (SIMD2(-0.5, 1), SIMD2(-0.3274, 0.3438))])
+    func vcamHeadTransformTakesAnEyeAngleAsShapeWeights(lookAtPoint: SIMD2<Float>, weights: SIMD2<Float>) {
+        let values = vcamHeadTransform(
+            translation: .zero, rotationEuler: .zero,
+            blendShape: BlendShape(lookAtPoint: lookAtPoint), gazeScale: .vcamMotion, useEyeTracking: true,
+            mirrored: false, vowel: .a
+        )
+
+        #expect(simd_distance(SIMD2(values[9], values[10]), weights) < 0.001)
     }
 
     @Test(arguments: [true, false])

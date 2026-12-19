@@ -31,10 +31,13 @@ package enum FaceTransformValues {
         static let firstShape = 8
     }
 
+    /// The default mappings of `_eyeX` and `_eyeY` take the weights of the eye-look shapes, so the gaze is
+    /// converted to them
     package static func vcamHeadTransform(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>,
-                                          blendShape: BlendShape, useEyeTracking: Bool, vowel: Vowel) -> [Float] {
+                                          blendShape: BlendShape, gazeScale: GazeScale, useEyeTracking: Bool,
+                                          vowel: Vowel) -> [Float] {
         let blendShape = compensated(blendShape)
-        let gaze = gaze(of: blendShape, useEyeTracking: useEyeTracking)
+        let gaze = gazeScale.shapeWeights(of: gaze(of: blendShape, useEyeTracking: useEyeTracking))
         var values = headPoseValues(translation: translation, rotationEuler: rotationEuler)
         values += [
             blendShape.eyeBlinkLeft,
@@ -57,9 +60,8 @@ package enum FaceTransformValues {
         return values
     }
 
-    /// Both modes take the gaze from `lookAtPoint` rather than the gaze shapes: corrections made upstream
-    /// (holding the gaze through a blink, recentring, the tracking weights) apply to `lookAtPoint` only.
-    /// It drives the eyes through its own channel, so it is gated with the eye block
+    /// Both modes take the gaze from `lookAtPoint` rather than the gaze shapes: its tracking weights apply to
+    /// `lookAtPoint` only. It drives the eyes through its own channel, so it is gated with the eye block
     private static func gaze(of blendShape: BlendShape, useEyeTracking: Bool) -> SIMD2<Float> {
         useEyeTracking ? blendShape.lookAtPoint : .zero
     }
@@ -72,6 +74,24 @@ package enum FaceTransformValues {
     /// so each blink pairs with its own eye's downward gaze regardless of the presentation.
     package static func compensated(_ blendShape: BlendShape) -> BlendShape {
         blendShape.compensatingBlinkForDownwardGaze()
+    }
+
+    /// Turns both eyes by the change of `lookAtPoint`, each from where its own shapes have it. The lids follow a
+    /// gaze down, so the share of the blink that comes from it moves along, and `compensated` still leaves the
+    /// blink the person made.
+    package static func looking(at lookAtPoint: SIMD2<Float>, _ blendShape: BlendShape, gazeScale: GazeScale) -> BlendShape {
+        let turn = lookAtPoint - blendShape.lookAtPoint
+        guard turn != .zero else { return blendShape }
+        let blink = compensated(blendShape)
+        var turned = blendShape
+        turned.lookAtPoint = lookAtPoint
+        turned.turnEye(right: \.eyeLookInLeft, left: \.eyeLookOutLeft, up: \.eyeLookUpLeft, down: \.eyeLookDownLeft,
+                       by: turn, scale: gazeScale)
+        turned.turnEye(right: \.eyeLookOutRight, left: \.eyeLookInRight, up: \.eyeLookUpRight, down: \.eyeLookDownRight,
+                       by: turn, scale: gazeScale)
+        turned.eyeBlinkLeft = BlendShape.addingLidFollow(blink: blink.eyeBlinkLeft, lookDown: turned.eyeLookDownLeft)
+        turned.eyeBlinkRight = BlendShape.addingLidFollow(blink: blink.eyeBlinkRight, lookDown: turned.eyeLookDownRight)
+        return turned
     }
 
     /// The Vision camera path builds its array in image space, so its head components and
@@ -118,8 +138,37 @@ private extension BlendShape {
         return compensated
     }
 
-    private static func cancelingLidFollow(blink: Float, lookDown: Float) -> Float {
-        let lidFollow = 0.5 * simd_clamp(lookDown, 0, 1)
+    static func cancelingLidFollow(blink: Float, lookDown: Float) -> Float {
+        let lidFollow = lidFollow(lookDown: lookDown)
         return simd_clamp((blink - lidFollow) / (1 - lidFollow), 0, 1)
+    }
+
+    /// The inverse of `cancelingLidFollow`
+    static func addingLidFollow(blink: Float, lookDown: Float) -> Float {
+        let lidFollow = lidFollow(lookDown: lookDown)
+        return blink * (1 - lidFollow) + lidFollow
+    }
+
+    private static func lidFollow(lookDown: Float) -> Float {
+        0.5 * simd_clamp(lookDown, 0, 1)
+    }
+
+    /// `right` and `left` are the shapes that turn the eye toward positive and negative `lookAtPoint.x`
+    mutating func turnEye(right: WritableKeyPath<BlendShape, Float>, left: WritableKeyPath<BlendShape, Float>,
+                          up: WritableKeyPath<BlendShape, Float>, down: WritableKeyPath<BlendShape, Float>,
+                          by turn: SIMD2<Float>, scale: GazeScale) {
+        let gaze = scale.lookAtPoint(ofShapeWeights: SIMD2(
+            self[keyPath: right] - self[keyPath: left], self[keyPath: up] - self[keyPath: down]))
+        let weights = scale.shapeWeights(of: gaze + turn)
+        setOpposing(right, left, difference: weights.x)
+        setOpposing(up, down, difference: weights.y)
+    }
+
+    /// Trackers that score each shape on its own raise both sides of a pair a little, which stays as it is
+    private mutating func setOpposing(_ positive: WritableKeyPath<BlendShape, Float>,
+                                      _ negative: WritableKeyPath<BlendShape, Float>, difference: Float) {
+        let shared = min(self[keyPath: positive], self[keyPath: negative])
+        self[keyPath: positive] = simd_clamp(shared + max(difference, 0), 0, 1)
+        self[keyPath: negative] = simd_clamp(shared + max(-difference, 0), 0, 1)
     }
 }

@@ -39,6 +39,9 @@ public extension FacialMocapData {
         return Dictionary(uniqueKeysWithValues: zip(rawBlendShapeNames.map { $0[...] }, BlendShape.wireOrder))
     }()
 
+    /// The horizontal and vertical eye angles, in degrees, where `lookAtPoint` reaches 1
+    private static let eyeAngleRange = SIMD2<Float>(19, 13)
+
     init?(rawData: String) {
         let blendShapeAndTransformRawData = rawData.split(separator: "=", omittingEmptySubsequences: false)
         guard blendShapeAndTransformRawData.count == 2 else {
@@ -63,7 +66,7 @@ public extension FacialMocapData {
         // Eye pitch is positive looking down while lookAtPoint is positive looking up
         let eyeYaw: Float = (transforms[10] + transforms[7]) * 0.5 // skip 11
         let eyePitch: Float = (transforms[9] + transforms[6]) * 0.5 // skip 8
-        let lookAtPoint = SIMD2(-eyeYaw / 19, -eyePitch / 13)
+        let lookAtPoint = (SIMD2(-eyeYaw, -eyePitch) / Self.eyeAngleRange)
             .clamped(lowerBound: -SIMD2.one, upperBound: .one)
 
         var blendShape = BlendShape(lookAtPoint: lookAtPoint)
@@ -96,6 +99,7 @@ extension FacialMocapData {
             translation: head.translation,
             rotationEuler: head.rotation,
             blendShape: anatomicalBlendShape,
+            gazeScale: GazeScale(eyeAngleRange: Self.eyeAngleRange * .pi / 180),
             useEyeTracking: useEyeTracking,
             vowel: VowelEstimator.estimate(blendShape: blendShape)
         )

@@ -430,6 +430,7 @@ public final class AvatarWebCamera {
                 translation: result.headTranslation,
                 rotationEuler: result.headRotationEuler,
                 blendShape: result.blendShape,
+                gazeScale: .shapes,
                 useEyeTracking: useEyeTracking,
                 vowel: VowelEstimator.estimate(blendShape: result.blendShape)
             ), mode: .blendShape)
