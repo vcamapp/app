@@ -31,6 +31,19 @@ final class MotionLibraryTests {
     }
 
     @Test
+    func rendererDecidesTheBuiltInLoopDefaults() throws {
+        let library = makeLibrary()
+        library.loopsBuiltInMotionByDefault = { $0 == "bye" }
+        let (bye, hi) = (MotionID.builtIn(name: "bye").rawValue, MotionID.builtIn(name: "hi").rawValue)
+
+        #expect(library.isLoopEnabled(for: bye, trigger: .api) == true)
+        #expect(library.isLoopEnabled(for: hi, trigger: .shortcut) == false)
+
+        try library.setLoopEnabled(false, for: bye)
+        #expect(library.isLoopEnabled(for: bye, trigger: .api) == false)
+    }
+
+    @Test
     func explicitBuiltInLoopSettingIsSharedAcrossTriggers() throws {
         let library = makeLibrary()
         let motionID = MotionID.builtIn(name: "hi").rawValue

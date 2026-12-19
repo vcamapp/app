@@ -22,6 +22,10 @@ public final class MotionLibrary {
     /// Session-scoped loop settings of built-in motions (not persisted)
     private var builtInLoopStates: [String: Bool] = [:]
 
+    /// Set by a renderer whose built-in motions are each made to loop or to play once, by the motion's name.
+    /// nil where a motion can be played either way alike
+    public var loopsBuiltInMotionByDefault: ((String) -> Bool)?
+
     public var converters: [MotionFileConverter] = []
 
     public var importableFileExtensions: [String] {
@@ -64,9 +68,9 @@ public final class MotionLibrary {
         switch MotionID(rawValue: motionID) {
         case .imported(let id):
             store.record(id: id)?.isLoop ?? false
-        case .builtIn:
+        case .builtIn(let name):
             // Shortcuts default to loop because they act as a start / stop toggle
-            builtInLoopStates[motionID] ?? (trigger == .shortcut)
+            builtInLoopStates[motionID] ?? loopsBuiltInMotionByDefault?(name) ?? (trigger == .shortcut)
         case nil:
             false
         }
