@@ -68,6 +68,13 @@ public final class AvatarWebCamera {
     /// Whether the tracking configuration wants the camera, so a failed start can be retried
     private var isCameraRequested = false
 
+    private let frameThrottle = FrameThrottle()
+    private var throttleTask: Task<Void, Never>?
+    /// The longest interval the face tracking follows without taking it for an interruption
+    private static let unwatchedFrameInterval: TimeInterval = 0.1
+    /// Switching between windows for a moment keeps the full rate
+    private static let throttleDelay = Duration.seconds(5)
+
     public init() {
         cameraSession = CameraSession(initialFPS: Int(UserDefaults.standard.value(for: .cameraFps)))
         handTracking.setConfigurationChangeHandler { [weak self] in
@@ -187,7 +194,7 @@ public final class AvatarWebCamera {
             UserDefaults.standard.set(actualFPS, for: .cameraFps)
             setActiveDevice(resolved)
             let configuration = makeConfigurationSnapshot()
-            let handler = Self.makeFrameHandler(frameStream: stream, configuration: configuration)
+            let handler = Self.makeFrameHandler(frameStream: stream, throttle: frameThrottle, configuration: configuration)
             await cameraSession.setFrameHandler(handler, revision: configuration.revision)
             await pipeline.start()
             try await cameraSession.start()
@@ -319,6 +326,21 @@ public final class AvatarWebCamera {
         }
     }
 
+    /// Tracking runs at a lower rate once nobody has seen the avatar for a while, and returns to the full one at once
+    public func setAvatarWatched(_ isWatched: Bool) {
+        throttleTask?.cancel()
+        throttleTask = nil
+        guard !isWatched else {
+            frameThrottle.setMinimumInterval(nil)
+            return
+        }
+        throttleTask = Task { [frameThrottle] in
+            try? await Task.sleep(for: Self.throttleDelay)
+            guard !Task.isCancelled else { return }
+            frameThrottle.setMinimumInterval(Self.unwatchedFrameInterval)
+        }
+    }
+
     private var currentCaptureDeviceID: String? {
         UserDefaults.standard.value(for: .captureDeviceId)
     }
@@ -337,7 +359,7 @@ public final class AvatarWebCamera {
 
     private func scheduleVisionConfigurationUpdate(_ configuration: VisionTrackingConfigurationSnapshot) {
         guard state == .starting || state == .running, let stream = activePipeline?.stream else { return }
-        let handler = Self.makeFrameHandler(frameStream: stream, configuration: configuration)
+        let handler = Self.makeFrameHandler(frameStream: stream, throttle: frameThrottle, configuration: configuration)
         Task { [cameraSession] in
             await cameraSession.setFrameHandler(handler, revision: configuration.revision)
         }
@@ -357,10 +379,14 @@ public final class AvatarWebCamera {
 
     private nonisolated static func makeFrameHandler(
         frameStream: VisionFrameStream,
+        throttle: FrameThrottle,
         configuration: VisionTrackingConfigurationSnapshot
     ) -> CameraFrameHandler {
         { frame in
             guard configuration.needsVisionProcessing else { return }
+            // A diagnostics recording is meant to show the tracking as it usually runs
+            guard throttle.passes(frameAt: frame.sampleBuffer.value.presentationTimeStamp.seconds)
+                    || TrackingTraceRecorder.shared.isRecording else { return }
             frameStream.yield(VisionFrame(
                 sampleBuffer: frame.sampleBuffer,
                 captureSize: frame.captureSize,
