@@ -65,6 +65,10 @@ public final class VCamSystem {
             }
             // Runs for every build: connecting only requires an already installed virtual camera
             VirtualCamera.backend?.start()
+            // Only changes are told, and an app may have been reading the camera since before this one launched
+            if let backend = VirtualCamera.backend, backend.consumerCount > 0 {
+                FrameOutputActivity.shared.isVirtualCameraStreaming = true
+            }
         }
     }
 
