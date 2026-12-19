@@ -135,13 +135,20 @@ public final class MacWindowManager {
         openWindows[key] = window
 
         let observer = NotificationObserver()
-        observer.value = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+        observer.value = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self, weak window] _ in
             MainActor.assumeIsolated {
                 self?.openWindows.removeValue(forKey: key)
                 if let token = observer.value {
                     NotificationCenter.default.removeObserver(token)
                 }
                 onClose?()
+                // The content holds its window through the environment, and AppKit can keep a closed window with its toolbar,
+                // so what the content runs would go on. Both are let go of later because the content itself may be what is
+                // closing the window
+                Task {
+                    window?.contentView = nil
+                    window?.toolbar = nil
+                }
             }
         }
     }
