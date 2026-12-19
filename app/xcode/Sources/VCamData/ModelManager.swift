@@ -68,6 +68,11 @@ public final class ModelManager {
         return item
     }
 
+    /// The model whose setup is stored in `directory`
+    public func model(withSetupDirectory directory: URL) -> ModelItem? {
+        modelItems.first { Models.setupDirectory(forModelAt: $0.model.modelURL) == directory }
+    }
+
     public func setLastLoadedModel(_ model: ModelItem) throws {
         // Restoring on launch re-selects the persisted model; skip the disk write then
         guard lastLoadedModelId != model.id else { return }

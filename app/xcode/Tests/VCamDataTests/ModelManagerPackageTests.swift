@@ -96,6 +96,20 @@ final class ModelManagerPackageTests {
         #expect(stacked.unicodeScalars.count <= 400)
     }
 
+    /// The renderer names the model it has loaded by its setup directory, before that model becomes the last loaded one
+    @Test
+    func aModelIsFoundByItsSetupDirectory() throws {
+        let models = (0..<2).map { _ in
+            let id = UUID()
+            return Models.Model(id: id, name: id.uuidString, type: .vrm, createdAt: .now)
+        }
+        let manager = ModelManager(models: models, lastLoadedModelId: models[0].id)
+        let directory = try #require(Models.setupDirectory(forModelAt: models[1].modelURL))
+
+        #expect(manager.model(withSetupDirectory: directory)?.id == models[1].id)
+        #expect(manager.model(withSetupDirectory: root) == nil)
+    }
+
     private func makeSource(named name: String = "a.vcamavatar") throws -> URL {
         let source = root.appending(path: name)
         try Data().write(to: source)
