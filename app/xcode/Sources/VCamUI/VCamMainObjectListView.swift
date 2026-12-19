@@ -111,9 +111,9 @@ private struct VCamMainObjectListAddButton: View {
 
     var body: some View {
         Menu {
-            if let url = pasteboard.imageURL {
+            if pasteboard.hasImage {
                 Button {
-                    AddableSceneObject.addImageOrVideo(url: url)
+                    AddableSceneObject.addImageFromPasteboard()
                 } label: {
                     Image(systemName: "photo")
                     Text(.clipboard)

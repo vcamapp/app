@@ -10,7 +10,7 @@ public final class PasteboardObserver {
 
     private let pasteboard: NSPasteboard = .general
 
-    public private(set) var imageURL: URL?
+    public private(set) var hasImage = false
 
     private init() {
         observe()
@@ -27,7 +27,7 @@ public final class PasteboardObserver {
             guard let self else { return }
             if self.lastChangeCount != self.pasteboard.changeCount {
                 self.lastChangeCount = self.pasteboard.changeCount
-                try? self.updateState()
+                self.hasImage = self.pasteboard.canReadObject(forClasses: [NSImage.self])
             }
         }
     }
@@ -37,20 +37,18 @@ public final class PasteboardObserver {
         timer = nil
     }
 
-    private func updateState() throws {
-        let classes = [NSImage.self]
-        imageURL = nil
-        guard pasteboard.canReadObject(forClasses: classes, options: [:]) else {
-            return
-        }
+    /// The image as a file. Encoding a large one takes hundreds of milliseconds, so it runs off the main actor,
+    /// and only once the image is asked for
+    func writeImage() async throws -> URL? {
+        guard let image = pasteboard.readObjects(forClasses: [NSImage.self])?.first as? NSImage else { return nil }
+        let url = URL.temporaryDirectory.appending(path: "vcam_clipboard.png")
+        try await Self.write(image, to: url)
+        return url
+    }
 
-        let objectsToPaste = pasteboard.readObjects(forClasses: classes, options: [:]) ?? []
-
-        if let image = objectsToPaste.first as? NSImage {
-            let url = URL.temporaryDirectory.appending(path: "vcam_clipboard.png")
-            try image.writeAsPNG(to: url)
-            imageURL = url
-        }
+    @concurrent
+    private nonisolated static func write(_ image: sending NSImage, to url: URL) async throws {
+        try image.writeAsPNG(to: url)
     }
 }
 

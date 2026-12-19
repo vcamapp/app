@@ -74,6 +74,17 @@ enum AddableSceneObject: Int, CaseIterable {
         }
     }
 
+    static func addImageFromPasteboard() {
+        Task {
+            do {
+                guard let url = try await PasteboardObserver.shared.writeImage() else { return }
+                addImageOrVideo(url: url)
+            } catch {
+                VCamAlert.showError(title: String(localized: .failedToAddImage), message: error.localizedDescription)
+            }
+        }
+    }
+
     func perform() {
         let objectManager = SceneObjectManager.shared
         switch self {
