@@ -116,8 +116,8 @@ struct SceneObjectAPIHandler {
     }
 
     private static func placementChange(_ placement: ObjectPlacementUpdate) throws -> SceneObjectControl.PlacementChange {
-        for value in [placement.x, placement.y, placement.width].compactMap(\.self) where !value.isFinite {
-            throw TextStyleMapping.invalidParameter("placement", "expected finite numbers")
+        for value in [placement.x, placement.y, placement.width].compactMap(\.self) where !value.isInAPIRange {
+            throw TextStyleMapping.invalidParameter("placement", "expected numbers \(Double.apiRangeExpectation)")
         }
         if let width = placement.width, width <= 0 {
             throw TextStyleMapping.invalidParameter("width", "expected a positive number")
@@ -217,8 +217,8 @@ struct SceneObjectAPIHandler {
     }
 
     func setSubtitleStyle(preset: String?, style: TextStyle?, placement: SubtitlePlacement?, animation: ControlAnimation?) async throws {
-        for value in [placement?.x, placement?.bottomY, placement?.size].compactMap(\.self) where !value.isFinite {
-            throw TextStyleMapping.invalidParameter("placement", "expected finite numbers")
+        for value in [placement?.x, placement?.bottomY, placement?.size].compactMap(\.self) where !value.isInAPIRange {
+            throw TextStyleMapping.invalidParameter("placement", "expected numbers \(Double.apiRangeExpectation)")
         }
         if let size = placement?.size, size <= 0 {
             throw TextStyleMapping.invalidParameter("size", "expected a positive number")
@@ -282,7 +282,7 @@ struct SceneObjectAPIHandler {
 
     func updateVideo(objectId: Int, isPlaying: Bool?, time: Double?, isLooping: Bool?, isMuted: Bool?) async throws -> VideoState {
         let id = try Self.objectID(objectId)
-        if let time, !time.isFinite || time < 0 {
+        if let time, !time.isInAPIRange || time < 0 {
             throw TextStyleMapping.invalidParameter("time", "expected a non-negative number of seconds")
         }
         return try await withProvider { provider in

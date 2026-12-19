@@ -89,7 +89,7 @@ struct PoseAPIHandler {
 
     /// JSON-RPC reports a wrong shape as invalid params rather than as an application error.
     private static func vector(_ values: [Double], of name: String) throws -> SIMD3<Float> {
-        guard values.count == 3, values.allSatisfy(\.isFinite) else {
+        guard values.count == 3, values.allSatisfy(\.isInAPIRange) else {
             throw TextStyleMapping.invalidParameter(name, "expected 3 numbers")
         }
         return SIMD3(Float(values[0]), Float(values[1]), Float(values[2]))
@@ -116,7 +116,7 @@ struct PoseAPIHandler {
     }
 
     private static func unitWeight(_ value: Double, of name: String) throws -> Float {
-        guard value.isFinite, (0...1).contains(value) else {
+        guard value.isInAPIRange, (0...1).contains(value) else {
             throw TextStyleMapping.invalidParameter(name, "expected a number from 0 to 1")
         }
         return Float(value)

@@ -157,17 +157,17 @@ enum TextStyleMapping {
     }
 
     private static func finite(_ value: Double, of name: String) throws -> Double {
-        guard value.isFinite else { throw invalidParameter(name, "expected a finite number") }
+        guard value.isInAPIRange else { throw invalidParameter(name, "expected a number \(Double.apiRangeExpectation)") }
         return value
     }
 
     private static func positive(_ value: Double, of name: String) throws -> Double {
-        guard value.isFinite, value > 0 else { throw invalidParameter(name, "expected a positive number") }
+        guard value.isInAPIRange, value > 0 else { throw invalidParameter(name, "expected a positive number") }
         return value
     }
 
     private static func nonNegative(_ value: Double, of name: String) throws -> Double {
-        guard value.isFinite, value >= 0 else { throw invalidParameter(name, "expected a non-negative number") }
+        guard value.isInAPIRange, value >= 0 else { throw invalidParameter(name, "expected a non-negative number") }
         return value
     }
 }

@@ -252,6 +252,9 @@ struct VCamAPIServiceTests {
         InvalidParams(name: "A duration out of range", method: "camera.adjust", params: #"{"zoom": 1, "duration": 61}"#),
         InvalidParams(name: "A duration out of range", method: "object.update", params: #"{"objectId": 1, "placement": {"x": 0}, "duration": -1}"#),
         InvalidParams(name: "A duration out of range", method: "object.update", params: #"{"objectId": 1, "placement": {"x": 0}, "duration": 61}"#),
+        InvalidParams(name: "A placement beyond 32-bit floats", method: "object.update", params: #"{"objectId": 1, "placement": {"x": 1e300}}"#),
+        InvalidParams(name: "A pan beyond 32-bit floats", method: "camera.adjust", params: #"{"panX": 1e300}"#),
+        InvalidParams(name: "A position beyond 32-bit floats", method: "camera.set", params: #"{"position": [1e300, 0, 0]}"#),
         InvalidParams(name: "An impossible time", method: "video.update", params: #"{"objectId": 8, "time": -1}"#),
     ])
     private func invalidParamsAreRejected(_ request: InvalidParams) async throws {

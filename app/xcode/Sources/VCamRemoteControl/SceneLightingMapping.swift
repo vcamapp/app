@@ -3,8 +3,8 @@ import VCamEntity
 /// Converts between the public lighting and the persisted one
 enum SceneLightingMapping {
     static func lighting(_ lighting: SceneLighting) throws -> VCamScene.Lighting {
-        for value in [lighting.azimuth, lighting.elevation, lighting.shadow] where !value.isFinite {
-            throw TextStyleMapping.invalidParameter("lighting", "expected finite numbers")
+        for value in [lighting.azimuth, lighting.elevation, lighting.shadow] where !value.isInAPIRange {
+            throw TextStyleMapping.invalidParameter("lighting", "expected numbers \(Double.apiRangeExpectation)")
         }
         guard (0...1).contains(lighting.shadow) else {
             throw TextStyleMapping.invalidParameter("shadow", "expected a number from 0 to 1")
@@ -39,7 +39,7 @@ enum SceneLightingMapping {
     }
 
     private static func intensity(_ value: Double) throws -> Float {
-        guard value.isFinite, value >= 0 else {
+        guard value.isInAPIRange, value >= 0 else {
             throw TextStyleMapping.invalidParameter("intensity", "expected a non-negative number")
         }
         return Float(value)

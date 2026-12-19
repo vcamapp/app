@@ -489,8 +489,8 @@ package struct VCamAPIService: VCamHandler {
     @MainActor
     package func cameraAdjust(panX: Double?, panY: Double?, orbitX: Double?, orbitY: Double?, zoom: Double?, duration: Double?, easing: AnimationEasing?) async throws -> Bool {
         let amounts = [panX, panY, orbitX, orbitY].map { $0 ?? 0 }
-        guard amounts.allSatisfy(\.isFinite) else {
-            throw TextStyleMapping.invalidParameter("camera", "expected finite numbers")
+        guard amounts.allSatisfy(\.isInAPIRange) else {
+            throw TextStyleMapping.invalidParameter("camera", "expected numbers \(Double.apiRangeExpectation)")
         }
         let zoom = zoom ?? 1
         guard (0.1...10).contains(zoom) else {
@@ -533,8 +533,8 @@ package struct VCamAPIService: VCamHandler {
     }
 
     private static func vector(_ values: [Double], name: String) throws -> SIMD3<Float> {
-        guard values.count == 3, values.allSatisfy(\.isFinite) else {
-            throw TextStyleMapping.invalidParameter(name, "expected three finite numbers")
+        guard values.count == 3, values.allSatisfy(\.isInAPIRange) else {
+            throw TextStyleMapping.invalidParameter(name, "expected three numbers \(Double.apiRangeExpectation)")
         }
         return SIMD3(Float(values[0]), Float(values[1]), Float(values[2]))
     }
