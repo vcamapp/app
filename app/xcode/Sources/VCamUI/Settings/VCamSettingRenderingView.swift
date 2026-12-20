@@ -33,7 +33,7 @@ public struct VCamSettingRenderingView: View {
             }
 
             ValueEditField(.fpsScreen, value: $state.fps, type: .slider(10...60), precision: .fractionLength(0))
-                .disabled(uniState.useVSync)
+                .disabled(RenderingFeature.supported.contains(.vSync) && uniState.useVSync)
 
             VCamSettingAvatarAppearanceView.make()
         }
