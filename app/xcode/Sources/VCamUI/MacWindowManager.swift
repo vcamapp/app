@@ -14,6 +14,9 @@ public protocol MacWindow: View {
     var windowTitle: String { get }
     /// The window chrome driven by the view's SwiftUI modifiers, such as `toolbar` and `navigationTitle`
     var sceneBridgingOptions: NSHostingSceneBridgingOptions { get }
+    /// Animates the window frame along with the content when the content changes its own size, as a form does when rows come and go.
+    /// The content must decide its own width and height
+    var animatesContentSize: Bool { get }
     func configureWindow(_ window: NSWindow) -> NSWindow
 }
 
@@ -21,6 +24,8 @@ public extension MacWindow {
     /// `NSHostingView` bridges nothing by default, which silently drops every `toolbar`.
     /// A view without toolbar content gets no toolbar from this
     var sceneBridgingOptions: NSHostingSceneBridgingOptions { .toolbars }
+
+    var animatesContentSize: Bool { false }
 
     func configureWindow(_ window: NSWindow) -> NSWindow {
         window
@@ -120,12 +125,17 @@ public final class MacWindowManager {
             )
 
             window.isReleasedWhenClosed = false
-            let hostingView = NSHostingView(
-                rootView: WindowContainer(content: windowView, nsWindow: window)
-                    .rootView()
-            )
-            hostingView.sceneBridgingOptions = windowView.sceneBridgingOptions
-            window.contentView = hostingView
+            let rootView = WindowContainer(content: windowView, nsWindow: window).rootView()
+            if windowView.animatesContentSize {
+                let contentView = ContentSizeHostingView(rootView: rootView, sceneBridgingOptions: windowView.sceneBridgingOptions)
+                contentView.onContentSizeChange = { [weak window] in window?.followContentSize($0) }
+                contentView.measure()
+                window.contentView = contentView
+            } else {
+                let hostingView = NSHostingView(rootView: rootView)
+                hostingView.sceneBridgingOptions = windowView.sceneBridgingOptions
+                window.contentView = hostingView
+            }
             window.title = windowView.windowTitle
             window.center()
             return window
@@ -185,4 +195,23 @@ private struct WindowContainer<Content: View>: View {
 @MainActor
 private final class NotificationObserver {
     var value: (any NSObjectProtocol)?
+}
+
+private extension NSWindow {
+    /// Moves the bottom edge to fit the content, keeping the top edge in place
+    func followContentSize(_ size: CGSize) {
+        // The content sits below the title bar, which the full size content view covers too
+        let titleBarHeight = frame.height - contentLayoutRect.maxY
+        var newFrame = frameRect(forContentRect: CGRect(origin: .zero, size: CGSize(width: size.width, height: size.height + titleBarHeight)))
+        newFrame.origin = CGPoint(x: frame.minX, y: frame.maxY - newFrame.height)
+        guard newFrame != frame else { return }
+
+        if isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.animate(.default) {
+                animator().setFrame(newFrame, display: true)
+            }
+        } else {
+            setFrame(newFrame, display: true)
+        }
+    }
 }

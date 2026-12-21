@@ -42,7 +42,7 @@ public struct VCamMainToolbar: View {
                     Image(systemName: "sun.max.fill")
                 }
                 // Opens toward the sidebar so the preview stays visible while the light is matched to it
-                .popover(isPresented: $isLightingPopover, arrowEdge: .leading) {
+                .contentSizedPopover(isPresented: $isLightingPopover, arrowEdge: .leading) {
                     makeAvatarLightingPopover()
                 }
             }
@@ -53,7 +53,7 @@ public struct VCamMainToolbar: View {
                 } label: {
                     Image(systemName: "chair.fill")
                 }
-                .popover(isPresented: $isPosturePopover, arrowEdge: .leading) {
+                .contentSizedPopover(isPresented: $isPosturePopover, arrowEdge: .leading) {
                     makeAvatarPosturePopover()
                 }
             }
@@ -64,7 +64,7 @@ public struct VCamMainToolbar: View {
                 } label: {
                     Image(systemName: "eyeglasses")
                 }
-                .popover(isPresented: $isAccessoryPopover, arrowEdge: .leading) {
+                .contentSizedPopover(isPresented: $isAccessoryPopover, arrowEdge: .leading) {
                     makeAvatarAccessoryPopover()
                 }
             }
