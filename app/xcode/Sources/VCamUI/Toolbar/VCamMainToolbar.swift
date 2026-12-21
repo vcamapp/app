@@ -9,10 +9,13 @@ public struct VCamMainToolbar: View {
     @MainActor public static var makeAvatarLightingPopover: (() -> AnyView)?
     /// Set only by renderers that pose the avatar's body per scene; the button is hidden otherwise
     @MainActor public static var makeAvatarPosturePopover: (() -> AnyView)?
+    /// Set only by renderers that put accessories on the avatar; the button is hidden otherwise
+    @MainActor public static var makeAvatarAccessoryPopover: (() -> AnyView)?
 
     @State private var isPhotoPopover = false
     @State private var isLightingPopover = false
     @State private var isPosturePopover = false
+    @State private var isAccessoryPopover = false
     @State private var isEmojiPickerPopover = false
     @State private var isMotionPickerPopover = false
     @State private var isBlendShapePickerPopover = false
@@ -52,6 +55,17 @@ public struct VCamMainToolbar: View {
                 }
                 .popover(isPresented: $isPosturePopover, arrowEdge: .leading) {
                     makeAvatarPosturePopover()
+                }
+            }
+
+            if let makeAvatarAccessoryPopover = Self.makeAvatarAccessoryPopover {
+                Item(.accessories) {
+                    isAccessoryPopover.toggle()
+                } label: {
+                    Image(systemName: "eyeglasses")
+                }
+                .popover(isPresented: $isAccessoryPopover, arrowEdge: .leading) {
+                    makeAvatarAccessoryPopover()
                 }
             }
 
