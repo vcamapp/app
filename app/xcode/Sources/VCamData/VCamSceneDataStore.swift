@@ -208,7 +208,10 @@ extension VCamSceneDataStore {
                 // It stays registered so the next launch retries it.
                 let directoryExists = FileManager.default.fileExists(at: URL.sceneRoot(sceneId: id))
                 Logger.log("Scene \(id) not loaded, its directory exists: \(directoryExists)")
-                Logger.error(error)
+                // Versions up to 0.14.4 registered new scenes without saving them, so an ID without even a directory lost nothing
+                if directoryExists {
+                    Logger.error(error)
+                }
                 if FileManager.default.fileExists(at: dataStore.sceneURL) {
                     validIds.append(id)
                 }
