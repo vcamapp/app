@@ -3,11 +3,14 @@ import VRoidSDK
 
 public struct VRoidHubSignInView: View {
     let session: VRoidHubSession
+    /// Called when a sign-in attempt ends, with the error unless it succeeded
+    let onFinished: ((any Error)?) -> Void
 
     @State private var signInFailed = false
 
-    public init(session: VRoidHubSession) {
+    public init(session: VRoidHubSession, onFinished: @escaping ((any Error)?) -> Void = { _ in }) {
         self.session = session
+        self.onFinished = onFinished
     }
 
     private var isSigningIn: Bool {
@@ -48,10 +51,13 @@ public struct VRoidHubSignInView: View {
         Task {
             do {
                 try await session.signIn()
-            } catch VRoidHubError.authenticationCancelled {
-                // Closing the browser is not an error
+                onFinished(nil)
             } catch {
-                signInFailed = true
+                // Closing the browser is not worth an alert
+                if case VRoidHubError.authenticationCancelled = error {} else {
+                    signInFailed = true
+                }
+                onFinished(error)
             }
         }
     }
