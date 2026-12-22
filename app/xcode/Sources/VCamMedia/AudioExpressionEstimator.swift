@@ -6,6 +6,8 @@ import Synchronization
 
 private final class ExpressionAnalyzerState: Sendable {
     private struct State: @unchecked Sendable {
+        var format: AVAudioFormat?
+        /// Loads the classifier when made, so it waits for the first buffer to analyze
         var analyzer: SNAudioStreamAnalyzer?
         var previousSampleTime = Date()
     }
@@ -13,35 +15,49 @@ private final class ExpressionAnalyzerState: Sendable {
     private let state = Mutex(State())
     private let inversedFps: Double = 1 / 8
 
-    func configure(format: AVAudioFormat, observer: any SNResultsObserving) {
+    func configure(format: AVAudioFormat) {
         state.withLock { state in
-            state.analyzer = SNAudioStreamAnalyzer(format: format)
-            do {
-                let request = try SNClassifySoundRequest(classifierIdentifier: .version1)
-                request.windowDuration = CMTimeMakeWithSeconds(0.5, preferredTimescale: 48_000)
-                request.overlapFactor = 0.9
-                try state.analyzer?.add(request, withObserver: observer)
-            } catch {
-                // Silently fail if sound classification is unavailable
-            }
+            state.format = format
+            state.analyzer = nil
         }
     }
 
     func reset() {
         state.withLock { state in
+            state.format = nil
             state.analyzer = nil
             state.previousSampleTime = Date()
         }
     }
 
-    func analyzeIfNeeded(buffer: AVAudioPCMBuffer, sampleTime: AVAudioFramePosition) {
+    /// Drops the audio heard so far, which would otherwise count for the next result however late it comes
+    func discardAnalyzer() {
+        state.withLock { $0.analyzer = nil }
+    }
+
+    func analyzeIfNeeded(buffer: AVAudioPCMBuffer, sampleTime: AVAudioFramePosition, observer: any SNResultsObserving) {
         state.withLock { state in
-            guard let analyzer = state.analyzer else { return }
+            guard let format = state.format else { return }
             guard Date().timeIntervalSince(state.previousSampleTime) >= inversedFps else { return }
 
+            let analyzer = state.analyzer ?? Self.makeAnalyzer(format: format, observer: observer)
+            state.analyzer = analyzer
             analyzer.analyze(buffer, atAudioFramePosition: sampleTime)
             state.previousSampleTime = Date()
         }
+    }
+
+    private static func makeAnalyzer(format: AVAudioFormat, observer: any SNResultsObserving) -> SNAudioStreamAnalyzer {
+        let analyzer = SNAudioStreamAnalyzer(format: format)
+        do {
+            let request = try SNClassifySoundRequest(classifierIdentifier: .version1)
+            request.windowDuration = CMTimeMakeWithSeconds(0.5, preferredTimescale: 48_000)
+            request.overlapFactor = 0.9
+            try analyzer.add(request, withObserver: observer)
+        } catch {
+            // Silently fail if sound classification is unavailable
+        }
+        return analyzer
     }
 }
 
@@ -53,12 +69,16 @@ public final class AudioExpressionEstimator: NSObject, Sendable {
         super.init()
     }
 
+    /// Nothing is analyzed while there is no handler
     public func setOnUpdate(_ handler: (@Sendable (FacialExpression) -> Void)?) {
         callbackState.setOnUpdate(handler)
+        if handler == nil {
+            analyzerState.discardAnalyzer()
+        }
     }
 
     public func configure(format: AVAudioFormat) {
-        analyzerState.configure(format: format, observer: self)
+        analyzerState.configure(format: format)
     }
 
     public func reset() {
@@ -67,12 +87,17 @@ public final class AudioExpressionEstimator: NSObject, Sendable {
 
     /// Rate-limited to about 8 times a second
     public func analyze(buffer: AVAudioPCMBuffer, time: AVAudioTime) {
-        analyzerState.analyzeIfNeeded(buffer: buffer, sampleTime: time.sampleTime)
+        guard callbackState.hasHandler else { return }
+        analyzerState.analyzeIfNeeded(buffer: buffer, sampleTime: time.sampleTime, observer: self)
     }
 }
 
 private final class CallbackState: Sendable {
     private let onUpdate = Mutex<(@Sendable (FacialExpression) -> Void)?>(nil)
+
+    var hasHandler: Bool {
+        onUpdate.withLock { $0 != nil }
+    }
 
     func setOnUpdate(_ handler: (@Sendable (FacialExpression) -> Void)?) {
         onUpdate.withLock { $0 = handler }
