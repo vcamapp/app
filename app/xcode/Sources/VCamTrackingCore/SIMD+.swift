@@ -35,7 +35,7 @@ public extension simd_float4x4 {
 
 public extension simd_quatf {
     /// Euler angles in radians (x: pitch, y: yaw, z: roll), applied yaw then pitch then roll about
-    /// the intrinsic axes to match how the engine composes them. `eulerAngles()` must decompose in
+    /// the intrinsic axes to match how the engine composes them. `eulerRadians()` must decompose in
     /// the same order, or roll leaks into pitch as yaw grows.
     @inlinable init(_ radianAngles: SIMD3<Float>) {
         self = simd_quatf(angle: radianAngles.y, axis: SIMD3(0, 1, 0))
@@ -43,16 +43,16 @@ public extension simd_quatf {
             * simd_quatf(angle: radianAngles.z, axis: SIMD3(0, 0, 1))
     }
 
-    /// The inverse of `init(_:)`, in degrees. Straight up or down (±90° pitch) leaves yaw and roll
-    /// on the same axis, so the whole rotation goes to yaw.
-    @inlinable func eulerAngles() -> SIMD3<Float> {
+    /// The inverse of `init(_:)`. Straight up or down (±90° pitch) leaves yaw and roll on the same
+    /// axis, so the whole rotation goes to yaw.
+    @inlinable func eulerRadians() -> SIMD3<Float> {
         let q = simd_normalize(self)
         let x = q.imag.x, y = q.imag.y, z = q.imag.z, w = q.real
         let sinPitch = 2 * (w * x - y * z)
         let pitch: Float
         let yaw: Float
         let roll: Float
-        if abs(sinPitch) > 0.9999 {
+        if abs(sinPitch) > 0.999999 {
             pitch = copysign(.pi / 2, sinPitch)
             yaw = atan2(2 * (w * y - x * z), 1 - 2 * (y * y + z * z))
             roll = 0
@@ -61,7 +61,12 @@ public extension simd_quatf {
             yaw = atan2(2 * (w * y + x * z), 1 - 2 * (x * x + y * y))
             roll = atan2(2 * (w * z + x * y), 1 - 2 * (x * x + z * z))
         }
-        return SIMD3(pitch, yaw, roll) * (180 / .pi)
+        return SIMD3(pitch, yaw, roll)
+    }
+
+    /// `eulerRadians()` in degrees
+    @inlinable func eulerAngles() -> SIMD3<Float> {
+        eulerRadians() * (180 / .pi)
     }
 
     /// The shortest rotation to `other` in radians. `(inverse * other).angle` reports nearly 2π for
