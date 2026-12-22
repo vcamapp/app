@@ -393,8 +393,7 @@ extension SceneObjectManager {
         RenderTextureManager.shared.removeAll()
         AvatarBackends.current.removeAllWinds()
 
-        var availableContent: SCShareableContent?
-        var availableContentError: (any Error)?
+        var availableContent: Result<SCShareableContent, any Error>?
 
         for object in objects {
             switch object.type {
@@ -408,21 +407,21 @@ extension SceneObjectManager {
                 continue
             case let .screen(id, state):
                 do {
-                    if availableContent == nil, availableContentError == nil {
+                    let content: Result<SCShareableContent, any Error>
+                    if let availableContent {
+                        content = availableContent
+                    } else {
                         do {
-                            availableContent = try await ScreenRecorder.availableContent()
+                            content = .success(try await ScreenRecorder.availableContent())
                         } catch {
-                            availableContentError = error
+                            content = .failure(error)
                         }
+                        availableContent = content
                     }
-                    if let availableContentError {
-                        throw availableContentError
-                    }
-                    guard let availableContent else { continue }
                     let recorder = try await ScreenRecorder.create(
                         id: id,
                         screenCapture: state,
-                        availableContent: availableContent
+                        availableContent: content.get()
                     )
                     guard generation == loadGeneration else { return }
                     // Removed while its capture was being set up
@@ -547,7 +546,7 @@ extension SceneObjectManager {
 
     private static func screenType(of recorder: ScreenRecorder, texture: VCamScene.RenderTexture) -> VCamScene.ObjectType? {
         guard let config = recorder.captureConfig, let screenId = config.id else { return nil }
-        return .screen(id: screenId, state: .init(captureType: config.captureType.type, texture: texture))
+        return .screen(id: screenId, state: .init(captureType: config.captureType, texture: texture))
     }
 
     @discardableResult

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import ScreenCaptureKit
 import Combine
+import VCamEntity
 
 @MainActor
 public func showScreenRecorderPreferenceView(capture: @escaping (ScreenRecorder) -> Void) {
@@ -137,9 +138,9 @@ private struct ScreenRecorderConfigForm: View {
         Form {
             Picker(.captureType, selection: $captureConfig.captureType) {
                 Text(.entireDisplay)
-                    .tag(ScreenRecorder.CaptureType.display)
+                    .tag(VCamScene.ScreenCapture.CaptureType.display)
                 Text(.independentWindow)
-                    .tag(ScreenRecorder.CaptureType.independentWindow)
+                    .tag(VCamScene.ScreenCapture.CaptureType.window)
             }
 
             switch captureConfig.captureType {
@@ -151,7 +152,7 @@ private struct ScreenRecorderConfigForm: View {
                     }
                 }
 
-            case .independentWindow:
+            case .window:
                 Picker(.window, selection: $captureConfig.window) {
                     ForEach(windows) { window in
                         Text(window.displayName)

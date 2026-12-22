@@ -1,25 +1,14 @@
 import ScreenCaptureKit
 import VCamBridge
 import VCamEntity
+import VCamLogger
 
 @MainActor
 @Observable
 public final class ScreenRecorder: NSObject {
-    public enum CaptureType {
-        case independentWindow
-        case display
-
-        init(type: VCamScene.ScreenCapture.CaptureType) {
-            switch type {
-            case .window: self = .independentWindow
-            case .display: self = .display
-            }
-        }
-    }
-
     public struct CaptureConfiguration: Equatable {
         public init(
-            captureType: ScreenRecorder.CaptureType = .display,
+            captureType: VCamScene.ScreenCapture.CaptureType = .display,
             display: SCDisplay? = nil,
             window: SCWindow? = nil,
             capturesVideo: Bool = true,
@@ -34,7 +23,7 @@ public final class ScreenRecorder: NSObject {
             self.minimumFrameInterval = minimumFrameInterval
         }
 
-        public var captureType: CaptureType
+        public var captureType: VCamScene.ScreenCapture.CaptureType
         public var display: SCDisplay?
         public var window: SCWindow?
         public var capturesVideo: Bool
@@ -43,7 +32,7 @@ public final class ScreenRecorder: NSObject {
 
         public var id: String? {
             switch captureType {
-            case .independentWindow:
+            case .window:
                 return window?.persistentID
             case .display:
                 return display?.id
@@ -96,7 +85,6 @@ public final class ScreenRecorder: NSObject {
     // Stale frames have no value for rendering, so only the newest one reaches the main actor
     private let videoFrameRelay = LatestValueMainActorRelay<CapturedFrame>()
 
-    @MainActor
     @ObservationIgnored public var size: CGSize {
         guard let config = captureConfig else {
             return .init(width: 1024, height: 640)
@@ -116,21 +104,41 @@ public final class ScreenRecorder: NSObject {
 
     @ObservationIgnored public var filter: ImageFilter?
 
-    @MainActor @ObservationIgnored private(set) var latestFrame: CapturedFrame?
-    @MainActor private(set) var error: (any Error)?
-    @MainActor private(set) var isRecording = false
+    @ObservationIgnored private(set) var latestFrame: CapturedFrame?
+    private(set) var error: (any Error)?
+    private(set) var isRecording = false
 
     @ObservationIgnored public private(set) var captureConfig: CaptureConfiguration?
     @ObservationIgnored private var stream: SCStream?
+    @ObservationIgnored private var lastStreamOperation: Task<Void, any Error>?
+    @ObservationIgnored private var isObjectHidden = false
+    @ObservationIgnored private var isOutputWatched = true
     private let videoSampleBufferQueue = DispatchQueue(label: "com.github.tattn.vcam.queue.screenrecorder.video")
     private let audioSampleBufferQueue = DispatchQueue(label: "com.github.tattn.vcam.queue.screenrecorder.audio")
 
+    /// Runs after every operation asked for before. Overlapping ones could reach the stream while it starts over, or leave
+    /// it with an older configuration than the last one asked for
+    private func performOnStream(_ operation: @escaping @MainActor () async throws -> Void) async throws {
+        let previous = lastStreamOperation
+        let task = Task {
+            _ = await previous?.result
+            try await operation()
+        }
+        lastStreamOperation = task
+        try await task.value
+    }
+
     /// - Parameter availableContent: The content the caller has just fetched, which saves fetching it again
-    @MainActor
     public func startCapture(with captureConfig: CaptureConfiguration, availableContent: SCShareableContent? = nil) async throws {
+        self.captureConfig = captureConfig
+        try await performOnStream {
+            try await self.startStream(with: captureConfig, availableContent: availableContent)
+        }
+    }
+
+    private func startStream(with captureConfig: CaptureConfiguration, availableContent: SCShareableContent?) async throws {
         error = nil
         isRecording = false
-        self.captureConfig = captureConfig
 
         do {
             let filter = try await contentFilter(for: captureConfig, availableContent: availableContent)
@@ -157,37 +165,53 @@ public final class ScreenRecorder: NSObject {
         }
     }
 
-    @MainActor
     public func update(with captureConfig: CaptureConfiguration) async {
+        self.captureConfig = captureConfig
         do {
-            self.captureConfig = captureConfig
-            let filter = try await contentFilter(for: captureConfig)
-            let streamConfig = streamConfiguration(for: captureConfig)
-            try await stream?.updateConfiguration(streamConfig)
-            try await stream?.updateContentFilter(filter)
+            try await performOnStream {
+                let filter = try await self.contentFilter(for: captureConfig)
+                let streamConfig = self.streamConfiguration(for: captureConfig)
+                try await self.stream?.updateConfiguration(streamConfig)
+                try await self.stream?.updateContentFilter(filter)
+            }
         } catch {
             self.error = error
         }
     }
 
-    @MainActor
     func refreshScreen() async {
-        try? await stream?.stopCapture()
-        try? await stream?.startCapture()
+        try? await performOnStream {
+            try? await self.stream?.stopCapture()
+            try? await self.stream?.startCapture()
+        }
     }
 
-    @MainActor
     public func stopCapture() async {
-        isRecording = false
-
         do {
-            try await stream?.stopCapture()
+            try await performOnStream {
+                self.isRecording = false
+                try await self.stream?.stopCapture()
+            }
         } catch {
             self.error = error
         }
     }
 
-    @MainActor
+    /// The capture goes on while nobody sees it, since stopping it would leave the object transparent when it starts again
+    private func updateFrameInterval() {
+        Task {
+            do {
+                try await performOnStream {
+                    // A stopped capture takes the interval when it starts
+                    guard self.isRecording, let captureConfig = self.captureConfig else { return }
+                    try await self.stream?.updateConfiguration(self.streamConfiguration(for: captureConfig))
+                }
+            } catch {
+                Logger.log("Failed to change the frame interval of a screen capture: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func contentFilter(for config: CaptureConfiguration, availableContent: SCShareableContent? = nil) async throws -> SCContentFilter {
         switch config.captureType {
         case .display:
@@ -208,7 +232,7 @@ public final class ScreenRecorder: NSObject {
                                        excludingApplications: excludedApps,
                                        exceptingWindows: [])
             }
-        case .independentWindow:
+        case .window:
             if let window = config.window {
                 return SCContentFilter(desktopIndependentWindow: window)
             }
@@ -216,17 +240,18 @@ public final class ScreenRecorder: NSObject {
         throw ScreenRecorderError("The configuration doesn't provide a display or window.")
     }
 
-    @MainActor
-    private func streamConfiguration(for captureConfig: CaptureConfiguration) -> SCStreamConfiguration {
+    func streamConfiguration(for captureConfig: CaptureConfiguration) -> SCStreamConfiguration {
         let streamConfig = SCStreamConfiguration()
 
         streamConfig.capturesAudio = captureConfig.capturesAudio
         streamConfig.sampleRate = 48000
         streamConfig.channelCount = 1
 
-        streamConfig.minimumFrameInterval =
-            captureConfig.minimumFrameInterval
-            ?? CMTime(value: 1, timescale: CMTimeScale(60))
+        let frameInterval = captureConfig.minimumFrameInterval ?? CMTime(value: 1, timescale: CMTimeScale(60))
+        let isSeen = !isObjectHidden && isOutputWatched
+        streamConfig.minimumFrameInterval = isSeen
+            ? frameInterval
+            : max(frameInterval, CMTime(value: 1, timescale: CMTimeScale(RenderTextureManager.unwatchedFPS)))
 
         // Set the capture size to twice the display size to support retina displays.
         if let display = captureConfig.display, captureConfig.captureType == .display {
@@ -245,7 +270,6 @@ public final class ScreenRecorder: NSObject {
 
         return streamConfig
     }
-
 }
 
 extension ScreenRecorder: SCStreamOutput {
@@ -349,6 +373,18 @@ extension ScreenRecorder: SurfaceFrameSource {
         surfaceOutput = nil
     }
 
+    public func setObjectHidden(_ isHidden: Bool) {
+        guard isHidden != isObjectHidden else { return }
+        isObjectHidden = isHidden
+        updateFrameInterval()
+    }
+
+    public func setOutputWatched(_ isWatched: Bool) {
+        guard isWatched != isOutputWatched else { return }
+        isOutputWatched = isWatched
+        updateFrameInterval()
+    }
+
     public func pauseRendering() {
         Task {
             await stopCapture()
@@ -379,13 +415,11 @@ public extension ScreenRecorder {
         )
     }
 
-    @MainActor
     static func create(id: String, screenCapture: VCamScene.ScreenCapture) async throws -> ScreenRecorder {
         let availableContent = try await ScreenRecorder.availableContent()
         return try await create(id: id, screenCapture: screenCapture, availableContent: availableContent)
     }
 
-    @MainActor
     static func create(
         id: String,
         screenCapture: VCamScene.ScreenCapture,
@@ -393,7 +427,7 @@ public extension ScreenRecorder {
     ) async throws -> ScreenRecorder {
         uniDebugLog("ScreenRecorder.create: \(availableContent)")
         let configuration = CaptureConfiguration(
-            captureType: .init(type: screenCapture.captureType),
+            captureType: screenCapture.captureType,
             display: availableContent.displays.first { $0.id == id },
             window: availableContent.windows.first { $0.persistentID == id }
         )
@@ -455,14 +489,5 @@ extension SCWindow {
             return ""
         }
         return "\(ownerName)-\(title)"
-    }
-}
-
-public extension ScreenRecorder.CaptureType {
-    var type: VCamScene.ScreenCapture.CaptureType {
-        switch self {
-        case .independentWindow: return .window
-        case .display: return .display
-        }
     }
 }

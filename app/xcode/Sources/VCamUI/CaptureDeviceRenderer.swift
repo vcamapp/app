@@ -3,6 +3,7 @@ import CoreImage
 import VCamBridge
 import VCamCamera
 import VCamEntity
+import VCamTracking
 
 @MainActor
 public final class CaptureDeviceRenderer {
@@ -16,6 +17,7 @@ public final class CaptureDeviceRenderer {
 
     /// The session keeps running while hidden, because a camera takes a moment to start again
     private var isObjectHidden = false
+    private let frameThrottle = FrameThrottle()
     private var lastFrame = CIImage.empty()
     private var didFrameOutput: ((CIImage) -> Void)?
 
@@ -40,6 +42,11 @@ public final class CaptureDeviceRenderer {
         )
         self.cropRect = cropRect
     }
+
+    private func outputLastFrame() {
+        guard !isObjectHidden, !lastFrame.extent.isEmpty else { return }
+        didFrameOutput?(filtered(lastFrame))
+    }
 }
 
 extension CaptureDeviceRenderer: RenderTextureRenderer {
@@ -49,8 +56,8 @@ extension CaptureDeviceRenderer: RenderTextureRenderer {
             guard let self else { return }
             frameRelay.send(PendingFrame(image: CIImage(cvPixelBuffer: pixelBuffer))) { frame in
                 self.lastFrame = frame.image
-                guard !self.isObjectHidden else { return }
-                self.didFrameOutput?(self.filtered(frame.image))
+                guard self.frameThrottle.passes(frameAt: ProcessInfo.processInfo.systemUptime) else { return }
+                self.outputLastFrame()
             }
         }
     }
@@ -75,6 +82,13 @@ extension CaptureDeviceRenderer: RenderTextureRenderer {
 
     public func setObjectHidden(_ isHidden: Bool) {
         isObjectHidden = isHidden
+    }
+
+    public func setOutputWatched(_ isWatched: Bool) {
+        frameThrottle.setMinimumInterval(isWatched ? nil : 1 / TimeInterval(RenderTextureManager.unwatchedFPS))
+        if isWatched {
+            outputLastFrame()
+        }
     }
 
     public func pauseRendering() {
