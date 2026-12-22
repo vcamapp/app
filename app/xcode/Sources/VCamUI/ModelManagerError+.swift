@@ -8,6 +8,7 @@ extension ModelManagerError: LocalizedError {
         case .invalidPackageFile: String(localized: .avatarFileIsBroken)
         case .packageFromNewerApp: String(localized: .avatarFileNeedsNewerApp)
         case .modelTooLarge: String(localized: .modelTooLargeToExport)
+        case .setupTooLarge(let largest): String(localized: .setupTooLargeToExport(largest))
         case .modelListFromNewerApp: String(localized: .modelListNeedsNewerApp)
         case .archiveHasNoModel: String(localized: .archiveHasNoModel)
         case .archiveTooLarge: String(localized: .archiveTooLarge)

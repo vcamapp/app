@@ -138,7 +138,7 @@ extension Models.Model {
     }
 
     /// What was set up for this model and travels with it
-    var setupURL: URL {
+    public var setupURL: URL {
         Models.setupDirectory(ofName: name)
     }
 

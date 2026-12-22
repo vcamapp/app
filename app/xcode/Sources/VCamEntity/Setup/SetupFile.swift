@@ -54,6 +54,15 @@ public extension SetupFile {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(file).write(to: url, options: .atomic)
     }
+
+    /// Writes the file into `directory`, which lies in the folder of a model. Writing after the model was removed would
+    /// bring its folder back
+    /// - Returns: False when the folder of the model is gone and nothing was written
+    func writeIfModelExists(to directory: URL) throws -> Bool {
+        guard FileManager.default.fileExists(atPath: directory.deletingLastPathComponent().path) else { return false }
+        try write(to: directory)
+        return true
+    }
 }
 
 /// Setting files can come from someone else, such as in an avatar package, and are read whole whenever their feature

@@ -283,8 +283,11 @@ private struct ModelListContent: View {
         guard let format = ModelManager.packageFormat else { return }
         Task {
             // The package contains the model itself, which its license may not allow passing on
+            let message: LocalizedStringResource = format.containsAccessories(item.model.setupURL)
+                ? .exportAvatarContainsModelAndAccessories
+                : .exportAvatarContainsModel
             guard await VCamAlert.showModal(
-                title: String(localized: .exportAvatar), message: String(localized: .exportAvatarContainsModel), canCancel: true
+                title: String(localized: .exportAvatar), message: String(localized: message), canCancel: true
             ) == .ok, let url = FileUtility.saveFile(defaultName: item.model.localizedName, fileExtension: format.fileExtension) else { return }
             do {
                 try await modelManager.exportModel(item, to: url)

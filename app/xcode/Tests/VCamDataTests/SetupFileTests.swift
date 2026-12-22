@@ -51,6 +51,20 @@ final class SetupFileTests {
     }
 
     @Test
+    func theFolderOfARemovedModelIsNotBroughtBack() throws {
+        var details = Details()
+        details.name = "Ear"
+        let model = directory.appending(path: "model")
+        let setup = model.appending(path: "setup")
+        #expect(try !details.writeIfModelExists(to: setup))
+        #expect(!FileManager.default.fileExists(atPath: model.path))
+
+        try FileManager.default.createDirectory(at: model, withIntermediateDirectories: true)
+        #expect(try details.writeIfModelExists(to: setup))
+        #expect(try Details.read(in: setup)?.name == "Ear")
+    }
+
+    @Test
     func aFileLargerThanAnySettingIsNotRead() throws {
         try write(#"{"version":1,"padding":""# + String(repeating: " ", count: SetupFileLimit.maximumSize) + #""}"#)
         #expect {

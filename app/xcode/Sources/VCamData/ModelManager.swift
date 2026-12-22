@@ -568,7 +568,7 @@ extension NSFileCoordinator {
     }
 }
 
-public enum ModelManagerError: Error {
+public enum ModelManagerError: Error, Equatable {
     case modelURLNotFound
     case invalidImage
     case invalidModelDirectory
@@ -577,6 +577,8 @@ public enum ModelManagerError: Error {
     /// Written by a newer version of the app, or holding a kind of model this one cannot read
     case packageFromNewerApp
     case modelTooLarge
+    /// `largest` names what takes up the most space in the setup
+    case setupTooLarge(largest: String)
     /// A newer version of the app saved the model list, which this one only reads
     case modelListFromNewerApp
     case archiveHasNoModel
@@ -585,8 +587,8 @@ public enum ModelManagerError: Error {
     /// The file the user picked is the cause, not a bug
     public var isCausedByFile: Bool {
         switch self {
-        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge, .archiveHasNoModel,
-             .archiveTooLarge: true
+        case .invalidModelFile, .invalidPackageFile, .packageFromNewerApp, .modelTooLarge, .setupTooLarge,
+             .archiveHasNoModel, .archiveTooLarge: true
         case .modelURLNotFound, .invalidImage, .invalidModelDirectory, .modelListFromNewerApp: false
         }
     }

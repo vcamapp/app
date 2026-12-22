@@ -18,15 +18,19 @@ public struct ModelPackageFormat: Sendable {
 
     let importFormat: ModelImportFormat
     let write: @Sendable (_ contents: Contents, _ package: URL) throws -> Void
+    /// Whether the package will also hold accessories the user added, given the model's setup directory
+    public let containsAccessories: @Sendable (_ setupURL: URL) -> Bool
 
     public var fileExtension: String { importFormat.fileExtension }
 
     public init(
         fileExtension: String,
+        containsAccessories: @escaping @Sendable (_ setupURL: URL) -> Bool = { _ in false },
         extract: @escaping @Sendable (_ package: URL, _ directory: URL) throws -> Contents,
         write: @escaping @Sendable (_ contents: Contents, _ package: URL) throws -> Void
     ) {
         importFormat = ModelImportFormat(fileExtension: fileExtension, extract: extract)
+        self.containsAccessories = containsAccessories
         self.write = write
     }
 
