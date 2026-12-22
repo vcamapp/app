@@ -47,6 +47,23 @@ final class MockShortcutProvider: ShortcutControlling {
 }
 
 @MainActor
+final class MockAccessoryProvider: AccessoryControlling {
+    private(set) var accessories: [WearableAccessory]
+    var error: AccessoryControlError?
+
+    init(accessories: [WearableAccessory]) {
+        self.accessories = accessories
+    }
+
+    func setWorn(_ isWorn: Bool, id: String) async throws {
+        if let error {
+            throw error
+        }
+        accessories = accessories.map { $0.id == id ? .init(id: id, name: $0.name, isWorn: isWorn) : $0 }
+    }
+}
+
+@MainActor
 @Observable
 final class MockRecordingProvider: RecordingControlling {
     var state = RecordingControl.State.idle

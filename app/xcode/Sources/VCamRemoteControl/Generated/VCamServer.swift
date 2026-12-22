@@ -54,6 +54,18 @@ package protocol VCamHandler: Sendable {
     /// 
     /// Built-in motions cannot be removed.
     @concurrent func motionRemove(motionId: String) async throws -> Bool
+    /// Lists the accessories the avatar can wear
+    /// 
+    /// The ones that come with VCam and the ones the user added, in the order VCam shows them.
+    @concurrent func accessoryList() async throws -> [Accessory]
+    /// Puts an accessory on the avatar
+    /// 
+    /// Accessories already worn stay on. What an avatar wears is saved with the avatar. The response comes when the accessory is on.
+    @concurrent func accessoryPutOn(accessoryId: String) async throws -> Bool
+    /// Takes an accessory off the avatar
+    /// 
+    /// How the accessory was adjusted is kept for the next time it is put on.
+    @concurrent func accessoryTakeOff(accessoryId: String) async throws -> Bool
     /// Lists the scenes
     @concurrent func sceneList() async throws -> [Scene]
     /// Returns the current scene
@@ -325,6 +337,17 @@ package struct VCamServer: Sendable {
         case "motion.remove":
             let params = JSONRPCParameters(request.params)
             let result = try await handler.motionRemove(motionId: try params.required("motionId", at: 0))
+            return try JSONRPCServer.resultResponse(id: request.id, result: result)
+        case "accessory.list":
+            let result = try await handler.accessoryList()
+            return try JSONRPCServer.resultResponse(id: request.id, result: result)
+        case "accessory.putOn":
+            let params = JSONRPCParameters(request.params)
+            let result = try await handler.accessoryPutOn(accessoryId: try params.required("accessoryId", at: 0))
+            return try JSONRPCServer.resultResponse(id: request.id, result: result)
+        case "accessory.takeOff":
+            let params = JSONRPCParameters(request.params)
+            let result = try await handler.accessoryTakeOff(accessoryId: try params.required("accessoryId", at: 0))
             return try JSONRPCServer.resultResponse(id: request.id, result: result)
         case "scene.list":
             let result = try await handler.sceneList()

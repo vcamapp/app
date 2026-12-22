@@ -162,6 +162,11 @@ struct VCamShortcutBuilderActionItemEditView: View {
             EmptyView()
         case let .loadScene(configuration):
             VCamActionEditorPicker(item: .init(configuration, keyPath: \.sceneId, to: $configuration), items: SceneManager.shared.scenes, mapValue: \.id, displayName: \.localizedDisplayName)
+        case let .accessory(configuration):
+            VCamActionEditorAccessoryPicker(
+                accessoryID: .init(configuration, keyPath: \.accessoryID, to: $configuration),
+                operation: .init(configuration, keyPath: \.operation, to: $configuration)
+            )
         case let .appleScript(configuration):
             VCamActionEditorCodeEditor(id: shortcutID, actionId: configuration.id, name: AnyVCamActionConfiguration.scriptName)
         }

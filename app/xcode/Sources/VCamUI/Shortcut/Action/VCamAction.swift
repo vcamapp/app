@@ -8,7 +8,14 @@ import struct SwiftUI.Image
 extension AnyVCamActionConfiguration {
     static let scriptName = "script.applescript"
 
-    static let templates: [Self] = [
+    /// The actions the running app can perform
+    @MainActor static var templates: [Self] {
+        allTemplates.filter {
+            if case .accessory = $0 { AccessoryControl.provider != nil } else { true }
+        }
+    }
+
+    private static let allTemplates: [Self] = [
         .emoji(configuration: .default),
         .message(configuration: .default),
         .motion(configuration: .default),
@@ -16,6 +23,7 @@ extension AnyVCamActionConfiguration {
         .wait(configuration: .default),
         .resetCamera(configuration: .default),
         .loadScene(configuration: .default),
+        .accessory(configuration: .default),
         .appleScript(configuration: .default),
     ]
 
@@ -28,6 +36,7 @@ extension AnyVCamActionConfiguration {
         case .wait: String(localized: .wait)
         case .resetCamera: String(localized: .resetModelPosition)
         case .loadScene: String(localized: .loadScene)
+        case .accessory: String(localized: .accessories)
         case .appleScript: "AppleScript"
         }
     }
@@ -41,6 +50,7 @@ extension AnyVCamActionConfiguration {
         case .wait: Image(systemName: "timer")
         case .resetCamera: Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
         case .loadScene: Image(systemName: "square.3.stack.3d.top.fill")
+        case .accessory: Image(systemName: "eyeglasses")
         case .appleScript: Image(systemName: "applescript")
         }
     }
@@ -68,6 +78,15 @@ extension AnyVCamActionConfiguration {
             await CameraControl.resetCameraByUser()
         case .loadScene(let configuration):
             try await SceneControl.loadScene(id: configuration.sceneId, animation: nil, on: SceneManager.shared)
+        case .accessory(let configuration):
+            guard !configuration.accessoryID.isEmpty else {
+                throw VCamActionError(String(localized: .isNotSetYet(String(localized: .accessories))))
+            }
+            do {
+                try await AccessoryControl.perform(configuration.operation, id: configuration.accessoryID)
+            } catch let error as AccessoryControlError {
+                throw VCamActionError(String(localized: error.message))
+            }
         case .appleScript(let configuration):
             do {
                 try await NSAppleScript.execute(contentsOf: .shortcutResource(id: shortcut.id, actionId: configuration.id, name: Self.scriptName))
@@ -79,5 +98,15 @@ extension AnyVCamActionConfiguration {
 
     func deleteResources(in shortcut: VCamShortcut) {
         try? FileManager.default.removeItem(at: .shortcutResourceActionDirectory(id: shortcut.id, actionId: id))
+    }
+}
+
+private extension AccessoryControlError {
+    var message: LocalizedStringResource {
+        switch self {
+        case .notFound: .accessoryNotFound
+        case .avatarNotLoaded: .avatarNotLoaded
+        case .notWearable: .accessoryNotWearable
+        }
     }
 }

@@ -425,6 +425,52 @@ struct VCamAPIServiceTests {
         }
     }
 
+    // MARK: - Accessories
+
+    @Test
+    func accessoriesArePutOnAndTakenOff() async throws {
+        let provider = MockAccessoryProvider(accessories: [
+            .init(id: "builtin:hat", name: "Hat", isWorn: false),
+            .init(id: "builtin:glasses", name: "Glasses", isWorn: true),
+        ])
+        func wornIDs() -> [String] { provider.accessories.filter(\.isWorn).map(\.id) }
+        try await replacing(\.provider, of: AccessoryControl.self, with: provider) {
+            let list = try await call(makeService(), method: "accessory.list")
+            #expect(list["result"] == .array([
+                .object(["id": .string("builtin:hat"), "name": .string("Hat"), "isWorn": .bool(false)]),
+                .object(["id": .string("builtin:glasses"), "name": .string("Glasses"), "isWorn": .bool(true)]),
+            ]))
+
+            // Sending the same request again keeps the state
+            for _ in 0..<2 {
+                let response = try await call(makeService(), method: "accessory.putOn", params: #"{"accessoryId": "builtin:hat"}"#)
+                #expect(response["result"] == .bool(true))
+                #expect(wornIDs() == ["builtin:hat", "builtin:glasses"])
+            }
+            _ = try await call(makeService(), method: "accessory.takeOff", params: #"{"accessoryId": "builtin:glasses"}"#)
+            #expect(wornIDs() == ["builtin:hat"])
+        }
+    }
+
+    @Test
+    func accessoryErrorsTellWhatWentWrong() async throws {
+        let provider = MockAccessoryProvider(accessories: [.init(id: "builtin:hat", name: "Hat", isWorn: false)])
+        try await replacing(\.provider, of: AccessoryControl.self, with: provider) {
+            let missing = try await call(makeService(), method: "accessory.putOn", params: #"{"accessoryId": "imported:x"}"#)
+            #expect(errorObject(of: missing)?.dataCode == "accessory_not_found")
+
+            for (error, code) in [(AccessoryControlError.notWearable, "accessory_not_wearable"), (.avatarNotLoaded, "not_ready")] {
+                provider.error = error
+                let response = try await call(makeService(), method: "accessory.putOn", params: #"{"accessoryId": "builtin:hat"}"#)
+                #expect(errorObject(of: response)?.dataCode == code)
+            }
+        }
+        try await replacing(\.provider, of: AccessoryControl.self, with: nil) {
+            let response = try await call(makeService(), method: "accessory.list")
+            #expect(errorObject(of: response)?.dataCode == "unsupported_operation")
+        }
+    }
+
     // MARK: - Shortcuts
 
     @Test

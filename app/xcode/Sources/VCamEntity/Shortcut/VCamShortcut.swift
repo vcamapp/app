@@ -42,6 +42,7 @@ public enum AnyVCamActionConfiguration: VCamActionConfiguration, Sendable {
     case wait(configuration: VCamWaitActionConfiguration)
     case resetCamera(configuration: VCamResetCameraActionConfiguration)
     case loadScene(configuration: VCamLoadSceneActionConfiguration)
+    case accessory(configuration: VCamAccessoryActionConfiguration)
     case appleScript(configuration: VCamAppleScriptActionConfiguration)
 
     var configuration: any VCamActionConfiguration {
@@ -53,6 +54,7 @@ public enum AnyVCamActionConfiguration: VCamActionConfiguration, Sendable {
                 .wait(let configuration as any VCamActionConfiguration),
                 .resetCamera(let configuration as any VCamActionConfiguration),
                 .loadScene(let configuration as any VCamActionConfiguration),
+                .accessory(let configuration as any VCamActionConfiguration),
                 .appleScript(let configuration as any VCamActionConfiguration):
             return configuration
         }

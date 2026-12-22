@@ -51,6 +51,7 @@ package struct VCamAPIService: VCamHandler {
             "poseEditor": PoseControl.provider != nil,
             "emoji": EmojiControl.presentStamp != nil,
             "sceneObjects": SceneObjectControl.provider != nil,
+            "accessory": AccessoryControl.provider != nil,
             "sceneLighting": RenderingFeature.supported.contains(.sceneLighting),
             "frameCapture": UserDefaults.standard.value(for: .integrationExternalControlFrameCapture),
         ]
@@ -215,6 +216,40 @@ package struct VCamAPIService: VCamHandler {
         }
         MotionControl.stop(id: motionId)
         return true
+    }
+
+    @MainActor
+    package func accessoryList() async throws -> [Accessory] {
+        try Self.accessoryProvider().accessories.map { Accessory(id: $0.id, isWorn: $0.isWorn, name: $0.name) }
+    }
+
+    @MainActor
+    package func accessoryPutOn(accessoryId: String) async throws -> Bool {
+        try await Self.performAccessoryOperation(.putOn, id: accessoryId)
+        return true
+    }
+
+    @MainActor
+    package func accessoryTakeOff(accessoryId: String) async throws -> Bool {
+        try await Self.performAccessoryOperation(.takeOff, id: accessoryId)
+        return true
+    }
+
+    private static func accessoryProvider() throws -> any AccessoryControlling {
+        try AccessoryControl.provider.orThrow(VCamError.unsupportedOperation(data: .errorCode("unsupported_operation")))
+    }
+
+    private static func performAccessoryOperation(_ operation: VCamAccessoryActionConfiguration.Operation, id: String) async throws {
+        _ = try accessoryProvider()
+        do {
+            try await AccessoryControl.perform(operation, id: id)
+        } catch let error as AccessoryControlError {
+            throw switch error {
+            case .notFound: VCamError.accessoryNotFound(data: .errorCode("accessory_not_found"))
+            case .avatarNotLoaded: VCamError.notReady(data: .errorCode("not_ready"))
+            case .notWearable: VCamError.accessoryNotWearable(data: .errorCode("accessory_not_wearable"))
+            }
+        }
     }
 
     @MainActor

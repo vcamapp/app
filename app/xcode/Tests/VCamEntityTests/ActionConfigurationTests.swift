@@ -76,3 +76,15 @@ struct VCamSubtitleActionConfigurationTests {
         #expect(!json.contains("\"text\""))
     }
 }
+
+@Suite
+struct VCamAccessoryActionConfigurationTests {
+    @Test
+    func keepsTheAccessoryAndTheOperation() throws {
+        var configuration = VCamAccessoryActionConfiguration.default
+        configuration.accessoryID = "builtin:hat"
+        configuration.operation = .takeOff
+        let data = try JSONEncoder().encode(configuration.erased())
+        #expect(try JSONDecoder().decode(AnyVCamActionConfiguration.self, from: data) == configuration.erased())
+    }
+}

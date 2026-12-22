@@ -587,6 +587,97 @@
       ]
     },
     {
+      "name": "accessory.list",
+      "summary": "Lists the accessories the avatar can wear",
+      "description": "The ones that come with VCam and the ones the user added, in the order VCam shows them.",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "accessories",
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Accessory"
+          }
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/unsupportedOperation"
+        }
+      ],
+      "x-vcam-since": "0.1.1"
+    },
+    {
+      "name": "accessory.putOn",
+      "summary": "Puts an accessory on the avatar",
+      "description": "Accessories already worn stay on. What an avatar wears is saved with the avatar. The response comes when the accessory is on.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "accessoryId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "success",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/unsupportedOperation"
+        },
+        {
+          "$ref": "#/components/errors/notReady"
+        },
+        {
+          "$ref": "#/components/errors/accessoryNotFound"
+        },
+        {
+          "$ref": "#/components/errors/accessoryNotWearable"
+        }
+      ],
+      "x-vcam-since": "0.1.1"
+    },
+    {
+      "name": "accessory.takeOff",
+      "summary": "Takes an accessory off the avatar",
+      "description": "How the accessory was adjusted is kept for the next time it is put on.",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "accessoryId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "success",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "errors": [
+        {
+          "$ref": "#/components/errors/unsupportedOperation"
+        },
+        {
+          "$ref": "#/components/errors/notReady"
+        },
+        {
+          "$ref": "#/components/errors/accessoryNotFound"
+        }
+      ],
+      "x-vcam-since": "0.1.1"
+    },
+    {
       "name": "scene.list",
       "summary": "Lists the scenes",
       "paramStructure": "by-name",
@@ -3022,6 +3113,25 @@
           }
         }
       },
+      "Accessory": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isWorn"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isWorn": {
+            "type": "boolean"
+          }
+        }
+      },
       "Scene": {
         "type": "object",
         "required": [
@@ -3729,6 +3839,14 @@
       "recordingFailed": {
         "code": 1029,
         "message": "The recording could not be started."
+      },
+      "accessoryNotFound": {
+        "code": 1030,
+        "message": "Accessory was not found."
+      },
+      "accessoryNotWearable": {
+        "code": 1031,
+        "message": "The accessory cannot be put on this avatar."
       }
     }
   }

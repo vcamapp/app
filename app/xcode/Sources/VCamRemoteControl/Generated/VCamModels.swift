@@ -3,6 +3,18 @@
 
 import Foundation
 
+package struct Accessory: Codable, Hashable, Sendable {
+    package var id: String
+    package var isWorn: Bool
+    package var name: String
+
+    package init(id: String, isWorn: Bool, name: String) {
+        self.id = id
+        self.isWorn = isWorn
+        self.name = name
+    }
+}
+
 package enum AnimationEasing: String, Codable, CaseIterable, Sendable {
     case linear
     case easeIn
@@ -688,6 +700,10 @@ package enum VCamError: JSONRPCErrorConvertible, Hashable, Sendable {
     case invalidMotion(JSONRPCErrorObject)
     /// VCam is not ready. (code 1000)
     case notReady(JSONRPCErrorObject)
+    /// Accessory was not found. (code 1030)
+    case accessoryNotFound(JSONRPCErrorObject)
+    /// The accessory cannot be put on this avatar. (code 1031)
+    case accessoryNotWearable(JSONRPCErrorObject)
     /// Scene was not found. (code 1004)
     case sceneNotFound(JSONRPCErrorObject)
     /// The last scene cannot be removed. (code 1018)
@@ -739,6 +755,8 @@ package enum VCamError: JSONRPCErrorConvertible, Hashable, Sendable {
         case 1002: self = .motionNotFound(error)
         case 1023: self = .invalidMotion(error)
         case 1000: self = .notReady(error)
+        case 1030: self = .accessoryNotFound(error)
+        case 1031: self = .accessoryNotWearable(error)
         case 1004: self = .sceneNotFound(error)
         case 1018: self = .sceneNotRemovable(error)
         case 1019: self = .frameCaptureDisabled(error)
@@ -775,6 +793,8 @@ package enum VCamError: JSONRPCErrorConvertible, Hashable, Sendable {
         case .motionNotFound(let error): return error
         case .invalidMotion(let error): return error
         case .notReady(let error): return error
+        case .accessoryNotFound(let error): return error
+        case .accessoryNotWearable(let error): return error
         case .sceneNotFound(let error): return error
         case .sceneNotRemovable(let error): return error
         case .frameCaptureDisabled(let error): return error
@@ -845,6 +865,16 @@ package enum VCamError: JSONRPCErrorConvertible, Hashable, Sendable {
     /// VCam is not ready. (code 1000)
     package static func notReady(data: JSONValue? = nil) -> Self {
         .notReady(JSONRPCErrorObject(code: 1000, message: "VCam is not ready.", data: data))
+    }
+
+    /// Accessory was not found. (code 1030)
+    package static func accessoryNotFound(data: JSONValue? = nil) -> Self {
+        .accessoryNotFound(JSONRPCErrorObject(code: 1030, message: "Accessory was not found.", data: data))
+    }
+
+    /// The accessory cannot be put on this avatar. (code 1031)
+    package static func accessoryNotWearable(data: JSONValue? = nil) -> Self {
+        .accessoryNotWearable(JSONRPCErrorObject(code: 1031, message: "The accessory cannot be put on this avatar.", data: data))
     }
 
     /// Scene was not found. (code 1004)
