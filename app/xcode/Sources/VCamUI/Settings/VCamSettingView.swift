@@ -122,10 +122,7 @@ extension VCamSettingView: MacWindow {
 
     public var sceneBridgingOptions: NSHostingSceneBridgingOptions { [.toolbars, .title] }
 
-    public func configureWindow(_ window: NSWindow) -> NSWindow {
-        window.level = .floating
-        return window
-    }
+    public var isFloating: Bool { true }
 }
 
 #Preview {

@@ -106,7 +106,7 @@ private struct SubtitleStyleButton: View {
         } label: {
             Image(systemName: "textformat")
         }
-        .flatButtonStyle(.filled())
+        .flatButtonStyle(.filled)
         .help(Text(.subtitleStyle))
         .accessibilityLabel(Text(.subtitleStyle))
     }

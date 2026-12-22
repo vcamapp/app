@@ -53,7 +53,7 @@ private struct ShortcutGridContent: View {
                                 }
                             }
                         }
-                        .flatButtonStyle(.filled())
+                        .flatButtonStyle(.filled)
                         .contextMenu {
                             Button {
                                 editShortcut(shortcut)
@@ -82,7 +82,7 @@ private struct ShortcutGridContent: View {
         } label: {
             Image(systemName: "plus")
         }
-        .flatButtonStyle(.filled())
+        .flatButtonStyle(.filled)
     }
 
     private func addShortcut() {

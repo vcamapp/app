@@ -91,11 +91,7 @@ extension VCamMotionImportView: MacWindow {
         String(localized: .loadMotion)
     }
 
-    func configureWindow(_ window: NSWindow) -> NSWindow {
-        window.level = .floating
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
-        return window
-    }
+    var isFloating: Bool { true }
 }
 
 struct MotionSettingsFields: View {

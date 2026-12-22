@@ -23,7 +23,7 @@ public final class PasteboardObserver {
 
     public func observe() {
         timer?.invalidate()
-        timer = Timer.scheduledTimerOnMain(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledRepeatingTimerOnMain(withTimeInterval: 2) { [weak self] _ in
             guard let self else { return }
             if self.lastChangeCount != self.pasteboard.changeCount {
                 self.lastChangeCount = self.pasteboard.changeCount
@@ -53,8 +53,8 @@ public final class PasteboardObserver {
 }
 
 extension Timer {
-    @MainActor @discardableResult static func scheduledTimerOnMain(withTimeInterval: TimeInterval, repeats: Bool, block: @escaping @MainActor (Timer) -> Void) -> Timer {
-        Timer.scheduledTimer(withTimeInterval: withTimeInterval, repeats: repeats) { timer in
+    @MainActor @discardableResult static func scheduledRepeatingTimerOnMain(withTimeInterval: TimeInterval, block: @escaping @MainActor (Timer) -> Void) -> Timer {
+        Timer.scheduledTimer(withTimeInterval: withTimeInterval, repeats: true) { timer in
             nonisolated(unsafe) let timer: Timer = timer
             MainActor.assumeIsolated {
                 block(timer)

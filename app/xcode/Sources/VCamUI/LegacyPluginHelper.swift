@@ -12,10 +12,8 @@ public struct LegacyPluginHelper {
     }
 
     @MainActor
-    public static func uninstallPlugin(canCancel: Bool = true) async {
-        guard await VCamAlert.showModal(title: String(localized: .deletePlugin), message: String(localized: .deleteOne(pluginPath.path(percentEncoded: false))), canCancel: canCancel) == .ok else {
-            return
-        }
+    public static func uninstallPlugin() async {
+        await VCamAlert.showModal(title: String(localized: .deletePlugin), message: String(localized: .deleteOne(pluginPath.path(percentEncoded: false))), canCancel: false)
         do {
             // Get the necessary permissions for uninstallation by AppleScript
             let rm = "rm -r \\\"\(pluginPath.path(percentEncoded: false))\\\""

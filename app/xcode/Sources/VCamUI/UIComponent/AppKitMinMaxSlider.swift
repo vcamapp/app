@@ -13,6 +13,7 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
     private static let trackHeight: CGFloat = 4
     private static let knobSize = CGSize(width: 4, height: 8)
     private static let tapAreaSize = CGSize(width: 16, height: 16)
+    private static let step: Float = 0.01
     private let minKnob: NSView
     private let maxKnob: NSView
     private let minTapArea = NSView()
@@ -33,29 +34,16 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
             }
         }
     }
-    private(set) var min: Float
-    private(set) var max: Float
-    private let step: Float
+    private(set) var min: Float = -1
+    private(set) var max: Float = 1
     private var onEditingEnded: ((Float, Float) -> Void)?
 
-    private var valueBeforeTextEditing: Float?
     private var shownMinValue: Float
     private var shownMaxValue: Float
 
-    init(
-        minValue: Float,
-        maxValue: Float,
-        min: Float = 0,
-        max: Float = 1,
-        step: Float = 0.01
-    ) {
-        self.minValue = minValue
-        self.maxValue = maxValue
+    init() {
         shownMinValue = minValue
         shownMaxValue = maxValue
-        self.min = min
-        self.max = max
-        self.step = step
 
         trackView = NSView()
         trackView.wantsLayer = true
@@ -156,9 +144,9 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
             let normalizedX = offset / width
             let scaledValue = normalizedX * range + min
             let clampedValue = simd_clamp(scaledValue, min, max)
-            let steppedValue = (clampedValue / step).rounded() * step
+            let steppedValue = (clampedValue / Self.step).rounded() * Self.step
 
-            if abs(currentValue - steppedValue) >= step / 2 {
+            if abs(currentValue - steppedValue) >= Self.step / 2 {
                 setValue(steppedValue, for: endpoint)
                 updateLayout()
             }
@@ -201,16 +189,11 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
-    func update(minValue: Float, maxValue: Float, min: Float? = nil, max: Float? = nil) {
-        if let min {
-            self.min = min
-        }
-        if let max {
-            self.max = max
-        }
-
-        self.minValue = simd_clamp(minValue, self.min, self.max)
-        self.maxValue = simd_clamp(maxValue, self.min, self.max)
+    func update(minValue: Float, maxValue: Float, min: Float, max: Float) {
+        self.min = min
+        self.max = max
+        self.minValue = simd_clamp(minValue, min, max)
+        self.maxValue = simd_clamp(maxValue, min, max)
         updateLayout()
     }
 
@@ -259,23 +242,12 @@ public final class AppKitMinMaxSlider: NSView, NSTextFieldDelegate {
 }
 
 extension AppKitMinMaxSlider {
-    public func controlTextDidBeginEditing(_ obj: Notification) {
-        guard let textField = obj.object as? NSTextField,
-              let endpoint = endpoint(for: textField) else { return }
-        valueBeforeTextEditing = value(for: endpoint)
-    }
-
     public func controlTextDidEndEditing(_ obj: Notification) {
         guard let textField = obj.object as? NSTextField,
               let endpoint = endpoint(for: textField) else { return }
 
         guard let newValue = Float(userInput: textField.stringValue) else {
-            if let valueBeforeTextEditing {
-                setValue(valueBeforeTextEditing, for: endpoint)
-                textField.stringValue = Self.formatValue(valueBeforeTextEditing)
-                updateLayout()
-            }
-            valueBeforeTextEditing = nil
+            textField.stringValue = Self.formatValue(value(for: endpoint))
             return
         }
 
@@ -284,7 +256,6 @@ extension AppKitMinMaxSlider {
         textField.stringValue = Self.formatValue(clampedValue)
         updateLayout()
         onEditingEnded?(minValue, maxValue)
-        valueBeforeTextEditing = nil
     }
 
     private func endpoint(for textField: NSTextField) -> Endpoint? {

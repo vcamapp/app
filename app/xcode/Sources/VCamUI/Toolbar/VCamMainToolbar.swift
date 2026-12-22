@@ -13,9 +13,6 @@ public struct VCamMainToolbar: View {
     @MainActor public static var makeAvatarAccessoryPopover: (() -> AnyView)?
 
     @State private var isPhotoPopover = false
-    @State private var isLightingPopover = false
-    @State private var isPosturePopover = false
-    @State private var isAccessoryPopover = false
     @State private var isEmojiPickerPopover = false
     @State private var isMotionPickerPopover = false
     @State private var isBlendShapePickerPopover = false
@@ -35,39 +32,9 @@ public struct VCamMainToolbar: View {
                 }
             }
 
-            if let makeAvatarLightingPopover = Self.makeAvatarLightingPopover {
-                Item(.lighting) {
-                    isLightingPopover.toggle()
-                } label: {
-                    Image(systemName: "sun.max.fill")
-                }
-                // Opens toward the sidebar so the preview stays visible while the light is matched to it
-                .contentSizedPopover(isPresented: $isLightingPopover, arrowEdge: .leading) {
-                    makeAvatarLightingPopover()
-                }
-            }
-
-            if let makeAvatarPosturePopover = Self.makeAvatarPosturePopover {
-                Item(.posture) {
-                    isPosturePopover.toggle()
-                } label: {
-                    Image(systemName: "chair.fill")
-                }
-                .contentSizedPopover(isPresented: $isPosturePopover, arrowEdge: .leading) {
-                    makeAvatarPosturePopover()
-                }
-            }
-
-            if let makeAvatarAccessoryPopover = Self.makeAvatarAccessoryPopover {
-                Item(.accessories) {
-                    isAccessoryPopover.toggle()
-                } label: {
-                    Image(systemName: "eyeglasses")
-                }
-                .contentSizedPopover(isPresented: $isAccessoryPopover, arrowEdge: .leading) {
-                    makeAvatarAccessoryPopover()
-                }
-            }
+            AvatarPopoverItem(title: .lighting, systemImage: "sun.max.fill", makeContent: Self.makeAvatarLightingPopover)
+            AvatarPopoverItem(title: .posture, systemImage: "chair.fill", makeContent: Self.makeAvatarPosturePopover)
+            AvatarPopoverItem(title: .accessories, systemImage: "eyeglasses", makeContent: Self.makeAvatarAccessoryPopover)
 
             Item(.emoji) {
                 isEmojiPickerPopover.toggle()
@@ -108,6 +75,29 @@ public struct VCamMainToolbar: View {
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(.thinMaterial)
+    }
+
+    /// Opens what the renderer provides for the avatar, and is hidden while it provides nothing
+    private struct AvatarPopoverItem: View {
+        let title: LocalizedStringResource
+        let systemImage: String
+        let makeContent: (() -> AnyView)?
+
+        @State private var isPresented = false
+
+        var body: some View {
+            if let makeContent {
+                Item(title) {
+                    isPresented.toggle()
+                } label: {
+                    Image(systemName: systemImage)
+                }
+                // Opens toward the sidebar so the preview stays visible while the avatar is matched to it
+                .contentSizedPopover(isPresented: $isPresented) {
+                    makeContent()
+                }
+            }
+        }
     }
 
     private struct Item<Label: View>: View {

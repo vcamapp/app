@@ -95,10 +95,8 @@ public enum Camera {
     }
 
     /// Includes the excluded devices so a scene can show the app's own output
-    public static func captureSourceCameras(type: AVMediaType? = .video) -> [AVCaptureDevice] {
-        cache.withLock { cache in
-            cache.devices.filter { $0.matches(mediaType: type) }
-        }
+    public static func captureSourceCameras() -> [AVCaptureDevice] {
+        cache.withLock { $0.devices }
     }
 
     public static func camera(id: String?) -> AVCaptureDevice? {

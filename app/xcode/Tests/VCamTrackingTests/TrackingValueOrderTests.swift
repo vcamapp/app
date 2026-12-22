@@ -47,6 +47,17 @@ struct TrackingValueOrderTests {
     }
 
     @Test
+    func legacyValuesAreLaidOutInTheKeyOrder() {
+        let values = FaceTransformValues.legacyValues(
+            translation: .init(1, 2, 3), rotationEuler: .init(10, 20, 30),
+            blinkLeft: 0.1, blinkRight: 0.2, mouthOpen: 0.3,
+            gaze: .init(0.4, 0.5), vowel: .o, smile: 0.6
+        )
+
+        #expect(values == [1, 2, 3, 10, 20, 30, 0.1, 0.2, 0.3, 0.4, 0.5, Float(Vowel.o.rawValue), 0.6])
+    }
+
+    @Test
     func perfectSyncKeysCoverTheHeadPoseGazeAndWireOrder() {
         let keys = TrackingMappingEntry.trackingValueKeys(for: .perfectSync)
 

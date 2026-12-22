@@ -190,9 +190,7 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             guard visibleRange.length > 0 else { return }
             let start = visibleRange.location
             let end = visibleRange.location + visibleRange.length
-            let rows = IndexSet(integersIn: start..<end)
-            let columns = IndexSet(integersIn: 0..<tableView.tableColumns.count)
-            tableView.reloadData(forRowIndexes: rows, columnIndexes: columns)
+            tableView.reloadRows(IndexSet(integersIn: start..<end))
         }
 
         private func reloadAvatarRows() {
@@ -200,13 +198,12 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
             let mappings = store.mappings
             let rows = IndexSet(mappings.indices.filter { store.isKeptWithAvatar(mappings[$0].id) && $0 < tableView.numberOfRows })
             guard !rows.isEmpty else { return }
-            tableView.reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<tableView.tableColumns.count))
+            tableView.reloadRows(rows)
         }
 
         private func reloadRow(of id: UUID) {
             guard let tableView, let row = itemIndexByID[id], row < tableView.numberOfRows else { return }
-            let columns = IndexSet(integersIn: 0..<tableView.tableColumns.count)
-            tableView.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: columns)
+            tableView.reloadRows(IndexSet(integer: row))
         }
 
         private func makeCell(tableView: NSTableView, columnID: NSUserInterfaceItemIdentifier, mapping: TrackingMapping) -> NSView? {
@@ -365,18 +362,13 @@ struct VCamSettingMappingTableView: NSViewRepresentable {
         private func reverseDirection(_ side: TrackingMappingEntry.Side) {
             guard let tableView else { return }
             store.reverseDirection(side, at: tableView.selectedRowIndexes)
-            reloadSelectedRows(in: tableView)
+            tableView.reloadRows(tableView.selectedRowIndexes)
         }
 
         @objc func resetToDefault(_ sender: Any?) {
             guard let tableView else { return }
             store.resetToDefault(at: tableView.selectedRowIndexes)
-            reloadSelectedRows(in: tableView)
-        }
-
-        private func reloadSelectedRows(in tableView: NSTableView) {
-            let columns = IndexSet(integersIn: 0..<tableView.tableColumns.count)
-            tableView.reloadData(forRowIndexes: tableView.selectedRowIndexes, columnIndexes: columns)
+            tableView.reloadRows(tableView.selectedRowIndexes)
         }
 
         @objc func deleteSelected(_ sender: Any?) {
@@ -526,6 +518,10 @@ private final class MappingTableView: NSTableView {
 
     private var rowToReveal: Int?
 
+    func reloadRows(_ rows: IndexSet) {
+        reloadData(forRowIndexes: rows, columnIndexes: IndexSet(integersIn: 0..<tableColumns.count))
+    }
+
     /// Selects the row and scrolls to it once the table is drawn. In a window that is being opened the table
     /// has not got its size before that, and the scroll ends up off by rows
     func revealWhenDrawn(row: Int) {
@@ -655,7 +651,7 @@ private final class MappingRangeControl: NSView {
         iconView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         iconView.contentTintColor = .secondaryLabelColor
 
-        slider = AppKitMinMaxSlider(minValue: 0, maxValue: 1, min: -1, max: 1)
+        slider = AppKitMinMaxSlider()
         super.init(frame: .zero)
 
         for view in [iconView, keyControl, slider] {

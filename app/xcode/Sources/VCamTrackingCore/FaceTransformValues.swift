@@ -37,17 +37,20 @@ package enum FaceTransformValues {
                                           blendShape: BlendShape, gazeScale: GazeScale, useEyeTracking: Bool,
                                           vowel: Vowel) -> [Float] {
         let blendShape = compensated(blendShape)
-        let gaze = gazeScale.shapeWeights(of: gaze(of: blendShape, useEyeTracking: useEyeTracking))
+        return legacyValues(
+            translation: translation, rotationEuler: rotationEuler,
+            blinkLeft: blendShape.eyeBlinkLeft, blinkRight: blendShape.eyeBlinkRight, mouthOpen: blendShape.jawOpen,
+            gaze: gazeScale.shapeWeights(of: gaze(of: blendShape, useEyeTracking: useEyeTracking)), vowel: vowel,
+            smile: (blendShape.mouthSmileLeft + blendShape.mouthSmileRight) / 2
+        )
+    }
+
+    /// Lays the values out in `TrackingMappingEntry.trackingValueKeys(for: .blendShape)` order
+    package static func legacyValues(translation: SIMD3<Float>, rotationEuler: SIMD3<Float>,
+                                     blinkLeft: Float, blinkRight: Float, mouthOpen: Float,
+                                     gaze: SIMD2<Float>, vowel: Vowel, smile: Float) -> [Float] {
         var values = headPoseValues(translation: translation, rotationEuler: rotationEuler)
-        values += [
-            blendShape.eyeBlinkLeft,
-            blendShape.eyeBlinkRight,
-            blendShape.jawOpen,
-            gaze.x,
-            gaze.y,
-            Float(vowel.rawValue),
-            (blendShape.mouthSmileLeft + blendShape.mouthSmileRight) / 2
-        ]
+        values += [blinkLeft, blinkRight, mouthOpen, gaze.x, gaze.y, Float(vowel.rawValue), smile]
         return values
     }
 

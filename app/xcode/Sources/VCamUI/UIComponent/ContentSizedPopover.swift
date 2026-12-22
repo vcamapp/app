@@ -3,15 +3,15 @@ import SwiftUI
 
 public extension View {
     /// A popover that follows its content's size with an animation, for content that grows and shrinks, such as a form whose rows
-    /// come and go. A SwiftUI popover snaps to the new size while the content is still animating. The content must decide its own size
-    func contentSizedPopover(isPresented: Binding<Bool>, arrowEdge: Edge = .top, @ViewBuilder content: @escaping () -> some View) -> some View {
-        background(ContentSizedPopoverAnchor(isPresented: isPresented, arrowEdge: arrowEdge, content: content))
+    /// come and go. A SwiftUI popover snaps to the new size while the content is still animating. The content must decide its own size.
+    /// It opens toward the leading side
+    func contentSizedPopover(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        background(ContentSizedPopoverAnchor(isPresented: isPresented, content: content))
     }
 }
 
 private struct ContentSizedPopoverAnchor<Content: View>: NSViewRepresentable {
     @Binding var isPresented: Bool
-    let arrowEdge: Edge
     let content: () -> Content
 
     func makeCoordinator() -> Coordinator {
@@ -26,7 +26,7 @@ private struct ContentSizedPopoverAnchor<Content: View>: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.onClose = { isPresented = false }
         if isPresented {
-            coordinator.show(content().rootView(), from: view, edge: arrowEdge.rectEdge)
+            coordinator.show(content().rootView(), from: view)
         } else {
             coordinator.close()
         }
@@ -41,7 +41,7 @@ private struct ContentSizedPopoverAnchor<Content: View>: NSViewRepresentable {
         private var popover: NSPopover?
         var onClose: () -> Void = {}
 
-        func show(_ content: some View, from view: NSView, edge: NSRectEdge) {
+        func show(_ content: some View, from view: NSView) {
             guard popover == nil else { return }
             let popover = NSPopover()
             popover.behavior = .transient
@@ -65,7 +65,7 @@ private struct ContentSizedPopoverAnchor<Content: View>: NSViewRepresentable {
             popover.contentViewController = controller
             contentView.measure()
             self.popover = popover
-            popover.show(relativeTo: view.bounds, of: view, preferredEdge: edge)
+            popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minX)
         }
 
         func close() {
@@ -75,17 +75,6 @@ private struct ContentSizedPopoverAnchor<Content: View>: NSViewRepresentable {
         func popoverDidClose(_ notification: Notification) {
             popover = nil
             onClose()
-        }
-    }
-}
-
-private extension Edge {
-    var rectEdge: NSRectEdge {
-        switch self {
-        case .top: .maxY
-        case .bottom: .minY
-        case .leading: .minX
-        case .trailing: .maxX
         }
     }
 }

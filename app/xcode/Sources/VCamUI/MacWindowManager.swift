@@ -17,6 +17,8 @@ public protocol MacWindow: View {
     /// Animates the window frame along with the content when the content changes its own size, as a form does when rows come and go.
     /// The content must decide its own width and height
     var animatesContentSize: Bool { get }
+    /// Keeps the window in front of the app's other windows
+    var isFloating: Bool { get }
     func configureWindow(_ window: NSWindow) -> NSWindow
 }
 
@@ -26,6 +28,8 @@ public extension MacWindow {
     var sceneBridgingOptions: NSHostingSceneBridgingOptions { .toolbars }
 
     var animatesContentSize: Bool { false }
+
+    var isFloating: Bool { false }
 
     func configureWindow(_ window: NSWindow) -> NSWindow {
         window
@@ -137,6 +141,9 @@ public final class MacWindowManager {
                 window.contentView = hostingView
             }
             window.title = windowView.windowTitle
+            if windowView.isFloating {
+                window.level = .floating
+            }
             window.center()
             return window
         }())

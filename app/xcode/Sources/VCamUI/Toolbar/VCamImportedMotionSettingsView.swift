@@ -65,11 +65,7 @@ extension VCamImportedMotionSettingsView: MacWindow {
         String(localized: .settings)
     }
 
-    func configureWindow(_ window: NSWindow) -> NSWindow {
-        window.level = .floating
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
-        return window
-    }
+    var isFloating: Bool { true }
 }
 
 #if DEBUG

@@ -309,12 +309,13 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
                 audioOutputSettings: Self.audioOutputSettings
             )
             try? FileManager.default.removeItem(at: temporaryOutputURL)
+            return
         } catch VideoConverter.ConversionError.noAudioTracks {
-            try FileManager.default.moveItem(at: temporaryOutputURL, to: outputURL)
+            // A recording without audio has nothing to merge, which is not a failure
         } catch {
             Logger.error(error)
-            try FileManager.default.moveItem(at: temporaryOutputURL, to: outputURL)
         }
+        try FileManager.default.moveItem(at: temporaryOutputURL, to: outputURL)
     }
 
     /// The frames written and the size of the first-pass file
@@ -411,13 +412,7 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
         }
         // createSampleBuffer has already advanced sampleCount, so a dropped
         // buffer leaves a silent gap instead of desyncing the rest of the audio
-        guard let assetAudioWriterInput, assetAudioWriterInput.isReadyForMoreMediaData else { return }
-        guard assetAudioWriterInput.append(buffer) else {
-            if let assetwriter, assetwriter.status != .writing {
-                abortRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
-            }
-            return
-        }
+        appendAudio(buffer, to: assetAudioWriterInput)
     }
 
     func renderPCAudioFrame(_ sampleBuffer: CMSampleBuffer) {
@@ -452,12 +447,13 @@ public final class VideoRecorder { // TODO: Migrate new API for macOS 26+
             pcSampleCount += CMTimeValue(sampleBuffer.duration.seconds * sampleRate)
         }
 
-        guard let assetPCAudioWriterInput, assetPCAudioWriterInput.isReadyForMoreMediaData else { return }
-        guard assetPCAudioWriterInput.append(newSampleBuffer ?? sampleBuffer) else {
-            if let assetwriter, assetwriter.status != .writing {
-                abortRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
-            }
-            return
+        appendAudio(newSampleBuffer ?? sampleBuffer, to: assetPCAudioWriterInput)
+    }
+
+    private func appendAudio(_ buffer: CMSampleBuffer, to input: AVAssetWriterInput?) {
+        guard let input, input.isReadyForMoreMediaData, !input.append(buffer) else { return }
+        if let assetwriter, assetwriter.status != .writing {
+            abortRecording(assetwriter.error ?? RecordingError.appendFailed(.audio))
         }
     }
 

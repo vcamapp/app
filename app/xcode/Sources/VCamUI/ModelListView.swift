@@ -436,11 +436,7 @@ private struct ModelRowThumbnail: View, Equatable {
 
 extension ModelListView: MacWindow {
     public var windowTitle: String { String(localized: .modelList) }
-
-    public func configureWindow(_ window: NSWindow) -> NSWindow {
-        window.level = .floating
-        return window
-    }
+    public var isFloating: Bool { true }
 }
 
 #if DEBUG && FEATURE_3

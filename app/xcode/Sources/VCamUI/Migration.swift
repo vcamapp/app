@@ -111,7 +111,7 @@ extension Migration {
         )
 
         while LegacyPluginHelper.isPluginInstalled() {
-            await LegacyPluginHelper.uninstallPlugin(canCancel: false)
+            await LegacyPluginHelper.uninstallPlugin()
         }
 
         if !isNewCameraInstalled {

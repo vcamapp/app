@@ -133,8 +133,8 @@ public extension VCamScene.ObjectType {
 
 public extension VCamScene.Image {
     /// Asks the layout to pick the initial placement of an image of this size
-    static func unplaced(size: CGSize, filter: ImageFilterConfiguration? = nil) -> Self {
-        .init(x: -10000, y: -10000, width: Float(size.width), height: Float(size.height), filter: filter)
+    static func unplaced(size: CGSize) -> Self {
+        .init(x: -10000, y: -10000, width: Float(size.width), height: Float(size.height), filter: nil)
     }
 
     /// A large negative offset is the "not placed yet" sentinel

@@ -170,7 +170,7 @@ public final class WebRenderer {
     private func makeTimer() -> Timer? {
         guard !isObjectHidden, !isPaused, fps > 0 else { return nil }
         let fps = isOutputWatched ? fps : min(fps, RenderTextureManager.unwatchedFPS)
-        return Timer.scheduledTimerOnMain(withTimeInterval: 1.0 / TimeInterval(fps), repeats: true) { [weak self] _ in
+        return Timer.scheduledRepeatingTimerOnMain(withTimeInterval: 1.0 / TimeInterval(fps)) { [weak self] _ in
             guard let self, self.captureSchedule.isDue(at: ProcessInfo.processInfo.systemUptime) else { return }
             self.renderWebViewTexture()
         }

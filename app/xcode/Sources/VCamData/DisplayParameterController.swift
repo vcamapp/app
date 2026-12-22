@@ -40,7 +40,7 @@ public final class DisplayParameterController {
         }
     }
 
-    func syncState(applyToEngine: Bool = true) {
+    func syncState() {
         if state.usePostEffect {
             let resolvedId = resolveStoredParameterId()
             DisplayParameterPresets.shared.currentParameterId = resolvedId
@@ -49,9 +49,7 @@ public final class DisplayParameterController {
             DisplayParameterPresets.shared.currentParameterId = nil
         }
 
-        if applyToEngine {
-            applyCurrentParameter()
-        }
+        applyCurrentParameter()
     }
 
     func applyCurrentParameter() {

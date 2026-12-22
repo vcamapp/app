@@ -9,8 +9,8 @@
 import Foundation
 
 public extension NSError {
-    static func vcam(code: Int = 0, message: String) -> NSError {
-        NSError(domain: "com.github.vcamapp.error", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    static func vcam(message: String) -> NSError {
+        NSError(domain: "com.github.vcamapp.error", code: 0, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
 #endif

@@ -142,8 +142,8 @@ public final class ImportedMotionStore {
         try updateRecord(id: id) { $0.isLoop = isLoop }
     }
 
-    public func updatePose(id: UUID, isPose: Bool) throws {
-        try updateRecord(id: id) { $0.isPose = isPose }
+    public func markAsPose(id: UUID) throws {
+        try updateRecord(id: id) { $0.isPose = true }
     }
 
     public func move(fromOffsets source: IndexSet, toOffset destination: Int) throws {

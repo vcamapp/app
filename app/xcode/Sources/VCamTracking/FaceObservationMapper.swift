@@ -94,18 +94,12 @@ struct FaceObservationMapper {
         }
         let (headPosition, headRotation) = poseEstimator.estimate(landmarks2D, observation: observation)
         let facial = facialEstimator.estimate(landmarks2D)
-        let values = [Float](
-            arrayLiteral: headPosition.x, headPosition.y, headPosition.z,
-            headRotation.x, headRotation.y, headRotation.z,
-            facial.blendShapeLeftEye,
-            facial.blendShapeRightEye,
-            facial.blendShapeMouthOpen,
-            facial.eyeball.x,
-            facial.eyeball.y,
-            Float(facial.vowel.rawValue),
-            0 // The landmark estimator has no measure of a smile
-        )
-        return .vcamBlendShape(values)
+        return .vcamBlendShape(FaceTransformValues.legacyValues(
+            translation: headPosition, rotationEuler: headRotation,
+            blinkLeft: facial.blendShapeLeftEye, blinkRight: facial.blendShapeRightEye, mouthOpen: facial.blendShapeMouthOpen,
+            gaze: facial.eyeball, vowel: facial.vowel,
+            smile: 0 // The landmark estimator has no measure of a smile
+        ))
     }
 
     /// The eye centers come from the eye corners in every configuration: the eye spacing sets the hand depth,

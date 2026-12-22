@@ -8,7 +8,7 @@ import VCamEntity
 
 @MainActor
 public func showCaptureDeviceSelectView(didSelect: @escaping (AVCaptureDevice, CGRect) -> Void) {
-    guard let initialDevice = Camera.preferredDevice(in: Camera.captureSourceCameras(type: nil)) else { return }
+    guard let initialDevice = Camera.preferredDevice(in: Camera.captureSourceCameras()) else { return }
     showSheet(
         title: String(localized: .capturePreference),
         view: { close in
@@ -48,7 +48,7 @@ private struct CaptureDeviceSelectView: View {
             VStack {
                 Form {
                     Picker(.videoCaptureDevice, selection: $captureDevice) {
-                        ForEach(Camera.captureSourceCameras(type: nil)) { device in
+                        ForEach(Camera.captureSourceCameras()) { device in
                             Text(device.localizedName).tag(device)
                         }
                     }

@@ -76,13 +76,11 @@ public struct FlatButtonStyle: Sendable {
     public var backgroundColor: Color?
     public var cornerRadius: CGFloat = 0
 
-    public static func filled(color: Color? = nil) -> FlatButtonStyle {
-        FlatButtonStyle(
-            hasBorder: false,
-            backgroundColor: color ?? .white.opacity(0.05),
-            cornerRadius: 4
-        )
-    }
+    public static let filled = FlatButtonStyle(
+        hasBorder: false,
+        backgroundColor: Color.white.opacity(0.05),
+        cornerRadius: 4
+    )
 }
 
 public extension EnvironmentValues {
@@ -102,6 +100,6 @@ public extension EnvironmentValues {
     } label: {
         Text(verbatim: "Hello")
     }
-    .flatButtonStyle(.filled())
+    .flatButtonStyle(.filled)
     .padding()
 }

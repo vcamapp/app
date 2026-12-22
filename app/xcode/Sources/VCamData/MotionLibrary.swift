@@ -159,7 +159,7 @@ public final class MotionLibrary {
         let fileURL = store.fileURL(for: record)
         try data.write(to: fileURL, options: .atomic)
         if !record.isPose {
-            try store.updatePose(id: id, isPose: true)
+            try store.markAsPose(id: id)
         }
         try await AvatarBackends.current.registerImportedMotion(.init(
             id: motionID,

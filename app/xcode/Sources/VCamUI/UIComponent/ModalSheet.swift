@@ -2,7 +2,6 @@ import SwiftUI
 
 public struct ModalSheet<Content: View, Accessory: View>: View {
     public init(
-        cancelTitle: String? = nil,
         doneTitle: String,
         doneDisabled: Bool = false,
         cancel: (() -> Void)? = nil,
@@ -10,7 +9,6 @@ public struct ModalSheet<Content: View, Accessory: View>: View {
         @ViewBuilder accessory: () -> Accessory = { EmptyView() },
         @ViewBuilder content: () -> Content
     ) {
-        self.cancelTitle = cancelTitle ?? String(localized: .cancel)
         self.doneTitle = doneTitle
         self.doneDisabled = doneDisabled
         self.cancel = cancel
@@ -19,7 +17,6 @@ public struct ModalSheet<Content: View, Accessory: View>: View {
         self.content = content()
     }
 
-    let cancelTitle: String
     let doneTitle: String
     let doneDisabled: Bool
     let cancel: (() -> Void)?
@@ -38,7 +35,7 @@ public struct ModalSheet<Content: View, Accessory: View>: View {
                 accessory
                 Spacer()
                 if let cancel = cancel {
-                    Button(cancelTitle) {
+                    Button(String(localized: .cancel)) {
                         cancel()
                     }
                     .keyboardShortcut(.cancelAction)
