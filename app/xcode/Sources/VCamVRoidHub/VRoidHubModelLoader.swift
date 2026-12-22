@@ -34,7 +34,7 @@ final class VRoidHubModelLoader {
         defer { isLoading = false }
 
         let model = try await decrypt()
-        try await installModel(model.data)
+        try await installModel(model.data, model.reference)
         VRoidHubModelReference.lastUsed = model.reference
     }
 }

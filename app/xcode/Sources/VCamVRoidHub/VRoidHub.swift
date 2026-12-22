@@ -11,7 +11,7 @@ import VRoidSDK
 @MainActor
 public enum VRoidHub {
     /// Loads decrypted model data into the running app
-    public typealias ModelInstaller = (_ data: Data) async throws -> Void
+    public typealias ModelInstaller = (_ data: Data, _ reference: VRoidHubModelReference) async throws -> Void
 
     private struct Integration {
         let credential: VRoidCredential
