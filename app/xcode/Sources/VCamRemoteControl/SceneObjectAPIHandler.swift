@@ -33,7 +33,7 @@ struct SceneObjectAPIHandler {
         case .noPlacement: VCamError.objectHasNoPlacement(data: .errorCode("object_has_no_placement"))
         case .notDuplicable: VCamError.objectNotDuplicable(data: .errorCode("object_not_duplicable"))
         case .notRemovable: VCamError.objectNotRemovable(data: .errorCode("object_not_removable"))
-        case .presetNotFound: TextStyleMapping.invalidParameter("preset", "expected an id from text.listPresets")
+        case .presetNotFound: APIParameter.invalid("preset", "expected an id from text.listPresets")
         case .invalidImage: VCamError.invalidImage(data: .errorCode("invalid_image"))
         case .invalidVideo: VCamError.invalidVideo(data: .errorCode("invalid_video"))
         }
@@ -116,13 +116,8 @@ struct SceneObjectAPIHandler {
     }
 
     private static func placementChange(_ placement: ObjectPlacementUpdate) throws -> SceneObjectControl.PlacementChange {
-        for value in [placement.x, placement.y, placement.width].compactMap(\.self) where !value.isInAPIRange {
-            throw TextStyleMapping.invalidParameter("placement", "expected numbers \(Double.apiRangeExpectation)")
-        }
-        if let width = placement.width, width <= 0 {
-            throw TextStyleMapping.invalidParameter("width", "expected a positive number")
-        }
-        return .init(x: placement.x, y: placement.y, width: placement.width)
+        try APIParameter.requireFinite([placement.x, placement.y, placement.width], of: "placement")
+        return .init(x: placement.x, y: placement.y, width: try placement.width.map { try APIParameter.positive($0, of: "width") })
     }
 
     func move(objectId: Int, index: Int) async throws {
@@ -217,18 +212,14 @@ struct SceneObjectAPIHandler {
     }
 
     func setSubtitleStyle(preset: String?, style: TextStyle?, placement: SubtitlePlacement?, animation: ControlAnimation?) async throws {
-        for value in [placement?.x, placement?.bottomY, placement?.size].compactMap(\.self) where !value.isInAPIRange {
-            throw TextStyleMapping.invalidParameter("placement", "expected numbers \(Double.apiRangeExpectation)")
-        }
-        if let size = placement?.size, size <= 0 {
-            throw TextStyleMapping.invalidParameter("size", "expected a positive number")
-        }
+        try APIParameter.requireFinite([placement?.x, placement?.bottomY, placement?.size], of: "placement")
+        let size = try placement?.size.map { try APIParameter.positive($0, of: "size") }
         try await withProvider { provider in
             var subtitle = provider.subtitleStyle
             subtitle.configuration = try merged(subtitle.configuration, preset: preset, style: style, provider: provider)
             subtitle.x = placement?.x ?? subtitle.x
             subtitle.bottomY = placement?.bottomY ?? subtitle.bottomY
-            subtitle.size = placement?.size ?? subtitle.size
+            subtitle.size = size ?? subtitle.size
             if let animation, placement != nil {
                 await provider.animateSubtitleStyle(subtitle, animation: animation)
             } else {
@@ -282,9 +273,7 @@ struct SceneObjectAPIHandler {
 
     func updateVideo(objectId: Int, isPlaying: Bool?, time: Double?, isLooping: Bool?, isMuted: Bool?) async throws -> VideoState {
         let id = try Self.objectID(objectId)
-        if let time, !time.isInAPIRange || time < 0 {
-            throw TextStyleMapping.invalidParameter("time", "expected a non-negative number of seconds")
-        }
+        let time = try time.map { try APIParameter.nonNegative($0, of: "time", "expected a non-negative number of seconds") }
         return try await withProvider { provider in
             try provider.updateVideo(id: id, change: .init(isPlaying: isPlaying, time: time, isLooping: isLooping, isMuted: isMuted))
             return Self.videoState(try await provider.videoState(id: id))
@@ -300,30 +289,27 @@ struct SceneObjectAPIHandler {
     /// A file URL would let a client put any file on this Mac on the stream
     private static func webURL(_ value: String) throws -> URL {
         guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else {
-            throw TextStyleMapping.invalidParameter("url", "expected an http or https URL")
+            throw APIParameter.invalid("url", "expected an http or https URL")
         }
         return url
     }
 
-    private static func webSize(width: Int?, height: Int?, fallback: CGSize) throws -> CGSize {
-        let width = width ?? Int(fallback.width)
-        let height = height ?? Int(fallback.height)
+    private static func webSize(width: Int?, height: Int?) throws -> CGSize {
+        let width = width ?? Int(defaultWebSize.width)
+        let height = height ?? Int(defaultWebSize.height)
         guard webSizeRange.contains(width), webSizeRange.contains(height) else {
-            throw TextStyleMapping.invalidParameter("width", "expected width and height from 1 to 7680")
+            throw APIParameter.invalid("width", "expected width and height from 1 to 7680")
         }
         return CGSize(width: width, height: height)
     }
 
     private static func webFPS(_ fps: Int?) throws -> Int? {
-        if let fps, !webFPSRange.contains(fps) {
-            throw TextStyleMapping.invalidParameter("fps", "expected a number from 1 to 60")
-        }
-        return fps
+        try fps.map { try APIParameter.ranged($0, in: webFPSRange, of: "fps", "expected a number from 1 to 60") }
     }
 
     func addWeb(url: String, name: String?, width: Int?, height: Int?, fps: Int?, placement: ObjectPlacementUpdate?) async throws -> Int {
         let url = try Self.webURL(url)
-        let size = try Self.webSize(width: width, height: height, fallback: Self.defaultWebSize)
+        let size = try Self.webSize(width: width, height: height)
         let fps = try Self.webFPS(fps) ?? Self.defaultWebFPS
         return try await withProvider { provider in
             try finishAdding(provider.addWeb(url: url, size: size, fps: fps), name: name, placement: placement, provider: provider)
@@ -333,7 +319,7 @@ struct SceneObjectAPIHandler {
     func updateWeb(objectId: Int, url: String?, width: Int?, height: Int?, fps: Int?) async throws {
         let id = try Self.objectID(objectId)
         let url = try url.map(Self.webURL)
-        let size = width == nil && height == nil ? nil : try Self.webSize(width: width, height: height, fallback: Self.defaultWebSize)
+        let size = width == nil && height == nil ? nil : try Self.webSize(width: width, height: height)
         let fps = try Self.webFPS(fps)
         try await withProvider { try $0.updateWeb(id: id, url: url, size: size, fps: fps) }
     }
@@ -345,10 +331,10 @@ enum AnimationMapping {
     /// nil applies the change at once
     static func animation(duration: Double?, easing: AnimationEasing?) throws -> ControlAnimation? {
         guard let duration else { return nil }
-        guard duration.isFinite, (0...maximumDuration).contains(duration) else {
-            throw TextStyleMapping.invalidParameter("duration", "expected a number of seconds from 0 to 60")
-        }
-        return duration == 0 ? nil : ControlAnimation(duration: duration, easing: controlEasing(easing ?? .easeInOut))
+        let seconds = try APIParameter.ranged(
+            duration, in: 0...maximumDuration, of: "duration", "expected a number of seconds from 0 to 60"
+        )
+        return seconds == 0 ? nil : ControlAnimation(duration: seconds, easing: controlEasing(easing ?? .easeInOut))
     }
 
     private static func controlEasing(_ easing: AnimationEasing) -> VCamControl.AnimationEasing {

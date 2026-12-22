@@ -87,12 +87,8 @@ struct PoseAPIHandler {
         [Double(vector.x), Double(vector.y), Double(vector.z)]
     }
 
-    /// JSON-RPC reports a wrong shape as invalid params rather than as an application error.
     private static func vector(_ values: [Double], of name: String) throws -> SIMD3<Float> {
-        guard values.count == 3, values.allSatisfy(\.isInAPIRange) else {
-            throw TextStyleMapping.invalidParameter(name, "expected 3 numbers")
-        }
-        return SIMD3(Float(values[0]), Float(values[1]), Float(values[2]))
+        try APIParameter.vector(values, of: name, "expected 3 numbers")
     }
 
     // MARK: - Expressions
@@ -106,20 +102,13 @@ struct PoseAPIHandler {
     func setExpressions(_ expressions: [ExpressionWeight]) async throws {
         let weights = try expressions.map { expression in
             PoseControl.ExpressionWeight(name: expression.name,
-                                         weight: try Self.unitWeight(expression.weight, of: "weight"))
+                                         weight: Float(try APIParameter.fraction(expression.weight, of: "weight")))
         }
         try await withEditor { try $0.setExpressions(weights) }
     }
 
     func resetExpressions(names: [String]?) async throws {
         try await withEditor { try $0.resetExpressions(names: names) }
-    }
-
-    private static func unitWeight(_ value: Double, of name: String) throws -> Float {
-        guard value.isInAPIRange, (0...1).contains(value) else {
-            throw TextStyleMapping.invalidParameter(name, "expected a number from 0 to 1")
-        }
-        return Float(value)
     }
 
     // MARK: - Output

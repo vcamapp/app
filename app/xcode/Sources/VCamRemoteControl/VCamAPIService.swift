@@ -135,13 +135,11 @@ package struct VCamAPIService: VCamHandler {
             guard let known = uniState.expressions.first(where: { $0.name == expression.name }) else {
                 throw VCamError.expressionNotFound(data: .errorCode("expression_not_found"))
             }
-            guard (0...1).contains(expression.weight) else {
-                throw TextStyleMapping.invalidParameter("weight", "expected a number from 0 to 1")
-            }
+            let weight = try APIParameter.fraction(expression.weight, of: "weight")
             guard !applied.contains(where: { $0.name == known.name }) else {
-                throw TextStyleMapping.invalidParameter("expressions", "expected each name once")
+                throw APIParameter.invalid("expressions", "expected each name once")
             }
-            applied.append(AppliedExpression(name: known.name, weight: expression.weight))
+            applied.append(AppliedExpression(name: known.name, weight: weight))
         }
         let animation = try AnimationMapping.animation(duration: duration, easing: easing)
         await ExpressionControl.apply(applied, animation: animation, state: uniState)
@@ -157,14 +155,8 @@ package struct VCamAPIService: VCamHandler {
         case .camera:
             target = .camera
         case .direction:
-            let yaw = yaw ?? 0
-            let pitch = pitch ?? 0
-            guard (-90...90).contains(yaw) else {
-                throw TextStyleMapping.invalidParameter("yaw", "expected degrees from -90 to 90")
-            }
-            guard (-45...45).contains(pitch) else {
-                throw TextStyleMapping.invalidParameter("pitch", "expected degrees from -45 to 45")
-            }
+            let yaw = try APIParameter.ranged(yaw ?? 0, in: -90...90, of: "yaw", "expected degrees from -90 to 90")
+            let pitch = try APIParameter.ranged(pitch ?? 0, in: -45...45, of: "pitch", "expected degrees from -45 to 45")
             target = .direction(yaw: Float(yaw), pitch: Float(pitch))
         }
         GazeControl.look(at: target, movesHead: movesHead ?? true)
@@ -347,7 +339,7 @@ package struct VCamAPIService: VCamHandler {
             throw VCamError.frameCaptureDisabled(data: .errorCode("frame_capture_disabled"))
         }
         if let maxWidth, maxWidth <= 0 {
-            throw TextStyleMapping.invalidParameter("maxWidth", "expected a positive number")
+            throw APIParameter.invalid("maxWidth", "expected a positive number")
         }
         // A change made just before this call is still on its way to the frame: text, for one,
         // re-rasterizes into a new texture, and is missing from the frames until that is done
@@ -488,16 +480,12 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func cameraAdjust(panX: Double?, panY: Double?, orbitX: Double?, orbitY: Double?, zoom: Double?, duration: Double?, easing: AnimationEasing?) async throws -> Bool {
-        let amounts = [panX, panY, orbitX, orbitY].map { $0 ?? 0 }
-        guard amounts.allSatisfy(\.isInAPIRange) else {
-            throw TextStyleMapping.invalidParameter("camera", "expected numbers \(Double.apiRangeExpectation)")
-        }
-        let zoom = zoom ?? 1
-        guard (0.1...10).contains(zoom) else {
-            throw TextStyleMapping.invalidParameter("zoom", "expected a magnification from 0.1 to 10")
-        }
+        try APIParameter.requireFinite([panX, panY, orbitX, orbitY], of: "camera")
+        let zoom = try APIParameter.ranged(zoom ?? 1, in: 0.1...10, of: "zoom", "expected a magnification from 0.1 to 10")
         let animation = try AnimationMapping.animation(duration: duration, easing: easing)
-        let adjustment = CameraControl.Adjustment(panX: Float(amounts[0]), panY: Float(amounts[1]), orbitX: Float(amounts[2]), orbitY: Float(amounts[3]), zoom: Float(zoom))
+        let adjustment = CameraControl.Adjustment(
+            panX: Float(panX ?? 0), panY: Float(panY ?? 0), orbitX: Float(orbitX ?? 0), orbitY: Float(orbitY ?? 0), zoom: Float(zoom)
+        )
         await CameraControl.adjust(adjustment, animation: animation)
         return true
     }
@@ -514,29 +502,20 @@ package struct VCamAPIService: VCamHandler {
 
     @MainActor
     package func cameraSet(position: [Double]?, rotation: [Double]?, zoom: Double?, duration: Double?, easing: AnimationEasing?) async throws -> Bool {
-        if let zoom, !(0.1...10).contains(zoom) {
-            throw TextStyleMapping.invalidParameter("zoom", "expected a zoom from 0.1 to 10")
-        }
+        let zoom = try zoom.map { try APIParameter.ranged($0, in: 0.1...10, of: "zoom", "expected a zoom from 0.1 to 10") }
         let animation = try AnimationMapping.animation(duration: duration, easing: easing)
         var view = CameraControl.view
         if let position {
-            view.position = try Self.vector(position, name: "position")
+            view.position = try APIParameter.vector(position, of: "position")
         }
         if let rotation {
-            view.rotation = try Self.vector(rotation, name: "rotation")
+            view.rotation = try APIParameter.vector(rotation, of: "rotation")
         }
         if let zoom {
             view.zoom = Float(zoom)
         }
         await CameraControl.set(view, animation: animation)
         return true
-    }
-
-    private static func vector(_ values: [Double], name: String) throws -> SIMD3<Float> {
-        guard values.count == 3, values.allSatisfy(\.isInAPIRange) else {
-            throw TextStyleMapping.invalidParameter(name, "expected three numbers \(Double.apiRangeExpectation)")
-        }
-        return SIMD3(Float(values[0]), Float(values[1]), Float(values[2]))
     }
 
     @MainActor
@@ -557,7 +536,7 @@ package struct VCamAPIService: VCamHandler {
             throw VCamError.unsupportedOperation(data: .errorCode("unsupported_operation"))
         }
         guard emoji.count == 1, emoji.unicodeScalars.first?.properties.isEmoji == true else {
-            throw TextStyleMapping.invalidParameter("emoji", "expected a single emoji")
+            throw APIParameter.invalid("emoji", "expected a single emoji")
         }
         try EmojiControl.show(emoji)
         return true
