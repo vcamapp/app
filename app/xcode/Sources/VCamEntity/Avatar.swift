@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public enum Avatar {
     public struct Expression: Identifiable, Hashable, Sendable {

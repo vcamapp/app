@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 /// A file of settings for one feature
 public protocol SetupFile: SetupObject, Sendable, Equatable {
@@ -66,7 +62,7 @@ public enum SetupFileLimit {
     public static let maximumSize = 16 << 20
 
     public static func contents(of url: URL) throws -> Data {
-        let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int ?? 0
+        let size = try FileManager.default.attributesOfItem(atPath: url.path).byteCount ?? 0
         guard size <= maximumSize else { throw SetupFileError.invalidFile("\(url.lastPathComponent) is larger than \(maximumSize) bytes") }
         return try Data(contentsOf: url)
     }

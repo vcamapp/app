@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 @available(iOS 26.0, macOS 26.0, *)
 public enum MotionPacketV1Encoder {

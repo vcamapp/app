@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct VCamSubtitleActionConfiguration: VCamActionConfiguration {
     public init(id: UUID = UUID(), text: String = "") {

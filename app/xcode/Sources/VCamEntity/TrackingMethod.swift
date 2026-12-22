@@ -5,11 +5,7 @@
 //  Created by Tatsuya Tanaka on 2023/01/06.
 //
 
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 #if canImport(VCamDefaults)
 import VCamDefaults
 #endif

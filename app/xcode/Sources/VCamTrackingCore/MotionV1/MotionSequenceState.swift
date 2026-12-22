@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 package struct MotionSequenceState: Sendable {
     private(set) var sessionID: UInt32?

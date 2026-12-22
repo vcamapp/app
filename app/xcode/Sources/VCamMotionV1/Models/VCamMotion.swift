@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 import SIMDCompat
 
 public struct VCamMotion: Equatable, Sendable {

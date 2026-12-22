@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct ImportedMotionRecord: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID

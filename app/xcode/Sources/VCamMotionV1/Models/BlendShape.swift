@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct BlendShape: Equatable, Sendable {
     public var lookAtPoint: SIMD2<Float> = .zero

@@ -5,11 +5,7 @@
 //  Created by Tatsuya Tanaka on 2022/07/30.
 //
 
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public enum LipSyncType: Identifiable, CaseIterable, Hashable, Sendable {
     case mic

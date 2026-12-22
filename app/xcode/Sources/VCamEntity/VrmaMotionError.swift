@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public enum VrmaMotionError: Int32, EngineResultError {
     case fileNotFound = 1

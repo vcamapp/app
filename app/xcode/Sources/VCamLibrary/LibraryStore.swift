@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 /// A library file that carries its version (`<id>/settings.json` and `meta.json`). Adding a property keeps the version,
 /// and a missing one is read as its default. `currentVersion` goes up for a change older apps must not read:

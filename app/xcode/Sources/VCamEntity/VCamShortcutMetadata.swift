@@ -6,11 +6,7 @@
 //
 
 
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct VCamShortcutMetadata: Codable {
     public init(version: Int = 2, ids: [UUID] = []) {

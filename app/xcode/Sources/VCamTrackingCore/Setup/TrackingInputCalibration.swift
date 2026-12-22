@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 /// How each input is fitted to the person and the camera in each mode: the input range and the smoothing of the app's
 /// default row that reads the input. The rows an avatar carries keep none of their own and work with these

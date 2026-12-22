@@ -5,11 +5,7 @@
 //  Created by Tatsuya Tanaka on 2022/06/17.
 //
 
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct ImageFilterConfiguration: Codable, Equatable, Sendable {
     public init(filters: [ImageFilterConfiguration.Filter]) {

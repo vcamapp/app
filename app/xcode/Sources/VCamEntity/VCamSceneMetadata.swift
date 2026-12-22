@@ -5,11 +5,7 @@
 //  Created by Tatsuya Tanaka on 2022/05/08.
 //
 
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct VCamSceneMetadata: Codable {
     public init(version: Int = Self.currentVersion, sceneIds: [Int32] = []) {

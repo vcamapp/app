@@ -20,6 +20,7 @@ let package = Package(
         .library(name: "VCamControl", targets: ["VCamControl"]),
         .library(name: "VCamTextDesign", targets: ["VCamTextDesign"]),
         .library(name: "VCamTextDesignKit", targets: ["VCamTextDesignKit"]),
+        .library(name: "FoundationCompat", targets: ["FoundationCompat"]),
 
         .library(name: "VCamStub", targets: ["VCamStub"]),
     ],
@@ -41,6 +42,7 @@ let package = Package(
         .target(name: "VCamData", dependencies: ["VCamBridge", "VCamEntity", "VCamLibrary", "VCamLogger", "VCamTrackingCore"]),
         // Builds off Apple platforms too (without the settings in UserDefaults), so other apps can share the avatar types
         .target(name: "VCamEntity", dependencies: [
+            "FoundationCompat",
             .target(name: "VCamDefaults", condition: .when(platforms: [.macOS, .iOS])),
             .product(name: "SIMDCompat", package: "swift-simd-compat"),
         ]),
@@ -49,9 +51,9 @@ let package = Package(
         .target(name: "VCamTracking", dependencies: ["VCamTrackingCore", "VCamCamera", "VCamMotionV1"]),
         // Platform-independent tracking math shared with other apps
         .target(name: "VCamTrackingCore", dependencies: [
-            "VCamEntity", "VCamMotionV1", "VCamLogger", .product(name: "SIMDCompat", package: "swift-simd-compat"),
+            "FoundationCompat", "VCamEntity", "VCamMotionV1", "VCamLogger", .product(name: "SIMDCompat", package: "swift-simd-compat"),
         ]),
-        .target(name: "VCamMotionV1", dependencies: [.product(name: "SIMDCompat", package: "swift-simd-compat")]),
+        .target(name: "VCamMotionV1", dependencies: ["FoundationCompat", .product(name: "SIMDCompat", package: "swift-simd-compat")]),
         // The look of styled text and where its lines go, platform-independent so every app lays text out the same
         .target(name: "VCamTextDesign", dependencies: [.product(name: "SIMDCompat", package: "swift-simd-compat")]),
         // Draws VCamTextDesign with Core Text
@@ -59,9 +61,12 @@ let package = Package(
         .target(name: "VCamCamera", dependencies: ["VCamMedia", "VCamData", "VCamLogger"]),
 
         // Keeps imported items in a directory each with their settings, platform-independent so every app stores them the same
-        .target(name: "VCamLibrary", dependencies: ["VCamLogger"]),
-        .target(name: "VCamLogger", dependencies: []),
+        .target(name: "VCamLibrary", dependencies: ["FoundationCompat", "VCamLogger"]),
+        .target(name: "VCamLogger", dependencies: ["FoundationCompat"]),
         .target(name: "VCamDefaults", dependencies: []),
+        // Stands in for `Foundation` in the targets that build off Apple platforms too: `Foundation` itself on Apple
+        // platforms, only its essentials elsewhere
+        .target(name: "FoundationCompat", dependencies: []),
 
         .target(name: "VCamStub", dependencies: ["VCamUI"]),
 
@@ -76,7 +81,7 @@ let package = Package(
         .testTarget(name: "VCamLibraryTests", dependencies: ["VCamLibrary"]),
         .testTarget(name: "VCamTrackingTests", dependencies: ["VCamTracking", "VCamTrackingCore", "VCamBridgeTesting"]),
         .testTarget(name: "VCamCameraTests", dependencies: ["VCamCamera", "VCamMedia"]),
-        .testTarget(name: "VCamTextDesignTests", dependencies: ["VCamTextDesign"]),
+        .testTarget(name: "VCamTextDesignTests", dependencies: ["VCamTextDesign", "FoundationCompat"]),
         .testTarget(name: "VCamTextDesignKitTests", dependencies: ["VCamTextDesignKit"]),
     ],
     swiftLanguageModes: [.v6]

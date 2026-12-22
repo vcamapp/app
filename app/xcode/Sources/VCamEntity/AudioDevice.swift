@@ -1,10 +1,6 @@
 #if os(macOS)
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
 import struct AVFAudio.AudioDeviceID
+import FoundationCompat
 
 public struct AudioDevice: Hashable, Identifiable, Sendable {
     public init(id: AudioDeviceID, uid: String) {

@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 /// An OSC 1.0 string, kept null-terminated and padded to a multiple of 4 bytes so that a name sent every frame
 /// is encoded only once

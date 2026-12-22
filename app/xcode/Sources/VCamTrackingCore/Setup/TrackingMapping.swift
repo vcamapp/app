@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 import VCamEntity
 
 /// A mapping from a tracking input to an output, in the form it is saved. The app keeps its own as the changes from

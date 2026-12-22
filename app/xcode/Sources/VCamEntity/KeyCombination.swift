@@ -1,12 +1,8 @@
 #if canImport(Carbon)
 #if canImport(AppKit)
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
 import class AppKit.NSEvent
 import Carbon.HIToolbox.Events
+import FoundationCompat
 
 public struct KeyCombination: Equatable, CustomStringConvertible, Sendable {
     public init(key: String = "", keyCode: UInt16? = nil, modifiers: NSEvent.ModifierFlags = []) {

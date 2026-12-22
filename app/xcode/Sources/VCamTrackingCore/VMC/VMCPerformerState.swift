@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 import SIMDCompat
 
 /// The latest values a VMC Protocol performer has sent, folded from its packets. A bone keeps its last value:

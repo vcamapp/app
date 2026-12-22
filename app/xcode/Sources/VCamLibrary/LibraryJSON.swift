@@ -1,10 +1,5 @@
+import FoundationCompat
 import struct VCamLogger.Logger
-
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
 
 /// The identifier of a library item: a UUID given on import that also names its directory.
 /// A file name as the identifier breaks on two models with one name, on a rename, on a long name and on names that

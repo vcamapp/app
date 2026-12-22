@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 import VCamEntity
 
 /// The app's own mappings, kept as the changes from the default mappings so that later improvements to the defaults,

@@ -1,8 +1,4 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
+import FoundationCompat
 
 public struct Logger: Sendable {
     nonisolated(unsafe) private static var _error: (@Sendable (any Error) -> Void) = { print($0) }

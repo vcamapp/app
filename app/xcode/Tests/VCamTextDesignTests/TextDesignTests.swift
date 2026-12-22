@@ -1,11 +1,6 @@
+import FoundationCompat
 import Testing
 import VCamTextDesign
-
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
 
 @Suite
 struct TextDesignTests {
