@@ -2,16 +2,25 @@ import Foundation
 import Network
 import Synchronization
 import Testing
+import VCamData
 @testable import VCamRemoteControl
 
 @MainActor
 @Suite(.serialized)
 struct ExternalControlServerTests {
     private static func makeRunningServer(networkAccess: ExternalControlNetworkAccess = .disabled) async throws -> (server: ExternalControlServer, port: UInt16) {
-        let server = ExternalControlServer()
-        let port = UInt16.random(in: 40000..<60000)
+        // The shared library removes the unfinished models of the tests running in other processes
+        let modelManager = ModelManager(models: [])
+        let server = ExternalControlServer { VCamAPIService(connectionID: $0, modelManager: modelManager) }
+        // Below the ports the system hands out to outgoing connections, which can be in use
+        let port = UInt16.random(in: 40000..<49152)
         try server.start(port: port, networkAccess: networkAccess)
-        // A listener refuses connections for a moment after it starts
+        try await waitUntilAccepting(port: port, networkAccess: networkAccess)
+        return (server, port)
+    }
+
+    /// A listener refuses connections for a moment after it starts
+    private static func waitUntilAccepting(port: UInt16, networkAccess: ExternalControlNetworkAccess) async throws {
         let hosts: [NWEndpoint.Host] = networkAccess == .disabled ? ["127.0.0.1"] : ["127.0.0.1", "::1"]
         for host in hosts {
             for _ in 0..<100 {
@@ -19,7 +28,6 @@ struct ExternalControlServerTests {
                 try await Task.sleep(for: .milliseconds(20))
             }
         }
-        return (server, port)
     }
 
     private static func accepts(host: NWEndpoint.Host, port: UInt16) async -> Bool {
@@ -148,6 +156,7 @@ struct ExternalControlServerTests {
         _ = try await client.receive()
 
         try await server.restart(port: port, networkAccess: .enabled(token: "new"))
+        try await Self.waitUntilAccepting(port: port, networkAccess: .enabled(token: "new"))
         #expect(server.isRunning)
 
         #expect(try await Self.handshake(host: "127.0.0.1", port: port).hasPrefix("HTTP/1.1 101"))
@@ -162,9 +171,12 @@ struct ExternalControlServerTests {
             server.stop()
         }
 
-        async let first: Void = server.restart(port: port, networkAccess: .enabled(token: "second"))
-        async let second: Void = server.restart(port: port, networkAccess: .enabled(token: "third"))
-        _ = try await (first, second)
+        // Child tasks could start in either order
+        let restarts = ["second", "third"].map { server.scheduleRestart(port: port, networkAccess: .enabled(token: $0)) }
+        for restart in restarts {
+            try await restart.value
+        }
+        try await Self.waitUntilAccepting(port: port, networkAccess: .enabled(token: "third"))
 
         #expect(try await Self.handshake(host: "127.0.0.1", port: port).hasPrefix("HTTP/1.1 101"))
         #expect(try await Self.handshake(host: "::1", port: port, headers: ["Authorization: Bearer third"]).hasPrefix("HTTP/1.1 101"))

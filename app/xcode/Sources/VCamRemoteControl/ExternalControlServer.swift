@@ -29,7 +29,12 @@ package final class ExternalControlServer {
     /// Lets a restart that was waiting tell that the user stopped the server meanwhile
     @ObservationIgnored private var stopCount = 0
 
-    package init() {}
+    /// Makes the service of each client. Called only when one connects, as the shared model library is read on first use
+    @ObservationIgnored private let makeService: @MainActor (_ connectionID: UUID) -> VCamAPIService
+
+    package init(makeService: @escaping @MainActor (_ connectionID: UUID) -> VCamAPIService = { VCamAPIService(connectionID: $0) }) {
+        self.makeService = makeService
+    }
 
     /// Starts the server when the user has enabled it, rolling the setting
     /// back on failure so the UI does not claim the server is running
@@ -174,7 +179,7 @@ package final class ExternalControlServer {
             connection.cancel()
             return
         }
-        let client = ExternalControlConnection(connection: connection) { [weak self] id in
+        let client = ExternalControlConnection(connection: connection, makeService: makeService) { [weak self] id in
             self?.connections[id] = nil
             EventPublisher.shared.disconnect(id: id)
             UploadStaging.shared.cancelAll(connectionID: id)
@@ -210,9 +215,12 @@ private final class ExternalControlConnection {
     private let server: VCamServer
     private let onClose: @MainActor (UUID) -> Void
 
-    init(connection: NWConnection, onClose: @escaping @MainActor (UUID) -> Void) {
+    init(
+        connection: NWConnection, makeService: @MainActor (UUID) -> VCamAPIService,
+        onClose: @escaping @MainActor (UUID) -> Void
+    ) {
         self.connection = connection
-        self.server = VCamServer(handler: VCamAPIService(connectionID: id))
+        self.server = VCamServer(handler: makeService(id))
         self.onClose = onClose
     }
 
