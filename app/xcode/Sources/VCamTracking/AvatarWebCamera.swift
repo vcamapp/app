@@ -95,7 +95,6 @@ public final class AvatarWebCamera {
             self.rawValue = rawValue
         }
 
-        public static let disabled = Usage()
         public static let faceTracking = Usage(rawValue: 1)
         public static let handTracking = Usage(rawValue: 2)
         public static let fingerTracking = Usage(rawValue: 4)

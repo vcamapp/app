@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import simd
-import VCamBridge
 import VCamTracking
 import VCamTrackingCore
 

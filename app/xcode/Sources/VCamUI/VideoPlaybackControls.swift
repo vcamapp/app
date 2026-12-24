@@ -1,5 +1,4 @@
 import SwiftUI
-import VCamEntity
 
 /// Play, seek and mute for a video object
 public struct VideoPlaybackControls: View {

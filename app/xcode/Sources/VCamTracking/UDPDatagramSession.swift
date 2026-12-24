@@ -1,7 +1,6 @@
 import Foundation
 import Network
 import Synchronization
-import VCamBridge
 import VCamLogger
 import VCamEntity
 import VCamTrackingCore

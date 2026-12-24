@@ -1,6 +1,5 @@
 import SwiftUI
 import VCamEntity
-import VCamBridge
 import VCamData
 
 public struct VCamShortcutBuilderView: View {

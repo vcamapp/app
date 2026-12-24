@@ -1,6 +1,5 @@
 import Foundation
 import VCamEntity
-import VCamTrackingCore
 
 public struct Models: Codable, Sendable {
     /// Raised for a change that an older version would misread, or lose by writing the list in its own form

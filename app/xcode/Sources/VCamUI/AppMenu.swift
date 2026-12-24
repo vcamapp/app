@@ -1,6 +1,5 @@
 import Foundation
 import AppKit
-import VCamBridge
 import VCamControl
 import VCamData
 import VCamTracking

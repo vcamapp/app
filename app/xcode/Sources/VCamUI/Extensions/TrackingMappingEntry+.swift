@@ -1,5 +1,4 @@
 import Foundation
-import VCamBridge
 import VCamTrackingCore
 
 public extension TrackingMappingEntry {

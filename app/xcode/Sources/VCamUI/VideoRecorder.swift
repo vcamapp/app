@@ -3,7 +3,6 @@ import AVFoundation
 import Metal
 import AppKit
 import Synchronization
-import VCamBridge
 import VCamEntity
 import VCamMedia
 import VCamTracking

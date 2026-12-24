@@ -1,5 +1,4 @@
 import Foundation
-import VCamBridge
 import VCamControl
 import VCamData
 import VCamEntity

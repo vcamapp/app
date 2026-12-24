@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreImage
-import VCamBridge
 import VCamCamera
 import VCamEntity
 import VCamTracking

@@ -40,8 +40,6 @@ public final class VMCProtocolReceiver {
         }
     }
 
-    public var isRunning: Bool { session.isRunning }
-
     /// Throws only when the listener cannot be created. Failures after startup restart the listener
     public func start(port: Int) throws {
         guard !session.isRunning else { return }

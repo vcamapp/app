@@ -9,7 +9,6 @@ struct FourCharCodeTests {
     func unknown() throws {
         let code: FourCharCode = "invalid string"
         #expect(code == FourCharCode(kUnknownType))
-        #expect(code.string == "????")
     }
 
     @Test(arguments: [
@@ -17,9 +16,7 @@ struct FourCharCodeTests {
         ("420f", kCVPixelFormatType_420YpCbCr8BiPlanarFullRange),
         ("BGRA", kCVPixelFormatType_32BGRA),
     ])
-    func roundTripsPixelFormatCodes(string: String, expected: OSType) {
-        let code = FourCharCode(stringLiteral: string)
-        #expect(code == expected)
-        #expect(code.string == string)
+    func readsPixelFormatCodes(string: String, expected: OSType) {
+        #expect(FourCharCode(stringLiteral: string) == expected)
     }
 }

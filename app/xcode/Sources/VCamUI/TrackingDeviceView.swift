@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import VCamTracking
-import VCamBridge
 import VCamCamera
 import VCamData
 import VCamEntity

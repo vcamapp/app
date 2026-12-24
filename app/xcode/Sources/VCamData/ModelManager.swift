@@ -4,7 +4,6 @@ import ImageIO
 import Observation
 import UniformTypeIdentifiers
 import VCamEntity
-import VCamTrackingCore
 
 @MainActor
 @Observable

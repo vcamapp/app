@@ -8,7 +8,7 @@ import Testing
 struct VisionTrackingPipelineTests {
     @Test(arguments: [
         (configuration(usage: .faceTracking), true),
-        (configuration(usage: .disabled, isEmotionEnabled: true), true),
+        (configuration(usage: [], isEmotionEnabled: true), true),
         (configuration(usage: .handTracking), false),
     ])
     func configurationNeedsFaceLandmarksForFaceTrackingOrEmotion(
@@ -77,7 +77,7 @@ struct VisionTrackingPipelineTests {
 
     @Test(arguments: [
         (configuration(usage: .faceTracking), true),
-        (configuration(usage: .disabled, isEmotionEnabled: true), false),
+        (configuration(usage: [], isEmotionEnabled: true), false),
         (configuration(usage: .handTracking, usesAlternativeHandMapper: true), true),
     ])
     func configurationBuildsFaceGeometryOnlyForFaceOutputOrAlternativeHandAnchor(
@@ -104,8 +104,8 @@ struct VisionTrackingPipelineTests {
         (configuration(usage: .fingerTracking), true),
         (configuration(usage: .fingerTracking, isFingerEnabled: false), false),
         // Emotion alone is covered by the mic, so it must not turn the camera on
-        (configuration(usage: .disabled, isEmotionEnabled: true), false),
-        (configuration(usage: .disabled), false),
+        (configuration(usage: [], isEmotionEnabled: true), false),
+        (configuration(usage: []), false),
     ])
     func configurationNeedsCameraCaptureForCameraDrivenTracking(
         configuration: VisionTrackingConfigurationSnapshot, needsCameraCapture: Bool

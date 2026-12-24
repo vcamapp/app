@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import VideoToolbox
-import VCamBridge
 import VCamCamera
 import VCamLogger
 import VCamEntity

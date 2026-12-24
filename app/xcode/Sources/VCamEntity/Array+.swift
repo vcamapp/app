@@ -23,11 +23,6 @@ public extension Array where Element: Identifiable {
         removeAll { $0.id == id }
     }
 
-    mutating func update(_ element: Element) {
-        guard let index = index(ofId: element.id) else { return }
-        self[index] = element
-    }
-
     @discardableResult
     mutating func move(byId id: Element.ID, up: Bool) -> Bool {
         guard let index = index(ofId: id) else { return false }
