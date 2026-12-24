@@ -1,13 +1,13 @@
-import Foundation
+import SwiftUI
 import VCamData
 import VCamEntity
 import VCamLogger
 import VCamVRoidHubCore
 import VRoidSDK
 
-/// The API credential and the model install pipeline are injected at startup
-/// from outside the open source modules; until then the feature is
-/// unavailable and the UI entry points should be hidden.
+/// The API credential, the model install pipeline and the renderer of the 3D
+/// preview are injected at startup from outside the open source modules; until
+/// then the feature is unavailable and the UI entry points should be hidden.
 @MainActor
 public enum VRoidHub {
     /// Loads decrypted model data into the running app
@@ -16,6 +16,7 @@ public enum VRoidHub {
     private struct Integration {
         let credential: VRoidCredential
         let installModel: ModelInstaller
+        let previewRenderer: VRoidPreviewRenderer
     }
 
     private static var integration: Integration?
@@ -24,10 +25,16 @@ public enum VRoidHub {
 
     public static var isAvailable: Bool { integration != nil }
 
-    public static func configure(clientID: String, clientSecret: String, installModel: @escaping ModelInstaller) {
+    public static func configure(
+        clientID: String,
+        clientSecret: String,
+        installModel: @escaping ModelInstaller,
+        previewRenderer: @escaping VRoidPreviewRenderer
+    ) {
         integration = Integration(
             credential: VRoidCredential(clientID: clientID, clientSecret: clientSecret),
-            installModel: installModel
+            installModel: installModel,
+            previewRenderer: previewRenderer
         )
     }
 
@@ -53,6 +60,11 @@ public enum VRoidHub {
         let loader = VRoidHubModelLoader(client: client, installModel: integration.installModel)
         sharedModelLoader = loader
         return loader
+    }
+
+    /// Draws a model with the injected renderer
+    static func makePreview(_ configuration: VRoidPreviewConfiguration) -> AnyView {
+        integration?.previewRenderer(configuration) ?? AnyView(EmptyView())
     }
 
     /// Decrypts the VRoid Hub model currently in use into memory without ever

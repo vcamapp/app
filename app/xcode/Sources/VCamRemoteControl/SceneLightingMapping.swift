@@ -15,7 +15,8 @@ enum SceneLightingMapping {
             color: try lighting.color.map(TextStyleMapping.color) ?? .white,
             intensity: try lighting.intensity.map(intensity) ?? 1,
             castsShadows: lighting.castsShadows ?? false,
-            showsGroundShadow: lighting.showsGroundShadow ?? false
+            showsGroundShadow: lighting.showsGroundShadow ?? false,
+            floorReflection: Float(try lighting.floorReflection.map { try APIParameter.fraction($0, of: "floorReflection") } ?? 0)
         )
     }
 
@@ -25,6 +26,7 @@ enum SceneLightingMapping {
             castsShadows: lighting.castsShadows,
             color: TextStyleMapping.hex(lighting.color),
             elevation: Double(lighting.elevation),
+            floorReflection: Double(lighting.floorReflection),
             intensity: Double(lighting.intensity),
             rim: lighting.rim.map { SceneLightingRim(color: TextStyleMapping.hex($0.color), intensity: Double($0.intensity)) },
             shadow: Double(lighting.shadow),

@@ -236,7 +236,8 @@ public extension VCamScene {
     struct Lighting: Codable, Equatable, Sendable {
         public init(
             azimuth: Float, elevation: Float, shadow: Float, shadowColor: VCamColor, rim: Rim?,
-            color: VCamColor = .white, intensity: Float = 1, castsShadows: Bool = false, showsGroundShadow: Bool = false
+            color: VCamColor = .white, intensity: Float = 1, castsShadows: Bool = false, showsGroundShadow: Bool = false,
+            floorReflection: Float = 0
         ) {
             self.azimuth = azimuth
             self.elevation = elevation
@@ -247,6 +248,7 @@ public extension VCamScene {
             self.intensity = intensity
             self.castsShadows = castsShadows
             self.showsGroundShadow = showsGroundShadow
+            self.floorReflection = floorReflection
         }
 
         public init(from decoder: any Decoder) throws {
@@ -260,6 +262,7 @@ public extension VCamScene {
             intensity = try container.decodeIfPresent(Float.self, forKey: .intensity) ?? 1
             castsShadows = try container.decodeIfPresent(Bool.self, forKey: .castsShadows) ?? false
             showsGroundShadow = try container.decodeIfPresent(Bool.self, forKey: .showsGroundShadow) ?? false
+            floorReflection = try container.decodeIfPresent(Float.self, forKey: .floorReflection) ?? 0
         }
 
         /// Degrees around the avatar as seen from the background: 0 lights it from the camera's side,
@@ -280,6 +283,8 @@ public extension VCamScene {
         public var castsShadows: Bool
         /// Whether the avatar casts a shadow on the floor at its feet
         public var showsGroundShadow: Bool
+        /// 0...1: how strongly a polished floor at the feet reflects the avatar, 0 for no reflection
+        public var floorReflection: Float
 
         /// A light from behind that outlines the avatar's silhouette
         public struct Rim: Codable, Equatable, Sendable {

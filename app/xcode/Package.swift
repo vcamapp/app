@@ -102,7 +102,6 @@ if isThree {
         .target(name: "VCamVRoidHubCore", dependencies: [
             "VCamEntity",
             .product(name: "VRoidSDK", package: "swift-vroid-sdk"),
-            .product(name: "VRMRealityKit", package: "VRMKit"),
         ], resources: [
             .process("Resources"),
         ]),

@@ -42,10 +42,10 @@ struct VRoidHubModelDetailView: View {
             VRoidHubModelPreviewPane(
                 model: model,
                 previewedModel: $previewedModel,
+                renderer: VRoidHub.makePreview,
                 download: { try await client.decryptedModel($0) },
                 onDownloadFailure: showFailure
             )
-                .aspectRatio(3 / 4, contentMode: .fit)
                 .frame(maxWidth: 560, maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 

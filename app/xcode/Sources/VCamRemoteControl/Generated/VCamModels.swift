@@ -209,6 +209,8 @@ package struct SceneLighting: Codable, Hashable, Sendable {
     package var color: String?
     /// Degrees above the horizon: 90 is straight overhead.
     package var elevation: Double
+    /// How strongly a polished floor at the feet reflects the avatar, from 0 to 1. Absent is 0.
+    package var floorReflection: Double?
     /// The intensity of the key light, from 0. Absent is 1.
     package var intensity: Double?
     package var rim: SceneLightingRim?
@@ -219,11 +221,12 @@ package struct SceneLighting: Codable, Hashable, Sendable {
     /// Whether the avatar casts a shadow on the floor at its feet. Absent is false.
     package var showsGroundShadow: Bool?
 
-    package init(azimuth: Double, castsShadows: Bool? = nil, color: String? = nil, elevation: Double, intensity: Double? = nil, rim: SceneLightingRim? = nil, shadow: Double, shadowColor: String, showsGroundShadow: Bool? = nil) {
+    package init(azimuth: Double, castsShadows: Bool? = nil, color: String? = nil, elevation: Double, floorReflection: Double? = nil, intensity: Double? = nil, rim: SceneLightingRim? = nil, shadow: Double, shadowColor: String, showsGroundShadow: Bool? = nil) {
         self.azimuth = azimuth
         self.castsShadows = castsShadows
         self.color = color
         self.elevation = elevation
+        self.floorReflection = floorReflection
         self.intensity = intensity
         self.rim = rim
         self.shadow = shadow

@@ -18,7 +18,7 @@ struct VCamSceneLightingTests {
         let lighting = VCamScene.Lighting(
             azimuth: 120, elevation: 30, shadow: 0.5, shadowColor: .init(red: 0.6, green: 0.7, blue: 1),
             rim: .init(color: .white, intensity: 1.5), color: .init(red: 1, green: 0.9, blue: 0.8), intensity: 1.2,
-            castsShadows: true, showsGroundShadow: true
+            castsShadows: true, showsGroundShadow: true, floorReflection: 0.6
         )
         let scene = VCamScene(id: 1, name: "", objects: [], aspectRatio: 16 / 9, lighting: lighting)
 
@@ -37,5 +37,6 @@ struct VCamSceneLightingTests {
         #expect(lighting.intensity == 1)
         #expect(!lighting.castsShadows)
         #expect(!lighting.showsGroundShadow)
+        #expect(lighting.floorReflection == 0)
     }
 }

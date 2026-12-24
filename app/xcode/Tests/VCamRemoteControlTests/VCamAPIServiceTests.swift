@@ -618,12 +618,13 @@ struct VCamAPIServiceTests {
         RenderingFeature.supported.insert(.sceneLighting)
         let provider = MockSceneProvider()
         try await replacing(\.provider, of: SceneControl.self, with: provider) {
-            let params = ##"{"lighting": {"azimuth": 30, "elevation": 45, "shadow": 0.5, "shadowColor": "#102030", "color": "#FFEECC", "intensity": 1.5, "castsShadows": true, "showsGroundShadow": true}}"##
+            let params = ##"{"lighting": {"azimuth": 30, "elevation": 45, "shadow": 0.5, "shadowColor": "#102030", "color": "#FFEECC", "intensity": 1.5, "castsShadows": true, "showsGroundShadow": true, "floorReflection": 0.5}}"##
             let set = try await call(makeService(), method: "scene.setLighting", params: params)
             #expect(set["result"] == .bool(true))
             let lighting = try #require(provider.lighting)
             #expect(lighting.intensity == 1.5)
             #expect(lighting.castsShadows && lighting.showsGroundShadow)
+            #expect(lighting.floorReflection == 0.5)
 
             let negative = ##"{"lighting": {"azimuth": 0, "elevation": 0, "shadow": 0, "shadowColor": "#000000", "intensity": -1}}"##
             #expect(try await call(makeService(), method: "scene.setLighting", params: negative)["error"] != nil)

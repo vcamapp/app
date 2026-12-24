@@ -9,6 +9,7 @@ import VRoidSDK
 public struct VRoidHubModelPreviewPane: View {
     let model: VRoidCharacterModel
     @Binding var previewedModel: DecryptedVRoidModel?
+    let renderer: VRoidPreviewRenderer
     let download: (VRoidCharacterModel) async throws -> DecryptedVRoidModel
     let onDownloadFailure: (any Error) -> Void
 
@@ -18,16 +19,19 @@ public struct VRoidHubModelPreviewPane: View {
 
     /// - Parameters:
     ///   - previewedModel: Kept by the caller so that using the model after a preview skips a second decrypt
+    ///   - renderer: Draws the model once it is downloaded
     ///   - onDownloadFailure: Reports why the download failed. The button stays enabled, since a retry
     ///     succeeds once the connection is back
     public init(
         model: VRoidCharacterModel,
         previewedModel: Binding<DecryptedVRoidModel?>,
+        renderer: @escaping VRoidPreviewRenderer,
         download: @escaping (VRoidCharacterModel) async throws -> DecryptedVRoidModel,
         onDownloadFailure: @escaping (any Error) -> Void
     ) {
         self.model = model
         _previewedModel = previewedModel
+        self.renderer = renderer
         self.download = download
         self.onDownloadFailure = onDownloadFailure
     }
@@ -35,7 +39,7 @@ public struct VRoidHubModelPreviewPane: View {
     public var body: some View {
         ZStack(alignment: .bottom) {
             if let previewedModel {
-                VRoidPreviewView(modelData: previewedModel.data) {
+                VRoidPreviewView(modelData: previewedModel.data, renderer: renderer) {
                     self.previewedModel = nil
                     previewFailed = true
                 }
@@ -56,6 +60,7 @@ public struct VRoidHubModelPreviewPane: View {
                 loadPreview()
             }
         }
+        .aspectRatio(3 / 4, contentMode: .fit)
     }
 
     @ViewBuilder
