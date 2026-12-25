@@ -9,12 +9,24 @@ public protocol SetupFile: SetupObject, Sendable, Equatable {
     var isEmpty: Bool { get }
 }
 
-public enum SetupFileError: Error, Sendable, Equatable {
+public enum SetupFileError: Error, Sendable, Equatable, CustomStringConvertible {
     /// A newer version of the app wrote it
     case unsupportedVersion(Int)
     /// A newer version of the app wrote it with features this one does not know (``SetupRequirementError``)
     case unsupportedFeatures([String])
     case invalidFile(String)
+
+    // Spelled out because a build without reflection metadata can't name the case
+    public var description: String {
+        switch self {
+        case .unsupportedVersion(let version):
+            "unsupportedVersion(\(version))"
+        case .unsupportedFeatures(let features):
+            "unsupportedFeatures(\(features))"
+        case .invalidFile(let reason):
+            "invalidFile(\(reason))"
+        }
+    }
 }
 
 public extension SetupFile {

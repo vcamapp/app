@@ -109,8 +109,10 @@ public extension SetupObject {
 /// A value that names in `requires` a feature this version does not know. Skipping the unknown items of such a value
 /// would misread it, so it is not used, and the nearest part that can be kept unread (an element of a list, a value
 /// told apart by its `type`, or the whole file) is written back as it was
-public struct SetupRequirementError: Error, Sendable, Equatable {
+public struct SetupRequirementError: Error, Sendable, Equatable, CustomStringConvertible {
     public let features: [String]
+
+    public var description: String { "SetupRequirementError(\(features))" }
 }
 
 /// The items of a value that this version does not read, kept to be written back
